@@ -1,0 +1,62 @@
+# Roadmap — Brazil 2026 Elections × Instagram Map
+
+Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
+Last updated: 2026-11-10
+
+Nothing here is time-critical: the election is over and the public data will
+still be there next month. We go slowly and understand each step before the next.
+
+## Phases
+
+| When | Phase | Work | Gate |
+|---|---|---|---|
+| Weeks 0–3 | Access and election data | Create Meta app + Instagram business account; Meta identity confirmation for the Ad Library; `ingest-tse` and `ingest-ibge` for 2026 | 2026 results on a map |
+| Weeks 3–8 | Social data | `ingest-ig` and `ingest-ads` for every candidate with a declared Instagram handle; Google Trends exports for the main races | Post timelines and ad reach maps for presidential and governor races |
+| Months 2–4 | Public site | Candidate pages, ads-vs-votes map, spending check, methodology and privacy pages, WASM filters with API fallback | Legal review done; launch |
+| Months 4–8 | Phase 2 | WebGPU heatmap, swing sliders, "what if Y hadn't run"; dataset licensing offer | First paying user or grant |
+
+## Current focus: TSE and IBGE ingest (step by step)
+
+- [x] **1. Workspace setup** — Cargo workspace (`crates/*`), empty `ingest-tse` binary crate, `/data` git-ignored
+- [x] **2. Download and unzip** one TSE file, skipping it if already on disk (`ureq` + `zip`)
+- [x] **3. Read the Latin-1 CSV** into typed Rust structs (`csv` + `encoding_rs`)
+- [ ] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
+- [ ] **5. Write Parquet** and inspect it with DuckDB
+- [ ] **6. Candidates and results** files (`consulta_cand`, `votacao_candidato_munzona`, `votacao_secao`)
+- [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
+
+Security risks of the download approach, not fixed yet: [security_risc_to_evaluate.md](security_risc_to_evaluate.md)
+
+## Data notes found so far
+
+- TSE 2026 datasets are listed by the CKAN API:
+  `https://dadosabertos.tse.jus.br/api/3/action/package_search?q=2026`
+- Key files:
+  - `consulta_cand/consulta_cand_2026.zip` — candidates
+  - `consulta_cand/rede_social_candidato_2026.zip` — declared social networks
+  - `votacao_candidato_munzona/votacao_candidato_munzona_2026.zip` — votes by municipality and zone
+  - `votacao_secao/votacao_secao_2026_<UF>.zip` — votes by polling section, one ZIP per state
+  - dataset `prestacao-de-contas-eleitorais-2026` — campaign finance
+- CSV format: ISO-8859-1 (Latin-1), `;`-separated, quoted fields, CRLF line endings.
+- Each ZIP has one CSV per state plus a `_BRASIL` file containing all of them; read only `BRASIL` to avoid double counting.
+  Watch out: there is also a `_BR` file. It holds the presidential race (`SG_UF = "BR"`), not the whole country.
+  The 27 state files plus `_BR` add up to exactly `_BRASIL` (63,251 rows in `rede_social_candidato_2026`).
+- Download URL pattern: `https://cdn.tse.jus.br/estatistica/sead/odsele/<folder>/<file>.zip`
+  (`rede_social_candidato_2026.zip` is 3.0 MB). Each ZIP also includes a `leiame.pdf` describing the columns.
+- `encoding_rs` decodes the "ISO-8859-1" label as Windows-1252 (WHATWG rule). They differ only in bytes 0x80–0x9F,
+  and the 2026 social-networks file has none of them, so the result is identical.
+- In `csv` crate errors, trust `record N`: the `line:` it prints is one too low on CRLF files.
+- `rede_social_candidato_2026`: 63,251 links, 18,542 candidates, 19,981 rows mentioning "INSTAGRAM".
+  `SQ_CANDIDATO` doesn't fit in a u32 (values up to 280002554490). One candidate (`60002536979`) declared 913 links.
+  Some values were already garbled by the TSE (`WHATSAPP 01 ¿ (44)...`), and some aren't URLs at all (`NÃO POSSUI`).
+- Files are saved under `data/raw/tse/<folder>/`, and each ZIP is extracted to a folder with the same name.
+- `SQ_CANDIDATO` is the candidate ID that joins candidates, social networks, votes and finance.
+- 16,535 candidates declared an Instagram link, but the links are messy: uppercase, `?igsh=` tracking parameters, `INSTAGRAM: @handle` text, links to posts instead of profiles.
+- TSE and IBGE use different municipality codes (5-digit vs 7-digit); a lookup table is required. Official source still to be confirmed.
+
+## First tasks outside the code
+
+- [ ] Register a Meta developer app and an Instagram business account for the project
+- [ ] Confirm identity and location with Meta to use the Ad Library API
+- [ ] Test Business Discovery on 50 handles; measure how far back posts page and the real hourly quota
+- [ ] Query the Ad Library for one governor race to see the state-reach data
