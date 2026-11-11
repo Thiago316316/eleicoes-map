@@ -1,15 +1,21 @@
-//! ingest-tse: download one TSE ZIP and unzip it, skipping work already on
-//! disk (step 2), then read its Latin-1 CSV into typed structs (step 3).
+//! ingest-tse: download one TSE ZIP (only if it changed on the server) and
+//! unzip it (step 2), then read its Latin-1 CSV into typed structs (step 3).
+//! Security measures: see docs/security_risc_to_evaluate.md.
 
+mod download;
+mod extract;
 mod rede_social;
+mod safe_fs;
 mod tse_csv;
 
 use std::collections::HashSet;
-use std::fs::{self, File};
-use std::io::{self, BufWriter};
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
+
+use download::Outcome;
 
 use rede_social::RedeSocial;
 
@@ -20,12 +26,14 @@ const FILE: &str = "consulta_cand/rede_social_candidato_2026.zip";
 
 fn main() -> Result<()> {
     let url = format!("{TSE_CDN}/{FILE}");
-    let zip_path = Path::new("data/raw/tse").join(FILE);
+    let root = data_root()?;
+    let zip_path = root.join("raw/tse").join(FILE);
     // data/raw/tse/consulta_cand/rede_social_candidato_2026/  (folder for the CSVs)
     let out_dir = zip_path.with_extension("");
 
-    download_if_missing(&url, &zip_path)?;
-    let files = unzip_if_missing(&zip_path, &out_dir)?;
+    let (outcome, _meta) = download::fetch(&root, &url, &zip_path)?;
+    let fresh = outcome == Outcome::Downloaded;
+    let files = extract::extract(&root, &zip_path, &out_dir, fresh, extract::DEFAULT_LIMITS)?;
 
     println!("{} files in {}", files.len(), out_dir.display());
 
@@ -54,70 +62,15 @@ fn print_summary(rows: &[RedeSocial]) {
     }
 }
 
-/// Downloads `url` to `dest` unless `dest` already exists.
-///
-/// The body is first written to `dest.part` and renamed only when complete,
-/// so an interrupted download never leaves a half file that looks finished.
-fn download_if_missing(url: &str, dest: &Path) -> Result<()> {
-    if dest.exists() {
-        println!("skip download, already on disk: {}", dest.display());
-        return Ok(());
-    }
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
-    }
-
-    println!("downloading {url}");
-    let mut response = ureq::get(url).call().with_context(|| format!("GET {url}"))?;
-
-    let part = dest.with_extension("zip.part");
-    let mut out = BufWriter::new(
-        File::create(&part).with_context(|| format!("creating {}", part.display()))?,
-    );
-    // Stream the body straight to disk instead of holding it all in memory
-    // (votacao_secao files are hundreds of MB).
-    let bytes = io::copy(&mut response.body_mut().as_reader(), &mut out)
-        .with_context(|| format!("writing {}", part.display()))?;
-    // Flush explicitly: errors on drop would be silently ignored.
-    out.into_inner()
-        .map_err(|e| e.into_error())
-        .with_context(|| format!("flushing {}", part.display()))?;
-
-    fs::rename(&part, dest).with_context(|| format!("renaming to {}", dest.display()))?;
-    println!("saved {} ({:.1} MB)", dest.display(), bytes as f64 / 1e6);
-    Ok(())
-}
-
-/// Extracts every file of `zip_path` into `out_dir`, skipping entries that
-/// already exist with the same size. Returns the paths of all extracted files.
-fn unzip_if_missing(zip_path: &Path, out_dir: &Path) -> Result<Vec<PathBuf>> {
-    let file = File::open(zip_path).with_context(|| format!("opening {}", zip_path.display()))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .with_context(|| format!("{} is not a valid ZIP (delete it to re-download)", zip_path.display()))?;
-    fs::create_dir_all(out_dir)?;
-
-    let mut paths = Vec::new();
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
-        if entry.is_dir() {
-            continue;
-        }
-        // `enclosed_name` rejects names like "../../etc/passwd" (zip-slip).
-        let Some(name) = entry.enclosed_name() else {
-            bail!("unsafe path in ZIP: {:?}", entry.name());
-        };
-        let dest = out_dir.join(name);
-
-        let already_there = fs::metadata(&dest).is_ok_and(|m| m.len() == entry.size());
-        if !already_there {
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let mut out = BufWriter::new(File::create(&dest)?);
-            io::copy(&mut entry, &mut out).with_context(|| format!("extracting {}", dest.display()))?;
-            out.into_inner().map_err(|e| e.into_error())?;
-        }
-        paths.push(dest);
-    }
-    Ok(paths)
+/// The data folder: `$ELEICOES_DATA_DIR` if set, otherwise `<workspace>/data`
+/// (#9: no longer depends on the directory the command is run from).
+/// It may itself be a symlink; it is resolved once here and everything below
+/// it must be real folders (see `safe_fs`).
+fn data_root() -> Result<PathBuf> {
+    let dir = match env::var_os("ELEICOES_DATA_DIR") {
+        Some(d) => PathBuf::from(d),
+        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
+    };
+    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    dir.canonicalize().with_context(|| format!("resolving {}", dir.display()))
 }

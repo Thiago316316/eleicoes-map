@@ -7,8 +7,14 @@ license.workspace = true
 [dependencies]
 anyhow = { workspace = true }
 csv = { workspace = true }
+crc32fast = { workspace = true }
 encoding_rs = { workspace = true }
 encoding_rs_io = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 ureq = { workspace = true }
 zip = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -7,10 +7,14 @@ members = ["crates/*"]
 [workspace.dependencies]
 anyhow = "1.0.104"
 csv = "1.4.0"
+crc32fast = "1.5.5"
 encoding_rs = "0.8.44"
 # Streaming wrapper: decodes Latin-1 to UTF-8 while reading, without loading the whole file
 encoding_rs_io = "0.1.8"
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tempfile = "3.27.0"
 ureq = "3.5.1"
 # TSE ZIPs use plain Deflate; skip the other codecs (bzip2, zstd, aes...) to keep builds small
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }

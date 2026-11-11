@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-10
+Last updated: 2026-11-11
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -25,7 +25,8 @@ still be there next month. We go slowly and understand each step before the next
 - [ ] **6. Candidates and results** files (`consulta_cand`, `votacao_candidato_munzona`, `votacao_secao`)
 - [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
 
-Security risks of the download approach, not fixed yet: [security_risc_to_evaluate.md](security_risc_to_evaluate.md)
+Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2–9 are fixed and #1 partly;
+#10 is a process (`cargo audit`), and #11 has rules for steps 4–7 and the site.
 
 ## Data notes found so far
 
@@ -49,6 +50,7 @@ Security risks of the download approach, not fixed yet: [security_risc_to_evalua
 - `rede_social_candidato_2026`: 63,251 links, 18,542 candidates, 19,981 rows mentioning "INSTAGRAM".
   `SQ_CANDIDATO` doesn't fit in a u32 (values up to 280002554490). One candidate (`60002536979`) declared 913 links.
   Some values were already garbled by the TSE (`WHATSAPP 01 ¿ (44)...`), and some aren't URLs at all (`NÃO POSSUI`).
+- TSE publishes no checksums (the CKAN `hash` field is empty), but the CDN sends an `ETag`, which we use to detect updates.
 - Files are saved under `data/raw/tse/<folder>/`, and each ZIP is extracted to a folder with the same name.
 - `SQ_CANDIDATO` is the candidate ID that joins candidates, social networks, votes and finance.
 - 16,535 candidates declared an Instagram link, but the links are messy: uppercase, `?igsh=` tracking parameters, `INSTAGRAM: @handle` text, links to posts instead of profiles.

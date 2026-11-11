@@ -1,94 +1,103 @@
 # Security risks to evaluate — downloading TSE files
 
-Scope: the current approach in `crates/ingest-tse/src/main.rs`, which builds a URL,
-downloads the ZIP with `ureq` and extracts it with `zip`.
-This file only **lists** risks. Nothing here has been fixed yet. Each item needs
-a decision: fix it, accept it, or rule it out.
+Scope: how `crates/ingest-tse` downloads a TSE ZIP (`src/download.rs`), extracts
+it (`src/extract.rs`) and writes files (`src/safe_fs.rs`).
 
-Written: 2026-11-10. Checked against `ureq` 3.5.1 and `zip` 9.5.1 (defaults read from their source).
+- Written: 2026-11-10. Checked against `ureq` 3.5.1 and `zip` 9.5.1 (defaults read from their source).
+- Fixes: 2026-11-11. Each fix is marked with its risk number (`#N`) in the code comments.
 
 ## Summary
 
-| # | Risk | Likelihood | Impact | Where |
-|---|---|---|---|---|
-| 1 | No integrity check on the downloaded file | Low | High | `download_if_missing` |
-| 2 | Redirects are followed, including to plain HTTP | Low | High | `ureq::get(...).call()` |
-| 3 | No size limit on the download | Low | Medium | `io::copy` of `as_reader()` |
-| 4 | No timeouts | Medium | Low | `ureq` default config |
-| 5 | Zip bomb: no limit on decompressed size or file count | Low | Medium | `unzip_if_missing` |
-| 6 | "Skip if on disk" trusts whatever is already there | Low | Medium | `dest.exists()` / size check |
-| 7 | Stale data: a file the TSE updated is never downloaded again | High | Medium (correctness) | `dest.exists()` |
-| 8 | Files are written by following symlinks already in `data/` | Very low | Medium | `File::create` |
-| 9 | Paths are relative to the current directory | Medium | Low | `Path::new("data/raw/tse")` |
-| 10 | Supply chain: third-party crates are not audited | Low | High | `Cargo.lock` |
-| 11 | File contents are untrusted input for later steps | High | High (later) | steps 3–7 and the site |
+| # | Risk | Status | Fix |
+|---|---|---|---|
+| 1 | No integrity check on the downloaded file | **Partly fixed** | SHA-256 recorded on download (trust on first use); host allowlist; ZIP validated before use |
+| 2 | Redirects followed, including to plain HTTP | **Fixed** | `https_only(true)`, `max_redirects(0)`; a 3xx is reported as an error |
+| 3 | No size limit on the download | **Fixed** | 2 GiB limit (header and body); byte count must equal `Content-Length` |
+| 4 | No timeouts | **Fixed** | connect 30 s, response 60 s, whole request 1 h |
+| 5 | Zip bomb | **Fixed** | ≤200 entries, ≤20 GiB in total, ≤100:1 ratio; checked before writing anything |
+| 6 | "Skip if on disk" trusts whatever is there | **Fixed** | ZIP re-checked against its SHA-256; extracted files re-checked by size + CRC32 |
+| 7 | Stale data: updates never downloaded | **Fixed** | Conditional GET with `ETag` / `Last-Modified`; new ZIP → folder rebuilt from scratch |
+| 8 | Writes follow symlinks in `data/` | **Fixed** | No symlinks allowed below the data root; files opened with `create_new` (O_EXCL) |
+| 9 | Paths relative to the current directory | **Fixed** | `<workspace>/data`, or `$ELEICOES_DATA_DIR` |
+| 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (84 crates, 2026-11-11); run it before each release |
+| 11 | File contents are untrusted input | **Open (later steps)** | Rules below to apply in steps 4–7 and on the site |
 
 ## Details
 
-### 1. No integrity check on the downloaded file
-The only protection is HTTPS (rustls with the bundled `webpki-roots` certificates).
-We don't compare a checksum, so if the CDN is compromised, misconfigured or
-serves a cached wrong version, we accept the file without noticing.
-- To check: does the TSE publish hashes (on the CKAN resource pages or in the ZIP)?
-- Note: `zip` checks each entry's CRC32, but that only catches corruption, not tampering.
+### 1. No integrity check — partly fixed
+The TSE doesn't publish checksums: the CKAN `hash` field is empty and the CDN
+sends no `Digest` header. So we **cannot prove** a file is the TSE's original.
+What we do now:
+- download only from `https://cdn.tse.jus.br` (default port, no redirects), over TLS with rustls;
+- check that the body is a valid ZIP before it replaces the previous file. The `zip` crate also checks each entry's CRC32;
+- record the SHA-256 in `<file>.zip.meta.json`. If someone ever questions our numbers,
+  we can say exactly which file they came from, and compare it with a copy downloaded elsewhere.
 
-### 2. Redirects are followed, including to plain HTTP
-By default `ureq` follows up to 10 redirects and `https_only` is `false`.
-If `cdn.tse.jus.br` (or anything between us and it) answered with a redirect to an
-`http://` URL or to another host, we would follow it silently and save the
-result as if it came from the TSE.
+Still open: comparing against an independent source (e.g. downloading from a
+second network or machine and comparing hashes). Worth doing once before launch.
 
-### 3. No size limit on the download
-`Body::as_reader()` has no limit (the `ureq` docs say so explicitly). A wrong or
-malicious response could fill the disk. We don't compare the `Content-Length`
-header with the bytes we actually received. Legitimate files are up to a few
-hundred MB (`votacao_secao`).
+### 2. Redirects — fixed
+`https_only(true)` and `max_redirects(0)`. A 3xx answer stops the run with
+`server answered 302 redirect to "..."; refusing to follow it`.
+URLs are also checked before any request: scheme `https`, host exactly
+`cdn.tse.jus.br`, no explicit port. Tests cover `http://`, `cdn.tse.jus.br.evil.com`,
+`cdn.tse.jus.br@evil.com` and `:8443`.
 
-### 4. No timeouts
-The default `ureq` config sets no global, connect or read timeout. A stalled
-connection blocks the run forever, which matters once this runs unattended
-(cron or CI). It's more about availability than security.
+### 3. Download size — fixed
+`MAX_DOWNLOAD_BYTES` = 2 GiB. We refuse if `Content-Length` is above it, and we
+stop reading if the body goes past it anyway. The number of bytes received must
+equal `Content-Length`, so a connection cut short can't pass as a complete file.
 
-### 5. Zip bomb
-`unzip_if_missing` extracts every entry without limiting the total decompressed
-size, the compression ratio or the number of entries. `entry.size()` is the size
-the ZIP header *declares*, which can be false.
-- Already handled: path traversal ("zip-slip"). `enclosed_name()` rejects `../` and absolute paths.
+### 4. Timeouts — fixed
+Connect 30 s, waiting for the response headers 60 s, whole request 1 h.
 
-### 6. "Skip if on disk" trusts the local file
-If a ZIP or CSV in `data/` is truncated, replaced or edited, the next run reuses
-it. For extracted files we only compare sizes, so a modified CSV of the same
-size is never replaced. Nothing records where a file came from or when.
+### 5. Zip bomb — fixed
+`extract::DEFAULT_LIMITS`: at most 200 entries and 20 GiB once extracted, and a
+compression ratio of at most 100:1 for files over 1 MiB (real TSE CSVs are about 7:1).
+The whole archive is checked **before** anything is written. When writing,
+each entry is cut at its declared size + 1 byte, so a ZIP that lies about a size is caught.
+Symlink entries and paths like `../x` are rejected.
 
-### 7. Stale data (correctness more than security)
-The TSE republishes files: `rede_social_candidato_2026.zip` showed
-`Last-Modified: 10 Nov 2026`, after the election. Because the file is skipped
-when it exists, an updated version is never downloaded, and we don't store the
-`Last-Modified` or `ETag` headers to detect a change. The map could show outdated
-results while looking authoritative.
+### 6. Trusting the local copy — fixed
+- ZIP: its SHA-256 and size are checked against the `.meta.json` on every run.
+  A mismatch prints a warning and downloads again.
+- Extracted files: reused only if their size **and CRC32** match the ZIP's record
+  (a same-size edit is caught). Otherwise they are rewritten.
+- Remaining limit: someone who can write to `data/` can also rewrite the `.meta.json`.
+  This guards against accidents and corruption, not against someone with write access to the machine.
 
-### 8. Symlinks in `data/`
-`File::create` follows symlinks. If something put a symlink in `data/raw/tse/...`,
-running the tool would overwrite the file it points to. On a single-user dev
-machine this is very unlikely, but it matters on shared or CI machines.
-(The `zip` entries themselves are written as ordinary files, so a ZIP can't
-create a symlink here.)
+### 7. Stale data — fixed
+Each run sends `If-None-Match` / `If-Modified-Since`. `304` → keep the verified
+local copy; `200` → download, then delete and rebuild the extracted folder, so no
+file from the old version survives.
+Note: this means every run needs the network. With no connection the run fails
+instead of silently using possibly old data.
+(Seen in practice: the 2026 social-networks ZIP changed on 10 and 11 Nov.)
 
-### 9. Relative paths
-`data/raw/tse` depends on the directory the command is run from. Running it
-elsewhere scatters downloads into other directories, possibly a git-tracked one,
-where `/data` isn't ignored.
+### 8. Symlinks — fixed
+`safe_fs` refuses any symlink below the data root, and opens files with
+`create_new` (O_EXCL), which never follows a symlink. The data root itself may
+be a symlink (e.g. to a bigger disk); it's resolved once at startup.
+Remaining limit: a race between the check and the write is still possible
+(TOCTOU). That's only relevant on a shared machine where another user can write to `data/`.
 
-### 10. Supply chain
-`ureq`, `rustls`, `ring`, `zip`, `flate2` and their dependencies run with full
-user permissions. `Cargo.lock` pins versions, but nothing checks them against
-known vulnerabilities (`cargo audit`) or reviews new versions (`cargo deny` / `cargo vet`).
+### 9. Relative paths — fixed
+The data folder is `$ELEICOES_DATA_DIR`, or `<workspace>/data` (git-ignored)
+found from the crate's location at build time. Running from another directory
+writes to the same place.
 
-### 11. File contents are untrusted input (affects later steps)
-Even when the download is genuine, the fields were typed by candidates and their
-staff. `DS_URL`, for example, has arbitrary text.
-- When we show a declared URL on the site: XSS / `javascript:` links, unsafe redirects.
-- When `ingest-ig` or any tool follows those URLs: requests to hosts we don't control (SSRF-like behaviour).
-- When we export to CSV or Excel: formula injection (`=`, `+`, `-`, `@` at the start of a cell).
-- Personal data: `consulta_cand` includes personal data about candidates.
-  Publishing it is a matter of LGPD and policy, not just technology (see the privacy page in the roadmap).
+### 10. Supply chain — checked; it's a process, not code
+- `cargo audit` on 2026-11-11: no known vulnerabilities in the 84 crates in `Cargo.lock`.
+- Rule: run `cargo audit` after any dependency change and before each release.
+  When the project gets CI, add it there (and consider `cargo deny` for licences and duplicate crates).
+- `Cargo.lock` is committed, so versions only change on purpose.
+
+### 11. File contents are untrusted input — open, applies to later steps
+Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for the later steps:
+- **Site:** escape all text; only link to URLs we rebuilt ourselves, e.g. `https://www.instagram.com/<handle>/`
+  from a validated handle, never the raw `DS_URL` (no `javascript:` links).
+- **`ingest-ig` and other fetchers:** never request a URL taken from the data;
+  only call known APIs with a validated handle as a parameter.
+- **CSV/Excel exports:** neutralise cells starting with `=`, `+`, `-`, `@` (formula injection).
+- **Personal data:** `consulta_cand` contains candidates' personal data. Decide
+  what is published under LGPD before launch (privacy page in the roadmap).
