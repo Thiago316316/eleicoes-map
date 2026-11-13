@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-11
+Last updated: 2026-11-12
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -20,7 +20,7 @@ still be there next month. We go slowly and understand each step before the next
 - [x] **1. Workspace setup** — Cargo workspace (`crates/*`), empty `ingest-tse` binary crate, `/data` git-ignored
 - [x] **2. Download and unzip** one TSE file, skipping it if already on disk (`ureq` + `zip`)
 - [x] **3. Read the Latin-1 CSV** into typed Rust structs (`csv` + `encoding_rs`)
-- [ ] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
+- [x] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
 - [ ] **5. Write Parquet** and inspect it with DuckDB
 - [ ] **6. Candidates and results** files (`consulta_cand`, `votacao_candidato_munzona`, `votacao_secao`)
 - [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
@@ -54,6 +54,15 @@ Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.
 - Files are saved under `data/raw/tse/<folder>/`, and each ZIP is extracted to a folder with the same name.
 - `SQ_CANDIDATO` is the candidate ID that joins candidates, social networks, votes and finance.
 - 16,535 candidates declared an Instagram link, but the links are messy: uppercase, `?igsh=` tracking parameters, `INSTAGRAM: @handle` text, links to posts instead of profiles.
+- Step 4 results (`src/instagram.rs`, file of 2026-11-12): **17,563 of 18,542 candidates** have at least one username.
+  - Counted by the most certain way their username was found: 15,812 from links, 670 from text like `INSTAGRAM: @x`,
+    and 1,081 only from a bare `@x`, which could also be TikTok or X.
+  - Not usable: 92 links to posts or reels, 25 Instagram links that aren't profiles, 87 values with no single handle
+    (e.g. `INSTAGRAM BETO RICHA`), and 78 invalid handles (accents, hyphens, over 30 characters). Invalid handles are reported, not guessed.
+  - 1,785 candidates declared more than one username: personal and campaign accounts, sometimes party colleagues (one lists 5).
+  - `utm_source=ig` in Linktree and site links is a tracking tag, not an Instagram profile.
+  - To confirm with Business Discovery: the bare-`@` handles, and whether trailing `.` is really never part of a username.
+  - `IG_SAMPLES=<n> cargo run -p ingest-tse` prints n examples of each outcome to review the rules.
 - TSE and IBGE use different municipality codes (5-digit vs 7-digit); a lookup table is required. Official source still to be confirmed.
 
 ## First tasks outside the code
