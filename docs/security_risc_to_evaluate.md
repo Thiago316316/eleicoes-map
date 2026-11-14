@@ -101,5 +101,8 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
 - **`ingest-ig` and other fetchers:** never request a URL taken from the data;
   only call known APIs with a validated handle as a parameter.
 - **CSV/Excel exports:** neutralise cells starting with `=`, `+`, `-`, `@` (formula injection).
-- **Personal data:** `consulta_cand` contains candidates' personal data. Decide
-  what is published under LGPD before launch (privacy page in the roadmap).
+- **Personal data (partly handled, 2026-11-14):** `consulta_cand` has each candidate's full CPF, voter ID,
+  e-mail, birth date, race and marital status. The `Candidato` struct (`src/candidatos.rs`) doesn't declare those
+  columns, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
+  The raw CSV stays only in `data/raw/` (git-ignored). Race is "sensitive personal data" (LGPD art. 5 II): add it
+  only with a documented decision. Still to decide before launch: what is published (privacy page in the roadmap).

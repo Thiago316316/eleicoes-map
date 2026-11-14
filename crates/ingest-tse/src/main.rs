@@ -1,56 +1,50 @@
 //! ingest-tse: download one TSE ZIP (only if it changed on the server) and
 //! unzip it (step 2), read its Latin-1 CSV into typed structs (step 3), and
 //! extract Instagram usernames from the declared links (step 4), and write
-//! the results as Parquet under data/processed/tse/ (step 5).
+//! the results as Parquet under data/processed/tse/ (step 5); then the
+//! candidates and the votes per municipality and zone (step 6).
 //! Security measures: see docs/security_risc_to_evaluate.md.
 
+mod candidatos;
 mod download;
 mod extract;
 mod instagram;
 mod output;
+mod parquet_sink;
 mod rede_social;
 mod safe_fs;
 mod tse_csv;
+mod votos;
 
 use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use download::Outcome;
 
+use candidatos::Candidato;
 use instagram::Extraction;
+use parquet_sink::ParquetSink;
 use rede_social::RedeSocial;
+use votos::VotoMunZona;
 
 const TSE_CDN: &str = "https://cdn.tse.jus.br/estatistica/sead/odsele";
 
-const FILE: &str = "consulta_cand/rede_social_candidato_2026.zip";
+/// Declared social networks (steps 2–5).
+const REDE_SOCIAL: &str = "consulta_cand/rede_social_candidato_2026.zip";
+/// Candidates: name, party, office, result (step 6).
+const CANDIDATES: &str = "consulta_cand/consulta_cand_2026.zip";
+/// Votes per candidate, municipality and electoral zone (step 6). ~450 MB.
+const VOTES_MUNZONA: &str = "votacao_candidato_munzona/votacao_candidato_munzona_2026.zip";
 
 fn main() -> Result<()> {
-    let url = format!("{TSE_CDN}/{FILE}");
     let root = data_root()?;
-    let zip_path = root.join("raw/tse").join(FILE);
-    // data/raw/tse/consulta_cand/rede_social_candidato_2026/  (folder for the CSVs)
-    let out_dir = zip_path.with_extension("");
 
-    let (outcome, _meta) = download::fetch(&root, &url, &zip_path)?;
-    let fresh = outcome == Outcome::Downloaded;
-    let files = extract::extract(&root, &zip_path, &out_dir, fresh, extract::DEFAULT_LIMITS)?;
-
-    println!("{} files in {}", files.len(), out_dir.display());
-
-    // Read only the _BRASIL file: it already holds every state plus _BR (president).
-    let brasil = files
-        .iter()
-        .find(|p| {
-            p.file_stem()
-                .is_some_and(|s| s.to_string_lossy().ends_with("_BRASIL"))
-        })
-        .context("no _BRASIL.csv in the ZIP")?;
-
-    let rows: Vec<RedeSocial> = tse_csv::read_all(brasil)?;
+    let brasil = fetch_brasil_csv(&root, REDE_SOCIAL)?;
+    let rows: Vec<RedeSocial> = tse_csv::read_all(&brasil)?;
     let extractions: Vec<Extraction> = rows.iter().map(|r| instagram::extract(&r.ds_url)).collect();
     let usernames = output::usernames(&rows, &extractions);
 
@@ -69,7 +63,58 @@ fn main() -> Result<()> {
     )?;
 
     print_summary(&rows, &extractions, &usernames);
+
+    // Step 6: candidates and votes per municipality/zone.
+    let csv = fetch_brasil_csv(&root, CANDIDATES)?;
+    let mut sink = ParquetSink::<Candidato>::create(&root, &processed.join("candidatos_2026.parquet"))?;
+    for row in tse_csv::rows::<Candidato>(&csv)? {
+        let mut c = row?;
+        c.fill_derived();
+        sink.push(&c)?;
+    }
+    sink.finish()?;
+
+    let csv = fetch_brasil_csv(&root, VOTES_MUNZONA)?;
+    let mut sink = ParquetSink::<VotoMunZona>::create(&root, &processed.join("votos_munzona_2026.parquet"))?;
+    for row in tse_csv::rows::<VotoMunZona>(&csv)? {
+        sink.push(&row?)?;
+    }
+    sink.finish()?;
     Ok(())
+}
+
+/// Downloads a TSE ZIP if it changed, extracts only its `_BRASIL.csv` (which
+/// already holds every state plus `_BR`), and returns that file's path.
+///
+/// `consulta_cand/x.zip` -> `data/raw/tse/consulta_cand/x.zip`, extracted to
+/// `data/raw/tse/consulta_cand/x/`.
+fn fetch_brasil_csv(root: &Path, file: &str) -> Result<PathBuf> {
+    let url = format!("{TSE_CDN}/{file}");
+    let zip_path = root.join("raw/tse").join(file);
+    let out_dir = zip_path.with_extension("");
+
+    let (outcome, _meta) = download::fetch(root, &url, &zip_path)?;
+    let fresh = outcome == Outcome::Downloaded;
+    let is_brasil = |p: &Path| {
+        p.file_stem()
+            .is_some_and(|s| s.to_string_lossy().ends_with("_BRASIL"))
+    };
+    let files = extract::extract(
+        root,
+        &zip_path,
+        &out_dir,
+        fresh,
+        extract::DEFAULT_LIMITS,
+        is_brasil,
+    )?;
+    match files.as_slice() {
+        [one] => Ok(one.clone()),
+        _ => bail!(
+            "expected one _BRASIL.csv in {}, found {}",
+            zip_path.display(),
+            files.len()
+        ),
+    }
 }
 
 /// A short check in the terminal; detailed questions go to DuckDB.

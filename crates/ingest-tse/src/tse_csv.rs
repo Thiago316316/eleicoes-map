@@ -5,7 +5,7 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use encoding_rs_io::DecodeReaderBytesBuilder;
+use encoding_rs_io::{DecodeReaderBytes, DecodeReaderBytesBuilder};
 use serde::de::DeserializeOwned;
 
 /// Opens a TSE CSV file and reads every row into `T`.
@@ -21,6 +21,35 @@ pub fn read_all<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>> {
 
 /// Same as [`read_all`], but from any byte source (this is what the tests use).
 pub fn read_from<T: DeserializeOwned>(bytes: impl Read) -> Result<Vec<T>> {
+    rows_from(bytes)?.collect()
+}
+
+/// Reads a TSE CSV **one row at a time**, for files too big to hold in memory
+/// (`votacao_candidato_munzona` has 6.7 million rows). Same rules as [`read_all`].
+pub fn rows<T: DeserializeOwned>(path: &Path) -> Result<impl Iterator<Item = Result<T>>> {
+    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let path = path.display().to_string();
+    let rows = rows_from(BufReader::new(file)).with_context(|| format!("reading {path}"))?;
+    Ok(rows.map(move |r| r.with_context(|| format!("reading {path}"))))
+}
+
+/// Column names are **lowercased** (`SQ_CANDIDATO` -> `sq_candidato`), so a
+/// struct's plain field names match both the CSV and the Parquet columns we write.
+fn rows_from<T: DeserializeOwned>(bytes: impl Read) -> Result<impl Iterator<Item = Result<T>>> {
+    let mut reader = reader(bytes);
+    let lower: csv::StringRecord = reader.headers()?.iter().map(str::to_lowercase).collect();
+    reader.set_headers(lower);
+    // In error messages, trust "record N" (header = record 0, so it's the file's
+    // line N+1). The "line:" the csv crate prints comes out one too low on CRLF
+    // files like the TSE's (found by the test below).
+    Ok(reader
+        .into_deserialize()
+        .map(|row| row.context("row does not match the expected columns/types")))
+}
+
+/// A CSV reader set up for TSE files: Latin-1 decoded to UTF-8 while reading,
+/// `;` separator, first line = column names.
+fn reader<R: Read>(bytes: R) -> csv::Reader<DecodeReaderBytes<R, Vec<u8>>> {
     // The TSE says "ISO-8859-1". encoding_rs follows the WHATWG standard, which
     // decodes that label as Windows-1252. The two differ only for bytes 0x80–0x9F
     // (control characters in Latin-1, symbols like € in 1252). The 2026 files
@@ -28,20 +57,25 @@ pub fn read_from<T: DeserializeOwned>(bytes: impl Read) -> Result<Vec<T>> {
     let utf8 = DecodeReaderBytesBuilder::new()
         .encoding(Some(encoding_rs::WINDOWS_1252))
         .build(bytes);
-
-    let mut reader = csv::ReaderBuilder::new()
+    csv::ReaderBuilder::new()
         .delimiter(b';')
         .has_headers(true)
         // The csv crate already accepts both CRLF and LF line endings.
-        .from_reader(utf8);
+        .from_reader(utf8)
+}
 
-    // In error messages, trust "record N" (header = record 0, so it's the file's
-    // line N+1). The "line:" the csv crate prints comes out one too low on CRLF
-    // files like the TSE's (found by the test below).
-    reader
-        .deserialize()
-        .map(|row| row.context("row does not match the expected columns/types"))
-        .collect()
+/// TSE files write "no value" as `#NULO`, `#NULO#`, `#NE` or `#NE#` (text) and
+/// `-1` (numbers). Use with `#[serde(deserialize_with = "tse_csv::null_text")]`
+/// on an `Option<String>` field so these become a real null (`None`).
+pub fn null_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value: Option<String> = serde::Deserialize::deserialize(d)?;
+    Ok(value.filter(|v| !matches!(v.as_str(), "#NULO" | "#NULO#" | "#NE" | "#NE#" | "")))
+}
+
+/// Same as [`null_text`] for number codes, where the TSE writes `-1` for "no value".
+pub fn null_code<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    let value: Option<i64> = serde::Deserialize::deserialize(d)?;
+    Ok(value.and_then(|v| u32::try_from(v).ok()))
 }
 
 #[cfg(test)]
@@ -50,7 +84,6 @@ mod tests {
     use serde::Deserialize;
 
     #[derive(Debug, Deserialize, PartialEq)]
-    #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
     struct Row {
         sq_candidato: u64,
         nm_tipo_eleicao: String,
@@ -85,5 +118,25 @@ mod tests {
         let bytes: &[u8] = b"\"SQ_CANDIDATO\";\"NM_TIPO_ELEICAO\"\r\n1;\"ok\"\r\n#NULO#;\"bad\"\r\n";
         let err = read_from::<Row>(bytes).unwrap_err();
         assert!(format!("{err:#}").contains("record 2"), "got: {err:#}");
+    }
+
+    #[test]
+    fn tse_null_markers_become_none() {
+        #[derive(Debug, Deserialize)]
+        struct Fed {
+            #[serde(deserialize_with = "null_text")]
+            sg_federacao: Option<String>,
+            #[serde(deserialize_with = "null_code")]
+            nr_federacao: Option<u32>,
+        }
+        let bytes: &[u8] =
+            b"\"SG_FEDERACAO\";\"NR_FEDERACAO\"\r\n\"#NULO\";-1\r\n\"45-PSDB/23-CIDADANIA\";100\r\n";
+        let rows: Vec<Fed> = read_from(bytes).unwrap();
+        assert_eq!(
+            (rows[0].sg_federacao.as_deref(), rows[0].nr_federacao),
+            (None, None)
+        );
+        assert_eq!(rows[1].sg_federacao.as_deref(), Some("45-PSDB/23-CIDADANIA"));
+        assert_eq!(rows[1].nr_federacao, Some(100));
     }
 }

@@ -16,22 +16,14 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// How we found the username (see the module docs).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// Stored in Parquet as `link`, `text` or `bare_at`. The order of the variants
+/// matters: `min()` picks the most certain one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Source {
     Link,
     Text,
     BareAt,
-}
-
-impl Source {
-    /// Short label stored in Parquet.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Source::Link => "link",
-            Source::Text => "text",
-            Source::BareAt => "bare_at",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

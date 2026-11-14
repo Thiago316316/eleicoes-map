@@ -12,26 +12,36 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 
-use anyhow::{Context, Result};
-use arrow_array::{ArrayRef, RecordBatch, StringArray, UInt16Array, UInt32Array, UInt64Array};
-use arrow_schema::{DataType, Field, Schema};
-use parquet::arrow::ArrowWriter;
-use parquet::basic::Compression;
-use parquet::file::properties::WriterProperties;
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 use crate::instagram::{Extraction, Source};
+use crate::parquet_sink::ParquetSink;
 use crate::rede_social::RedeSocial;
-use crate::safe_fs;
+
+/// One row of `rede_social_candidato_<year>.parquet`: the declared link plus
+/// what step 4 made of it. (The struct *is* the schema now: see `parquet_sink`.)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LinkRow {
+    pub aa_eleicao: u16,
+    pub sg_uf: String,
+    pub cd_eleicao: u32,
+    pub sq_candidato: u64,
+    pub nr_ordem_rede_social: u16,
+    pub ds_url: String,
+    /// `found`, `not_instagram`, `post_link`, `not_profile`, `no_handle` or `invalid`.
+    pub ig_outcome: String,
+}
 
 /// One row of `instagram_usernames_<year>.parquet`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsernameRow {
     pub sq_candidato: u64,
     pub sg_uf: String,
     pub username: String,
-    /// The most certain way this username was found for this candidate.
+    /// The most certain way this username was found for this candidate
+    /// (stored as the text `link`, `text` or `bare_at`).
     pub source: Source,
     /// The first link (by the candidate's own order) where it was found.
     pub nr_ordem_rede_social: u16,
@@ -72,76 +82,29 @@ pub fn write_rede_social(
     rows: &[RedeSocial],
     extractions: &[Extraction],
 ) -> Result<()> {
-    let schema = Schema::new(vec![
-        Field::new("aa_eleicao", DataType::UInt16, false),
-        Field::new("sg_uf", DataType::Utf8, false),
-        Field::new("cd_eleicao", DataType::UInt32, false),
-        Field::new("sq_candidato", DataType::UInt64, false),
-        Field::new("nr_ordem_rede_social", DataType::UInt16, false),
-        Field::new("ds_url", DataType::Utf8, false),
-        Field::new("ig_outcome", DataType::Utf8, false),
-    ]);
-    // Arrow stores data by column: one array per field, all the same length.
-    let columns: Vec<ArrayRef> = vec![
-        Arc::new(UInt16Array::from_iter_values(rows.iter().map(|r| r.aa_eleicao))),
-        Arc::new(StringArray::from_iter_values(rows.iter().map(|r| &r.sg_uf))),
-        Arc::new(UInt32Array::from_iter_values(rows.iter().map(|r| r.cd_eleicao))),
-        Arc::new(UInt64Array::from_iter_values(rows.iter().map(|r| r.sq_candidato))),
-        Arc::new(UInt16Array::from_iter_values(
-            rows.iter().map(|r| r.nr_ordem_rede_social),
-        )),
-        Arc::new(StringArray::from_iter_values(rows.iter().map(|r| &r.ds_url))),
-        Arc::new(StringArray::from_iter_values(
-            extractions.iter().map(Extraction::label),
-        )),
-    ];
-    write(root, path, RecordBatch::try_new(Arc::new(schema), columns)?)
+    let mut sink = ParquetSink::<LinkRow>::create(root, path)?;
+    for (r, e) in rows.iter().zip(extractions) {
+        sink.push(&LinkRow {
+            aa_eleicao: r.aa_eleicao,
+            sg_uf: r.sg_uf.clone(),
+            cd_eleicao: r.cd_eleicao,
+            sq_candidato: r.sq_candidato,
+            nr_ordem_rede_social: r.nr_ordem_rede_social,
+            ds_url: r.ds_url.clone(),
+            ig_outcome: e.label().to_owned(),
+        })?;
+    }
+    sink.finish()?;
+    Ok(())
 }
 
 /// Writes the (candidate, username) table.
 pub fn write_usernames(root: &Path, path: &Path, rows: &[UsernameRow]) -> Result<()> {
-    let schema = Schema::new(vec![
-        Field::new("sq_candidato", DataType::UInt64, false),
-        Field::new("sg_uf", DataType::Utf8, false),
-        Field::new("username", DataType::Utf8, false),
-        Field::new("source", DataType::Utf8, false),
-        Field::new("nr_ordem_rede_social", DataType::UInt16, false),
-    ]);
-    let columns: Vec<ArrayRef> = vec![
-        Arc::new(UInt64Array::from_iter_values(rows.iter().map(|r| r.sq_candidato))),
-        Arc::new(StringArray::from_iter_values(rows.iter().map(|r| &r.sg_uf))),
-        Arc::new(StringArray::from_iter_values(rows.iter().map(|r| &r.username))),
-        Arc::new(StringArray::from_iter_values(
-            rows.iter().map(|r| r.source.as_str()),
-        )),
-        Arc::new(UInt16Array::from_iter_values(
-            rows.iter().map(|r| r.nr_ordem_rede_social),
-        )),
-    ];
-    write(root, path, RecordBatch::try_new(Arc::new(schema), columns)?)
-}
-
-/// Writes one batch to `<path>.part`, then renames it into place, so readers
-/// never see a half-written file.
-fn write(root: &Path, path: &Path, batch: RecordBatch) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        safe_fs::create_dir_all(root, parent)?;
+    let mut sink = ParquetSink::<UsernameRow>::create(root, path)?;
+    for row in rows {
+        sink.push(row)?;
     }
-    let part = safe_fs::part_path(path);
-    let out = safe_fs::create_fresh(root, &part)?;
-    let props = WriterProperties::builder()
-        .set_compression(Compression::SNAPPY)
-        .build();
-    let mut writer = ArrowWriter::try_new(out, batch.schema(), Some(props))?;
-    writer
-        .write(&batch)
-        .with_context(|| format!("writing {}", part.display()))?;
-    // into_inner() writes the Parquet footer and gives the file back.
-    let out = writer
-        .into_inner()
-        .with_context(|| format!("finishing {}", part.display()))?;
-    safe_fs::commit(root, out, &part, path)?;
-    println!("wrote {} ({} rows)", path.display(), batch.num_rows());
+    sink.finish()?;
     Ok(())
 }
 
@@ -150,6 +113,8 @@ fn write(root: &Path, path: &Path, batch: RecordBatch) -> Result<()> {
 mod tests {
     use super::*;
     use crate::instagram::Handle;
+    use crate::safe_fs;
+    use arrow_array::{RecordBatch, UInt64Array};
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 
     fn link(sq: u64, ordem: u16, url: &str) -> RedeSocial {

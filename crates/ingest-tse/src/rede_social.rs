@@ -2,14 +2,11 @@
 
 use serde::Deserialize;
 
-/// One declared link. Field names map to the CSV headers
-/// (`sq_candidato` ↔ `SQ_CANDIDATO`). The CSV has more columns
+/// One declared link. Field names map to the CSV headers, which `tse_csv`
+/// lowercases (`SQ_CANDIDATO` -> `sq_candidato`). The CSV has more columns
 /// (`DT_GERACAO`, `HH_GERACAO`, `NM_TIPO_ELEICAO`...). Their values are the same
 /// on every row or they're just labels, so we leave them out.
-// Some fields aren't used yet; Parquet output (step 5) will write all of them.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct RedeSocial {
     /// Election year, e.g. 2026.
     pub aa_eleicao: u16,

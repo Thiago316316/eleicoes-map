@@ -40,21 +40,25 @@ const RATIO_MIN_BYTES: u64 = 1024 * 1024;
 ///   so no file from an older version survives.
 /// - `fresh = false`: files that already exist are reused only if their size
 ///   **and CRC32** match the ZIP's record; otherwise they are rewritten (#6).
+/// - `keep` chooses which files to extract (e.g. only `_BRASIL.csv`). Every
+///   entry is still checked against the limits, extracted or not.
 ///
-/// Returns the paths of all extracted files.
+/// Returns the paths of the extracted files.
 pub fn extract(
     root: &Path,
     zip_path: &Path,
     out_dir: &Path,
     fresh: bool,
     limits: Limits,
+    keep: impl Fn(&Path) -> bool,
 ) -> Result<Vec<PathBuf>> {
     let file = File::open(zip_path).with_context(|| format!("opening {}", zip_path.display()))?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file))
         .with_context(|| format!("{} is not a valid ZIP", zip_path.display()))?;
 
-    let plan = check_archive(&mut archive, limits)
+    let mut plan = check_archive(&mut archive, limits)
         .with_context(|| format!("refusing to extract {}", zip_path.display()))?;
+    plan.retain(|(_, name)| keep(name));
 
     if fresh && out_dir.exists() {
         safe_fs::remove_dir_all(root, out_dir)?;
@@ -192,14 +196,26 @@ mod tests {
         make_zip(&zip, &[("x_BRASIL.csv", b"hello"), ("sub/y.csv", b"world")]);
         let out = root.join("a");
 
-        let files = extract(&root, &zip, &out, true, DEFAULT_LIMITS).unwrap();
+        let files = extract(&root, &zip, &out, true, DEFAULT_LIMITS, |_| true).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(fs::read(out.join("sub/y.csv")).unwrap(), b"world");
 
         // Same size, different content: the CRC32 check catches it.
         fs::write(out.join("x_BRASIL.csv"), b"HELLO").unwrap();
-        extract(&root, &zip, &out, false, DEFAULT_LIMITS).unwrap();
+        extract(&root, &zip, &out, false, DEFAULT_LIMITS, |_| true).unwrap();
         assert_eq!(fs::read(out.join("x_BRASIL.csv")).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn extracts_only_the_files_kept() {
+        let (_tmp, root) = setup();
+        let zip = root.join("a.zip");
+        make_zip(&zip, &[("x_SP.csv", b"1"), ("x_BRASIL.csv", b"2")]);
+        let out = root.join("a");
+        let keep = |p: &Path| p.to_string_lossy().ends_with("_BRASIL.csv");
+        let files = extract(&root, &zip, &out, true, DEFAULT_LIMITS, keep).unwrap();
+        assert_eq!(files, vec![out.join("x_BRASIL.csv")]);
+        assert!(!out.join("x_SP.csv").exists());
     }
 
     #[test]
@@ -208,9 +224,9 @@ mod tests {
         let zip = root.join("a.zip");
         let out = root.join("a");
         make_zip(&zip, &[("old.csv", b"1")]);
-        extract(&root, &zip, &out, true, DEFAULT_LIMITS).unwrap();
+        extract(&root, &zip, &out, true, DEFAULT_LIMITS, |_| true).unwrap();
         make_zip(&zip, &[("new.csv", b"2")]);
-        extract(&root, &zip, &out, true, DEFAULT_LIMITS).unwrap();
+        extract(&root, &zip, &out, true, DEFAULT_LIMITS, |_| true).unwrap();
         assert!(!out.join("old.csv").exists());
         assert!(out.join("new.csv").exists());
     }
@@ -220,7 +236,7 @@ mod tests {
         let (_tmp, root) = setup();
         let zip = root.join("a.zip");
         make_zip(&zip, &[("ok.csv", b"1"), ("../evil.csv", b"2")]);
-        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS).unwrap_err();
+        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS, |_| true).unwrap_err();
         assert!(format!("{err:#}").contains("unsafe path"), "{err:#}");
         assert!(!root.join("a/ok.csv").exists(), "checked before writing");
         assert!(!root.join("evil.csv").exists());
@@ -234,7 +250,7 @@ mod tests {
         w.add_symlink("link.csv", "/etc/passwd", SimpleFileOptions::default())
             .unwrap();
         w.finish().unwrap();
-        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS).unwrap_err();
+        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS, |_| true).unwrap_err();
         assert!(format!("{err:#}").contains("symlink"), "{err:#}");
     }
 
@@ -244,7 +260,7 @@ mod tests {
         let zip = root.join("bomb.zip");
         // 8 MiB of zeros compresses about 1000:1.
         make_zip(&zip, &[("zeros.csv", &vec![0u8; 8 * 1024 * 1024])]);
-        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS).unwrap_err();
+        let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS, |_| true).unwrap_err();
         assert!(format!("{err:#}").contains("compresses"), "{err:#}");
 
         let small = Limits {
@@ -252,12 +268,12 @@ mod tests {
             ..DEFAULT_LIMITS
         };
         make_zip(&zip, &[("a.csv", b"12"), ("b.csv", b"34")]);
-        assert!(extract(&root, &zip, &root.join("a"), true, small).is_err());
+        assert!(extract(&root, &zip, &root.join("a"), true, small, |_| true).is_err());
 
         let few = Limits {
             max_entries: 1,
             ..DEFAULT_LIMITS
         };
-        assert!(extract(&root, &zip, &root.join("a"), true, few).is_err());
+        assert!(extract(&root, &zip, &root.join("a"), true, few, |_| true).is_err());
     }
 }

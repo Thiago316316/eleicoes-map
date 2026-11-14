@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-13
+Last updated: 2026-11-14
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -25,7 +25,12 @@ still be there next month. We go slowly and understand each step before the next
   (63,251 links + `ig_outcome`) and `instagram_usernames_2026.parquet` (20,172 rows, one per candidate + username).
   Queries: `sql/inspect_instagram_2026.sql`. DuckDB found two parser bugs, now fixed: `instagram.com/channel/<id>` taken
   as the username `channel` (32 candidates), and `INSTAGRAM/FACEBOOK @x` taken as the username `facebook`.
-- [ ] **6. Candidates and results** files (`consulta_cand`, `votacao_candidato_munzona`, `votacao_secao`)
+- [ ] **6. Candidates and results** files
+  - [x] 6a. `consulta_cand` → `candidatos_2026.parquet` (21,017 rows: one per candidate per round, personal data left out)
+  - [x] 6b. `votacao_candidato_munzona` → `votos_munzona_2026.parquet` (6.7M rows, streamed; 3.2 GB CSV → 63 MB, 50 MB RAM)
+  - [ ] 6c. `votacao_secao` (votes per polling section): **decide first** if it's needed now. It's one ZIP per state,
+    808 MB for SP alone (about 5 GB in total). Only needed for maps finer than municipality (Phase 2 heatmap).
+  - Checks: `sql/inspect_results_2026.sql`
 - [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
 
 Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2–9 are fixed and #1 partly;
@@ -71,6 +76,20 @@ Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.
   candidates list local party accounts. 17 usernames are shared by 5 or more candidates (472 rows). Their posts and ads
   can't be credited to one candidate.
 - Share of candidates with a username per state: from 87% (AC) to 97.8% (SE).
+- Step 6 (files of 2026-11-14):
+  - Parquet totals equal the CSV: 6,742,678 rows, 787,855,424 nominal votes, 786,479,252 valid votes.
+  - Every vote row joins to a candidate (`sq_candidato` + `nr_turno`).
+  - President: Lula (PT) elected in the 2nd round with 64.3M valid votes against 59.8M for Flávio Bolsonaro (PL).
+  - Elected with an Instagram username: 100% of governors and senators, 99% of federal and 96% of state deputies.
+  - **Amapá (AP): no federal or state deputy results yet.** No vote rows for those offices, and no result for its
+    285 deputy candidates (so 505 of 513 federal and 1,011 of 1,035 state deputies are marked elected). Every other
+    AP office is there. The pipeline will pick the results up when the TSE updates the files.
+  - `SG_UF = 'ZZ'` = votes cast abroad (2,604 rows, 702,533 valid votes): no Brazilian municipality, not on the map.
+  - Vote types: `Válido`, `Anulado`, `Anulado sub judice` (pending in court, 1.26M votes), `Válido (legenda)`.
+    Use `qt_votos_nominais_validos` for results.
+  - TSE "no value" markers: `#NULO` / `#NE` for text, `-1` for numbers. `tse_csv::null_text` / `null_code` turn them into nulls.
+  - The candidates file has each candidate's full CPF, voter ID, e-mail, birth date, race and marital status.
+    None of it is kept (see the security file, #11).
 - TSE and IBGE use different municipality codes (5-digit vs 7-digit); a lookup table is required. Official source still to be confirmed.
 
 ## First tasks outside the code
