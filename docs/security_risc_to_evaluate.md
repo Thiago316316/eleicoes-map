@@ -78,6 +78,8 @@ instead of silently using possibly old data.
 `safe_fs` refuses any symlink below the data root, and opens files with
 `create_new` (O_EXCL), which never follows a symlink. The data root itself may
 be a symlink (e.g. to a bigger disk); it's resolved once at startup.
+Enforced: `clippy.toml` bans `std::fs::write`, `File::create`, `rename`, `remove_dir_all`, etc. outside
+`safe_fs`, and `[workspace.lints]` makes it an error in `cargo clippy --all-targets`.
 Remaining limit: a race between the check and the write is still possible
 (TOCTOU). That's only relevant on a shared machine where another user can write to `data/`.
 

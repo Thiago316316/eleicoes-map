@@ -65,7 +65,10 @@ mod tests {
         let rows: Vec<Row> = read_from(bytes).unwrap();
         assert_eq!(
             rows,
-            vec![Row { sq_candidato: 280002542548, nm_tipo_eleicao: "ELEIÇÃO ORDINÁRIA".into() }]
+            vec![Row {
+                sq_candidato: 280002542548,
+                nm_tipo_eleicao: "ELEIÇÃO ORDINÁRIA".into()
+            }]
         );
     }
 

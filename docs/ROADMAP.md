@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-12
+Last updated: 2026-11-13
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -21,7 +21,10 @@ still be there next month. We go slowly and understand each step before the next
 - [x] **2. Download and unzip** one TSE file, skipping it if already on disk (`ureq` + `zip`)
 - [x] **3. Read the Latin-1 CSV** into typed Rust structs (`csv` + `encoding_rs`)
 - [x] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
-- [ ] **5. Write Parquet** and inspect it with DuckDB
+- [x] **5. Write Parquet** and inspect it with DuckDB (v2.0.0): `data/processed/tse/rede_social_candidato_2026.parquet`
+  (63,251 links + `ig_outcome`) and `instagram_usernames_2026.parquet` (20,172 rows, one per candidate + username).
+  Queries: `sql/inspect_instagram_2026.sql`. DuckDB found two parser bugs, now fixed: `instagram.com/channel/<id>` taken
+  as the username `channel` (32 candidates), and `INSTAGRAM/FACEBOOK @x` taken as the username `facebook`.
 - [ ] **6. Candidates and results** files (`consulta_cand`, `votacao_candidato_munzona`, `votacao_secao`)
 - [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
 
@@ -63,6 +66,11 @@ Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.
   - `utm_source=ig` in Linktree and site links is a tracking tag, not an Instagram profile.
   - To confirm with Business Discovery: the bare-`@` handles, and whether trailing `.` is really never part of a username.
   - `IG_SAMPLES=<n> cargo run -p ingest-tse` prints n examples of each outcome to review the rules.
+- **Shared accounts (decide before the ads-vs-votes map):** many usernames aren't the candidate's own. In BA, 84–91 PSOL
+  candidates each declared the same 4 accounts (`ronaldomansur.psol`, `meirereis.psol`...), and PSTU and Unidade Popular
+  candidates list local party accounts. 17 usernames are shared by 5 or more candidates (472 rows). Their posts and ads
+  can't be credited to one candidate.
+- Share of candidates with a username per state: from 87% (AC) to 97.8% (SE).
 - TSE and IBGE use different municipality codes (5-digit vs 7-digit); a lookup table is required. Official source still to be confirmed.
 
 ## First tasks outside the code

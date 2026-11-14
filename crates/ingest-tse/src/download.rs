@@ -75,7 +75,10 @@ pub fn fetch(root: &Path, url: &str, dest: &Path) -> Result<(Outcome, Meta)> {
     let status = response.status().as_u16();
     match (status, local) {
         (304, Some(meta)) => {
-            println!("unchanged on server, using verified local copy {}", dest.display());
+            println!(
+                "unchanged on server, using verified local copy {}",
+                dest.display()
+            );
             Ok((Outcome::Unchanged, meta))
         }
         (200, _) => {
@@ -102,7 +105,10 @@ pub fn fetch(root: &Path, url: &str, dest: &Path) -> Result<(Outcome, Meta)> {
 fn check_url(url: &str) -> Result<()> {
     let uri: ureq::http::Uri = url.parse().with_context(|| format!("invalid URL {url:?}"))?;
     ensure!(uri.scheme_str() == Some("https"), "refusing non-HTTPS URL {url}");
-    ensure!(uri.host() == Some(ALLOWED_HOST), "refusing URL outside {ALLOWED_HOST}: {url}");
+    ensure!(
+        uri.host() == Some(ALLOWED_HOST),
+        "refusing URL outside {ALLOWED_HOST}: {url}"
+    );
     ensure!(uri.port().is_none(), "refusing URL with explicit port: {url}");
     Ok(())
 }
@@ -141,26 +147,35 @@ fn save_body(
 
     // #3: refuse early if the server announces something too big...
     if let Some(len) = expected_len {
-        ensure!(len <= MAX_DOWNLOAD_BYTES, "{url} is {len} bytes, above the {MAX_DOWNLOAD_BYTES} limit");
+        ensure!(
+            len <= MAX_DOWNLOAD_BYTES,
+            "{url} is {len} bytes, above the {MAX_DOWNLOAD_BYTES} limit"
+        );
     }
 
     let part = safe_fs::part_path(dest);
     let mut out = HashingWriter::new(safe_fs::create_fresh(root, &part)?);
     // ...and stop reading if it sends more than the limit anyway.
-    let mut body = response.into_body().into_with_config().limit(MAX_DOWNLOAD_BYTES).reader();
+    let mut body = response
+        .into_body()
+        .into_with_config()
+        .limit(MAX_DOWNLOAD_BYTES)
+        .reader();
     io::copy(&mut body, &mut out).with_context(|| format!("downloading {url}"))?;
     let (writer, sha256, bytes) = out.finish();
     safe_fs::finish(writer, &part)?;
 
     // #3: a connection cut short must not pass as a complete file.
     if let Some(len) = expected_len {
-        ensure!(bytes == len, "{url}: got {bytes} bytes but Content-Length said {len}");
+        ensure!(
+            bytes == len,
+            "{url}: got {bytes} bytes but Content-Length said {len}"
+        );
     }
     // Catch an HTML error page or garbage before it replaces a good file.
-    zip::ZipArchive::new(File::open(&part)?)
-        .with_context(|| format!("{url} did not return a valid ZIP"))?;
+    zip::ZipArchive::new(File::open(&part)?).with_context(|| format!("{url} did not return a valid ZIP"))?;
 
-    std::fs::rename(&part, dest).with_context(|| format!("renaming to {}", dest.display()))?;
+    safe_fs::rename(root, &part, dest)?;
     Ok(Meta {
         url: url.to_owned(),
         sha256,
@@ -185,7 +200,10 @@ fn load_verified(root: &Path, dest: &Path, meta_path: &Path, url: &str) -> Resul
     {
         Some(m) => m,
         None => {
-            println!("no valid {} for the local ZIP; downloading again", meta_path.display());
+            println!(
+                "no valid {} for the local ZIP; downloading again",
+                meta_path.display()
+            );
             return Ok(None);
         }
     };
@@ -195,7 +213,10 @@ fn load_verified(root: &Path, dest: &Path, meta_path: &Path, url: &str) -> Resul
     }
     let (sha256, bytes) = sha256_file(dest)?;
     if sha256 != meta.sha256 || bytes != meta.bytes {
-        println!("WARNING: {} changed on disk since download; downloading again", dest.display());
+        println!(
+            "WARNING: {} changed on disk since download; downloading again",
+            dest.display()
+        );
         return Ok(None);
     }
     Ok(Some(meta))
@@ -229,12 +250,21 @@ struct HashingWriter<W> {
 
 impl<W: Write> HashingWriter<W> {
     fn new(inner: W) -> Self {
-        Self { inner, hasher: Sha256::new(), bytes: 0 }
+        Self {
+            inner,
+            hasher: Sha256::new(),
+            bytes: 0,
+        }
     }
 
     /// Returns the inner writer, the hex SHA-256 and the byte count.
     fn finish(self) -> (W, String, u64) {
-        let hex = self.hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let hex = self
+            .hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         (self.inner, hex, self.bytes)
     }
 }
@@ -271,6 +301,9 @@ mod tests {
         w.write_all(b"abc").unwrap();
         let (_, hex, n) = w.finish();
         assert_eq!(n, 3);
-        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            hex,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

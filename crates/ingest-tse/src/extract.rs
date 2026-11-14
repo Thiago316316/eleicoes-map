@@ -42,7 +42,13 @@ const RATIO_MIN_BYTES: u64 = 1024 * 1024;
 ///   **and CRC32** match the ZIP's record; otherwise they are rewritten (#6).
 ///
 /// Returns the paths of all extracted files.
-pub fn extract(root: &Path, zip_path: &Path, out_dir: &Path, fresh: bool, limits: Limits) -> Result<Vec<PathBuf>> {
+pub fn extract(
+    root: &Path,
+    zip_path: &Path,
+    out_dir: &Path,
+    fresh: bool,
+    limits: Limits,
+) -> Result<Vec<PathBuf>> {
     let file = File::open(zip_path).with_context(|| format!("opening {}", zip_path.display()))?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file))
         .with_context(|| format!("{} is not a valid ZIP", zip_path.display()))?;
@@ -50,11 +56,8 @@ pub fn extract(root: &Path, zip_path: &Path, out_dir: &Path, fresh: bool, limits
     let plan = check_archive(&mut archive, limits)
         .with_context(|| format!("refusing to extract {}", zip_path.display()))?;
 
-    safe_fs::ensure_no_symlinks(root, out_dir)?;
     if fresh && out_dir.exists() {
-        // Safe: the check above guarantees `out_dir` is a real folder, not a
-        // symlink, and std's remove_dir_all doesn't follow symlinks inside it.
-        fs::remove_dir_all(out_dir).with_context(|| format!("removing old {}", out_dir.display()))?;
+        safe_fs::remove_dir_all(root, out_dir)?;
     }
     safe_fs::create_dir_all(root, out_dir)?;
 
@@ -76,19 +79,28 @@ pub fn extract(root: &Path, zip_path: &Path, out_dir: &Path, fresh: bool, limits
             // a lie). The zip crate also checks the CRC32 when the entry ends.
             let n = io::copy(&mut (&mut entry).take(declared + 1), &mut out)
                 .with_context(|| format!("extracting {}", dest.display()))?;
-            ensure!(n == declared, "{name:?}: declared {declared} bytes but contains more");
+            ensure!(
+                n == declared,
+                "{name:?}: declared {declared} bytes but contains more"
+            );
             safe_fs::finish(out, &dest)?;
             written += 1;
         }
         paths.push(dest);
     }
-    println!("extracted {written} files, reused {reused} verified files in {}", out_dir.display());
+    println!(
+        "extracted {written} files, reused {reused} verified files in {}",
+        out_dir.display()
+    );
     Ok(paths)
 }
 
 /// Checks every entry before writing anything. Returns (index, safe relative
 /// path) for each file to extract.
-fn check_archive<R: Read + io::Seek>(archive: &mut zip::ZipArchive<R>, limits: Limits) -> Result<Vec<(usize, PathBuf)>> {
+fn check_archive<R: Read + io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    limits: Limits,
+) -> Result<Vec<(usize, PathBuf)>> {
     ensure!(
         archive.len() <= limits.max_entries,
         "{} entries, above the limit of {}",
@@ -132,7 +144,9 @@ fn check_archive<R: Read + io::Seek>(archive: &mut zip::ZipArchive<R>, limits: L
 /// True if `dest` is a regular file with exactly this size and CRC32.
 fn matches_entry(root: &Path, dest: &Path, size: u64, crc32: u32) -> Result<bool> {
     safe_fs::ensure_no_symlinks(root, dest)?;
-    let Ok(meta) = fs::symlink_metadata(dest) else { return Ok(false) };
+    let Ok(meta) = fs::symlink_metadata(dest) else {
+        return Ok(false);
+    };
     if !meta.is_file() || meta.len() != size {
         return Ok(false);
     }
@@ -150,6 +164,7 @@ fn matches_entry(root: &Path, dest: &Path, size: u64, crc32: u32) -> Result<bool
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // tests build fixtures in temporary folders
 mod tests {
     use super::*;
     use std::io::Write;
@@ -216,7 +231,8 @@ mod tests {
         let (_tmp, root) = setup();
         let zip = root.join("a.zip");
         let mut w = zip::ZipWriter::new(File::create(&zip).unwrap());
-        w.add_symlink("link.csv", "/etc/passwd", SimpleFileOptions::default()).unwrap();
+        w.add_symlink("link.csv", "/etc/passwd", SimpleFileOptions::default())
+            .unwrap();
         w.finish().unwrap();
         let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS).unwrap_err();
         assert!(format!("{err:#}").contains("symlink"), "{err:#}");
@@ -231,11 +247,17 @@ mod tests {
         let err = extract(&root, &zip, &root.join("a"), true, DEFAULT_LIMITS).unwrap_err();
         assert!(format!("{err:#}").contains("compresses"), "{err:#}");
 
-        let small = Limits { max_total_bytes: 3, ..DEFAULT_LIMITS };
+        let small = Limits {
+            max_total_bytes: 3,
+            ..DEFAULT_LIMITS
+        };
         make_zip(&zip, &[("a.csv", b"12"), ("b.csv", b"34")]);
         assert!(extract(&root, &zip, &root.join("a"), true, small).is_err());
 
-        let few = Limits { max_entries: 1, ..DEFAULT_LIMITS };
+        let few = Limits {
+            max_entries: 1,
+            ..DEFAULT_LIMITS
+        };
         assert!(extract(&root, &zip, &root.join("a"), true, few).is_err());
     }
 }

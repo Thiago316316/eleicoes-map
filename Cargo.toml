@@ -6,11 +6,15 @@ members = ["crates/*"]
 # each crate opts in with `dep = { workspace = true }`.
 [workspace.dependencies]
 anyhow = "1.0.104"
+arrow-array = "60.1.0"
+arrow-schema = "60.1.0"
 csv = "1.4.0"
 crc32fast = "1.5.5"
 encoding_rs = "0.8.44"
 # Streaming wrapper: decodes Latin-1 to UTF-8 while reading, without loading the whole file
 encoding_rs_io = "0.1.8"
+# Only Arrow support + Snappy (pure Rust; DuckDB's default) instead of all codecs
+parquet = { version = "60.1.0", default-features = false, features = ["arrow", "snap"] }
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -19,6 +23,11 @@ tempfile = "3.27.0"
 ureq = "3.5.1"
 # TSE ZIPs use plain Deflate; skip the other codecs (bzip2, zstd, aes...) to keep builds small
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
+
+# Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
+[workspace.lints.clippy]
+# The list of banned file-system calls is in clippy.toml.
+disallowed_methods = "deny"
 
 [workspace.package]
 edition = "2024"

@@ -1,0 +1,21 @@
+# Writing to disk must go through `safe_fs` (crates/ingest-tse/src/safe_fs.rs),
+# which refuses paths outside the data folder and symlinks inside it
+# (docs/security_risc_to_evaluate.md, risk #8). Reading is still allowed.
+# Run `cargo clippy --all-targets`: these are errors (see [workspace.lints] in Cargo.toml).
+# An exception needs `#[allow(clippy::disallowed_methods)]` and a comment saying why.
+disallowed-methods = [
+    { path = "std::fs::write", reason = "use safe_fs::write_atomic" },
+    { path = "std::fs::File::create", reason = "use safe_fs::create_fresh" },
+    { path = "std::fs::File::create_new", reason = "use safe_fs::create_fresh" },
+    { path = "std::fs::OpenOptions::open", reason = "use safe_fs::create_fresh (or File::open to read)" },
+    { path = "std::fs::create_dir", reason = "use safe_fs::create_dir_all" },
+    { path = "std::fs::create_dir_all", reason = "use safe_fs::create_dir_all" },
+    { path = "std::fs::rename", reason = "use safe_fs::rename or safe_fs::commit" },
+    { path = "std::fs::remove_file", reason = "go through safe_fs" },
+    { path = "std::fs::remove_dir", reason = "go through safe_fs" },
+    { path = "std::fs::remove_dir_all", reason = "use safe_fs::remove_dir_all" },
+    { path = "std::fs::copy", reason = "go through safe_fs" },
+    { path = "std::fs::hard_link", reason = "go through safe_fs" },
+    { path = "std::fs::set_permissions", reason = "go through safe_fs" },
+    { path = "std::os::unix::fs::symlink", reason = "no symlinks in the data folder" },
+]

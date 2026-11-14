@@ -23,6 +23,17 @@ pub enum Source {
     BareAt,
 }
 
+impl Source {
+    /// Short label stored in Parquet.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Source::Link => "link",
+            Source::Text => "text",
+            Source::BareAt => "bare_at",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handle {
     /// Lowercase: Instagram usernames are case-insensitive.
@@ -51,6 +62,20 @@ pub enum Extraction {
     Invalid(String),
 }
 
+impl Extraction {
+    /// Short label stored in Parquet and used in the summary.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Extraction::Found(_) => "found",
+            Extraction::NotInstagram => "not_instagram",
+            Extraction::PostLink => "post_link",
+            Extraction::NotProfile => "not_profile",
+            Extraction::NoHandle => "no_handle",
+            Extraction::Invalid(_) => "invalid",
+        }
+    }
+}
+
 /// `[sub.]instagram[.com[.br]]/<path>`, including the typos seen in the data
 /// (`instagran`, `instaram`, `instagram.com./`, `instagram. com/`).
 /// Works on lowercase text. The path stops at `?` (tracking params), `#`, a space,
@@ -66,9 +91,8 @@ static LINK: LazyLock<Regex> = LazyLock::new(|| {
 static IG_ME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\big\.me/").unwrap());
 
 /// The word Instagram (or `insta`), possibly with `www.` and `.com`, used in text forms.
-static INSTA_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:www\.)?\binsta(?:gram|gran|ram)?\b(?:\.com(?:\.br)?)?").unwrap()
-});
+static INSTA_WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:www\.)?\binsta(?:gram|gran|ram)?\b(?:\.com(?:\.br)?)?").unwrap());
 
 /// Other networks. A bare `@handle` next to one of these isn't Instagram.
 static OTHER_NETWORK: LazyLock<Regex> = LazyLock::new(|| {
@@ -84,8 +108,20 @@ static USERNAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9._]{1,3
 
 /// First path segments that are Instagram pages, not usernames.
 const NOT_PROFILE_PATHS: &[&str] = &[
-    "explore", "accounts", "direct", "share", "s", "invites", "about", "legal",
-    "developer", "web", "challenge", "api",
+    "explore",
+    "accounts",
+    "direct",
+    "share",
+    "s",
+    "invites",
+    "about",
+    "legal",
+    "developer",
+    "web",
+    "challenge",
+    "api",
+    // instagram.com/channel/<id>: a broadcast channel, not a profile.
+    "channel",
 ];
 const POST_PATHS: &[&str] = &["p", "reel", "reels", "tv"];
 
@@ -99,6 +135,11 @@ pub fn extract(raw: &str) -> Extraction {
     let mut found = Vec::new();
     let mut rejection = None;
     for cap in LINK.captures_iter(&s) {
+        // "INSTAGRAM/FACEBOOK @user" lists networks; it isn't a link to the
+        // profile "facebook". Skip it and let the text rules read the rest.
+        if OTHER_NETWORK.is_match(cap[2].split('/').next().unwrap_or("")) {
+            continue;
+        }
         let subdomain = cap.get(1).map_or("", |m| m.as_str());
         match from_link(subdomain, &cap[2]) {
             Ok(username) => push_unique(&mut found, username, Source::Link),
@@ -132,7 +173,10 @@ pub fn extract(raw: &str) -> Extraction {
         && !rest.contains(char::is_whitespace)
     {
         return match clean(rest) {
-            Ok(u) => Extraction::Found(vec![Handle { username: u, source: Source::BareAt }]),
+            Ok(u) => Extraction::Found(vec![Handle {
+                username: u,
+                source: Source::BareAt,
+            }]),
             Err(e) => e,
         };
     }
@@ -199,7 +243,11 @@ fn from_text(s: &str) -> Extraction {
             }
         }
     }
-    if found.is_empty() { invalid.unwrap_or(Extraction::NoHandle) } else { Extraction::Found(found) }
+    if found.is_empty() {
+        invalid.unwrap_or(Extraction::NoHandle)
+    } else {
+        Extraction::Found(found)
+    }
 }
 
 /// Strips `@` and trailing punctuation, then checks Instagram's username rules.
@@ -208,7 +256,8 @@ fn clean(token: &str) -> Result<String, Extraction> {
         .trim_start_matches('@')
         // Trailing `.`: Instagram usernames can't end with a period, so in
         // `arthurcostarioboo.` it's the end of a sentence. (To confirm with the API.)
-        .trim_end_matches(|c: char| ".,;:!)/@'\"*".contains(c));
+        // `¿` is how the TSE's own conversion garbled some characters.
+        .trim_end_matches(|c: char| ".,;:!)/@'\"*¿".contains(c));
     if t.is_empty() || NOT_USERNAMES.contains(&t) {
         return Err(Extraction::NoHandle);
     }
@@ -230,40 +279,76 @@ mod tests {
     use Extraction::*;
 
     fn one(username: &str, source: Source) -> Extraction {
-        Found(vec![Handle { username: username.into(), source }])
+        Found(vec![Handle {
+            username: username.into(),
+            source,
+        }])
     }
 
     /// Every input below is a real 2026 `DS_URL` value (some shortened).
     #[test]
     fn profile_links() {
         let link = |u| one(u, Source::Link);
-        assert_eq!(extract("HTTPS://WWW.INSTAGRAM.COM/BOLSONARODOMT/#"), link("bolsonarodomt"));
-        assert_eq!(extract("https://www.instagram.com/stories/leaosargentopm"), link("leaosargentopm"));
+        assert_eq!(
+            extract("HTTPS://WWW.INSTAGRAM.COM/BOLSONARODOMT/#"),
+            link("bolsonarodomt")
+        );
+        assert_eq!(
+            extract("https://www.instagram.com/stories/leaosargentopm"),
+            link("leaosargentopm")
+        );
         assert_eq!(
             extract("HTTPS://WWW.INSTAGRAM.COM/STORIES/ROGERIORAMOS007/3876846400281856936?UT"),
             link("rogerioramos007")
         );
-        assert_eq!(extract("HTTPS://WWW.INSTAGRAM.COM/WILLIAMVIEIRAPT/REELS/"), link("williamvieirapt"));
-        assert_eq!(extract("HTTPS://WWW.INSTAGRAM.COM/PAULOGAYA_/P/DWGOINHJYRO/"), link("paulogaya_"));
+        assert_eq!(
+            extract("HTTPS://WWW.INSTAGRAM.COM/WILLIAMVIEIRAPT/REELS/"),
+            link("williamvieirapt")
+        );
+        assert_eq!(
+            extract("HTTPS://WWW.INSTAGRAM.COM/PAULOGAYA_/P/DWGOINHJYRO/"),
+            link("paulogaya_")
+        );
         assert_eq!(
             extract("INSTA - HTTPS://WWW.INSTAGRAM.COM/CLEITONXAVIERPC?IGSH=MTA4M2NWDXDMD3IXCQ=="),
             link("cleitonxavierpc")
         );
-        assert_eq!(extract("WWW.INSTAGRAM.COM.BR/@ARSILVARODRIGUES.OFICIAL"), link("arsilvarodrigues.oficial"));
-        assert_eq!(extract("TTPS://WWW.INSTAGRAM.COM/ANA_SILVA?igsh=abc"), link("ana_silva"));
+        assert_eq!(
+            extract("WWW.INSTAGRAM.COM.BR/@ARSILVARODRIGUES.OFICIAL"),
+            link("arsilvarodrigues.oficial")
+        );
+        assert_eq!(
+            extract("TTPS://WWW.INSTAGRAM.COM/ANA_SILVA?igsh=abc"),
+            link("ana_silva")
+        );
         assert_eq!(extract("HTTPS:WWW.INSTAGRAM.COM/ANA_SILVA"), link("ana_silva"));
     }
 
     #[test]
     fn typo_hosts_and_text_paths() {
         let link = |u| one(u, Source::Link);
-        assert_eq!(extract("HTTPS://WWW.INSTAGRAN.COM/RONALDOFERNANDEZ8"), link("ronaldofernandez8"));
-        assert_eq!(extract("https://www.instaram.com/ribeiroodilon.ms"), link("ribeiroodilon.ms"));
+        assert_eq!(
+            extract("HTTPS://WWW.INSTAGRAN.COM/RONALDOFERNANDEZ8"),
+            link("ronaldofernandez8")
+        );
+        assert_eq!(
+            extract("https://www.instaram.com/ribeiroodilon.ms"),
+            link("ribeiroodilon.ms")
+        );
         assert_eq!(extract("WWW.INSTAGRAN/EVALDOLOBATODF"), link("evaldolobatodf"));
         assert_eq!(extract("INSTAGRAM/SUZANACARVALHO10"), link("suzanacarvalho10"));
-        assert_eq!(extract("INSTAGRAM/ RLUCIANOMARQUESROSA"), link("rlucianomarquesrosa"));
-        assert_eq!(extract("https://www.instagram.com./chicovieiramg/"), link("chicovieiramg"));
-        assert_eq!(extract("HTTPS://WWW.INSTAGRAM. COM/PROFTEREZINHAPT/"), link("profterezinhapt"));
+        assert_eq!(
+            extract("INSTAGRAM/ RLUCIANOMARQUESROSA"),
+            link("rlucianomarquesrosa")
+        );
+        assert_eq!(
+            extract("https://www.instagram.com./chicovieiramg/"),
+            link("chicovieiramg")
+        );
+        assert_eq!(
+            extract("HTTPS://WWW.INSTAGRAM. COM/PROFTEREZINHAPT/"),
+            link("profterezinhapt")
+        );
     }
 
     #[test]
@@ -291,23 +376,54 @@ mod tests {
         assert_eq!(extract("enfermeirabazan17@instagram"), text("enfermeirabazan17"));
         assert_eq!(extract("INSTAGRAM@LILIABATISTANAILS"), text("liliabatistanails"));
         assert_eq!(extract("@NINA_IMPORT  -  INSTAGRAM"), text("nina_import"));
-        assert_eq!(extract("RENATOCOELHOCUNHA13 - INSTAGRAM"), text("renatocoelhocunha13"));
+        assert_eq!(
+            extract("RENATOCOELHOCUNHA13 - INSTAGRAM"),
+            text("renatocoelhocunha13")
+        );
         assert_eq!(extract("INSTAGRAM: ADAO_PEREIRA55/"), text("adao_pereira55"));
-        assert_eq!(extract("INSTAGRAM E FACEBOOK:  @DAVIDAVINOFILHO"), text("davidavinofilho"));
-        assert_eq!(extract("instagram:HTTPS:// @marceloheringer"), text("marceloheringer"));
+        assert_eq!(
+            extract("INSTAGRAM E FACEBOOK:  @DAVIDAVINOFILHO"),
+            text("davidavinofilho")
+        );
+        assert_eq!(
+            extract("instagram:HTTPS:// @marceloheringer"),
+            text("marceloheringer")
+        );
         assert_eq!(extract("INSTA: @MICHELSCHLEMPER"), text("michelschlemper"));
-        assert_eq!(extract("@ELAINEMARINSOFICIAL (INSTA)"), text("elainemarinsoficial"));
-        assert_eq!(extract("HTTPS://.INSTAGRAM.@LUCINHAGARCIAF"), text("lucinhagarciaf"));
+        assert_eq!(
+            extract("@ELAINEMARINSOFICIAL (INSTA)"),
+            text("elainemarinsoficial")
+        );
+        assert_eq!(
+            extract("HTTPS://.INSTAGRAM.@LUCINHAGARCIAF"),
+            text("lucinhagarciaf")
+        );
+        // Found with DuckDB: these gave the "username" `facebook`.
+        assert_eq!(extract("INSTAGRAM/FACEBOOK @BETO.LELIS"), text("beto.lelis"));
+        assert_eq!(
+            extract("@CYROGARCIA16/INSTAGRAN/FACEBOOK/TIKTOK"),
+            text("cyrogarcia16")
+        );
+        assert_eq!(extract("INSTAGRAM/FACEBOOK: LACERDA ARRAIAL"), NoHandle);
     }
 
     #[test]
     fn bare_at_handles() {
-        assert_eq!(extract("@GRACI.FAUNASILVESTRE"), one("graci.faunasilvestre", Source::BareAt));
-        assert_eq!(extract("HTTPS://@GAROTINHO_OFICIAL"), one("garotinho_oficial", Source::BareAt));
+        assert_eq!(
+            extract("@GRACI.FAUNASILVESTRE"),
+            one("graci.faunasilvestre", Source::BareAt)
+        );
+        assert_eq!(
+            extract("HTTPS://@GAROTINHO_OFICIAL"),
+            one("garotinho_oficial", Source::BareAt)
+        );
         assert_eq!(extract("@VAGNERGASTAO/TIKTOK"), NotInstagram);
         assert_eq!(extract("@FMCAJU/FACEBOOK"), NotInstagram);
         assert_eq!(extract("HTTPS://WWW.TIKTOK.COM/@ERIKSILVA1703"), NotInstagram);
-        assert_eq!(extract("HTTPS://WWW.THREADS.COM/@GABRIELROSSI1?XMT=AQG0B"), NotInstagram);
+        assert_eq!(
+            extract("HTTPS://WWW.THREADS.COM/@GABRIELROSSI1?XMT=AQG0B"),
+            NotInstagram
+        );
         // Another network is named: not Instagram.
         assert_eq!(extract("@_ADELINORIBEIRO - TIKTOK"), NotInstagram);
         // A name with a space, no network: can't tell.
@@ -317,9 +433,20 @@ mod tests {
     #[test]
     fn links_without_a_username() {
         assert_eq!(extract("HTTPS://WWW.INSTAGRAM.COM/P/DXZJQ3RIKXU/"), PostLink);
-        assert_eq!(extract("https://www.instagram.com/reel/Db8MqTgAH6t/?igsh=c2Z"), PostLink);
-        assert_eq!(extract("https://l.instagram.com/?u=https%3A%2F%2Flinktr.ee%2Ftenentemelo"), NotProfile);
+        assert_eq!(
+            extract("https://www.instagram.com/reel/Db8MqTgAH6t/?igsh=c2Z"),
+            PostLink
+        );
+        assert_eq!(
+            extract("https://l.instagram.com/?u=https%3A%2F%2Flinktr.ee%2Ftenentemelo"),
+            NotProfile
+        );
         assert_eq!(extract("https://ig.me/j/Aba3ICkB5cb-62Fl/"), NotProfile);
+        // Found with DuckDB: 32 candidates had the "username" `channel`.
+        assert_eq!(
+            extract("https://www.instagram.com/channel/AbYtWFVC8MdyWEzN/"),
+            NotProfile
+        );
         assert_eq!(extract("INSTAGRAM"), NoHandle);
         assert_eq!(extract("INSTAGRAM ALEX BIQUINE"), NoHandle);
         assert_eq!(extract("INSTAGRAM - GATTO DE BOTAS DO SAMU"), NoHandle);
@@ -327,22 +454,47 @@ mod tests {
 
     #[test]
     fn invalid_usernames_are_reported_not_guessed() {
-        assert_eq!(extract("INSTAGRAM:  ALINEBORGESSERTÃO"), Invalid("alineborgessertão".into()));
-        assert_eq!(extract("https://www.instagram.com/raquel-bps"), Invalid("raquel-bps".into()));
-        assert_eq!(extract("https://www.instagram.com/adv,sidney"), Invalid("adv,sidney".into()));
+        assert_eq!(
+            extract("INSTAGRAM:  ALINEBORGESSERTÃO"),
+            Invalid("alineborgessertão".into())
+        );
+        assert_eq!(
+            extract("https://www.instagram.com/raquel-bps"),
+            Invalid("raquel-bps".into())
+        );
+        assert_eq!(
+            extract("https://www.instagram.com/adv,sidney"),
+            Invalid("adv,sidney".into())
+        );
     }
 
     #[test]
     fn trailing_punctuation_is_removed() {
-        assert_eq!(extract("https://www.instagram.com/alexisfonteyne30,"), one("alexisfonteyne30", Source::Link));
-        assert_eq!(extract("https://www.instagram.com/policialleticiaassis)"), one("policialleticiaassis", Source::Link));
-        assert_eq!(extract("https://www.instagram.com/gedeon.gomes."), one("gedeon.gomes", Source::Link));
+        assert_eq!(
+            extract("https://www.instagram.com/alexisfonteyne30,"),
+            one("alexisfonteyne30", Source::Link)
+        );
+        assert_eq!(
+            extract("https://www.instagram.com/policialleticiaassis)"),
+            one("policialleticiaassis", Source::Link)
+        );
+        assert_eq!(
+            extract("https://www.instagram.com/gedeon.gomes."),
+            one("gedeon.gomes", Source::Link)
+        );
+        assert_eq!(
+            extract("* INSTAGRAM: @CORONELFERNANDAMT     * INSTAGRAM.COM/CORONELFERNANDAMT¿"),
+            one("coronelfernandamt", Source::Link)
+        );
     }
 
     #[test]
     fn other_sites_are_not_instagram() {
         // `utm_source=ig` is a tracking tag on links *from* Instagram to other sites.
-        assert_eq!(extract("HTTPS://LINKTR.EE/RICARDO_BARROS?UTM_SOURCE=IG&UTM_MEDIUM=SOCIAL"), NotInstagram);
+        assert_eq!(
+            extract("HTTPS://LINKTR.EE/RICARDO_BARROS?UTM_SOURCE=IG&UTM_MEDIUM=SOCIAL"),
+            NotInstagram
+        );
         assert_eq!(extract("HTTPS://WWW.FACEBOOK.COM/CHARLESSANTOSMG"), NotInstagram);
         assert_eq!(extract("NÃO POSSUI"), NotInstagram);
         assert_eq!(extract("WHATSAPP 01 ¿ (44) 99131-5100"), NotInstagram);

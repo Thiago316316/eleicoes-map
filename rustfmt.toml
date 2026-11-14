@@ -1,0 +1,3 @@
+# `cargo fmt` formats the code; `cargo fmt --check` fails if something is not formatted.
+style_edition = "2024"
+max_width = 110

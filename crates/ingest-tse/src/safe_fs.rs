@@ -4,6 +4,12 @@
 //! The data root itself may be a symlink (e.g. to a bigger disk): it is
 //! resolved once with `canonicalize`. Below the root, no path component may
 //! be a symlink.
+//!
+//! This is the **only** module allowed to modify the file system: `clippy.toml`
+//! bans `std::fs::write`, `File::create`, `rename`, etc. everywhere else, so
+//! new code can't bypass these checks by accident. Every function here checks
+//! the path at the moment of use (not earlier), because that's when it matters.
+#![allow(clippy::disallowed_methods)]
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
@@ -63,16 +69,39 @@ pub fn finish(out: BufWriter<File>, path: &Path) -> Result<()> {
         .into_inner()
         .map_err(|e| e.into_error())
         .with_context(|| format!("flushing {}", path.display()))?;
-    file.sync_all().with_context(|| format!("syncing {}", path.display()))
+    file.sync_all()
+        .with_context(|| format!("syncing {}", path.display()))
+}
+
+/// Finishes a file written to `part` (see [`create_fresh`]) and moves it to
+/// `dest`. Readers see either the old file or the complete new one, never half.
+pub fn commit(root: &Path, out: BufWriter<File>, part: &Path, dest: &Path) -> Result<()> {
+    finish(out, part)?;
+    rename(root, part, dest)
+}
+
+/// Renames `from` to `to`, both below `root` and not through symlinks.
+pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<()> {
+    ensure_no_symlinks(root, from)?;
+    ensure_no_symlinks(root, to)?;
+    fs::rename(from, to).with_context(|| format!("renaming to {}", to.display()))
 }
 
 /// Writes `bytes` to `path` atomically: to `<path>.part` first, then renamed.
 pub fn write_atomic(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     let part = part_path(path);
     let mut out = create_fresh(root, &part)?;
-    out.write_all(bytes).with_context(|| format!("writing {}", part.display()))?;
-    finish(out, &part)?;
-    fs::rename(&part, path).with_context(|| format!("renaming to {}", path.display()))
+    out.write_all(bytes)
+        .with_context(|| format!("writing {}", part.display()))?;
+    commit(root, out, &part, path)
+}
+
+/// Deletes the folder `dir` (below `root`) and everything in it.
+/// `dir` must be a real folder, not a symlink; std's `remove_dir_all` doesn't
+/// follow symlinks found inside it.
+pub fn remove_dir_all(root: &Path, dir: &Path) -> Result<()> {
+    ensure_no_symlinks(root, dir)?;
+    fs::remove_dir_all(dir).with_context(|| format!("removing {}", dir.display()))
 }
 
 /// `foo.zip` -> `foo.zip.part`
