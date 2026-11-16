@@ -385,6 +385,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "files"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "ureq",
+ "zip",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -554,21 +568,15 @@ name = "ingest-tse"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "arrow-array",
- "arrow-schema",
- "crc32fast",
  "csv",
  "encoding_rs",
  "encoding_rs_io",
- "parquet",
+ "files",
  "regex",
  "serde",
- "serde_arrow",
  "serde_json",
- "sha2",
+ "tables",
  "tempfile",
- "ureq",
- "zip",
 ]
 
 [[package]]
@@ -1028,6 +1036,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tables"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arrow-array",
+ "arrow-schema",
+ "files",
+ "parquet",
+ "serde",
+ "serde_arrow",
+ "tempfile",
 ]
 
 [[package]]

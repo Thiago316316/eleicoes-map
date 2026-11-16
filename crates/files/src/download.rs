@@ -1,4 +1,4 @@
-//! Downloading TSE files safely. Each defence is tagged with the risk it
+//! Downloading files safely. Each defence is tagged with the risk it
 //! addresses in docs/security_risc_to_evaluate.md.
 //!
 //! Next to each ZIP we keep `<file>.zip.meta.json` with its URL, SHA-256, size
@@ -17,9 +17,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::safe_fs;
-
-/// The only host we download from (#1, #2).
-const ALLOWED_HOST: &str = "cdn.tse.jus.br";
 
 /// Largest download we accept (#3). The biggest legitimate TSE files
 /// (`votacao_secao`) are a few hundred MB.
@@ -48,8 +45,12 @@ pub struct Meta {
 
 /// Makes sure `dest` holds the current version of `url`. `root` is the data
 /// folder; nothing is written outside it.
-pub fn fetch(root: &Path, url: &str, dest: &Path) -> Result<(Outcome, Meta)> {
-    check_url(url)?;
+///
+/// `allowed_host` is the only host `url` may point to (#1, #2), e.g.
+/// `"cdn.tse.jus.br"`. It is `&'static str` on purpose: it has to be a constant
+/// written in the code, so it can't come from a downloaded file.
+pub fn fetch(root: &Path, allowed_host: &'static str, url: &str, dest: &Path) -> Result<(Outcome, Meta)> {
+    check_url(allowed_host, url)?;
     let meta_path = meta_path(dest);
     if let Some(parent) = dest.parent() {
         safe_fs::create_dir_all(root, parent)?;
@@ -101,13 +102,13 @@ pub fn fetch(root: &Path, url: &str, dest: &Path) -> Result<(Outcome, Meta)> {
     }
 }
 
-/// #1/#2: only `https://cdn.tse.jus.br/...` on the default port.
-fn check_url(url: &str) -> Result<()> {
+/// #1/#2: only `https://<allowed_host>/...` on the default port.
+fn check_url(allowed_host: &str, url: &str) -> Result<()> {
     let uri: ureq::http::Uri = url.parse().with_context(|| format!("invalid URL {url:?}"))?;
     ensure!(uri.scheme_str() == Some("https"), "refusing non-HTTPS URL {url}");
     ensure!(
-        uri.host() == Some(ALLOWED_HOST),
-        "refusing URL outside {ALLOWED_HOST}: {url}"
+        uri.host() == Some(allowed_host),
+        "refusing URL outside {allowed_host}: {url}"
     );
     ensure!(uri.port().is_none(), "refusing URL with explicit port: {url}");
     Ok(())
@@ -117,7 +118,7 @@ fn check_url(url: &str) -> Result<()> {
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(true)
-        // Don't follow redirects at all: TSE files are served directly, so a
+        // Don't follow redirects at all: the files are served directly, so a
         // redirect is unexpected and gets reported instead of followed.
         .max_redirects(0)
         // Let us see 304/3xx/4xx ourselves instead of turning them into errors.
@@ -286,13 +287,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_https_tse_cdn_urls_are_allowed() {
-        assert!(check_url("https://cdn.tse.jus.br/estatistica/x.zip").is_ok());
-        assert!(check_url("http://cdn.tse.jus.br/estatistica/x.zip").is_err());
-        assert!(check_url("https://cdn.tse.jus.br.evil.com/x.zip").is_err());
-        assert!(check_url("https://evil.com/cdn.tse.jus.br/x.zip").is_err());
-        assert!(check_url("https://cdn.tse.jus.br@evil.com/x.zip").is_err());
-        assert!(check_url("https://cdn.tse.jus.br:8443/x.zip").is_err());
+    fn only_https_urls_on_the_allowed_host_pass() {
+        const TSE: &str = "cdn.tse.jus.br";
+        assert!(check_url(TSE, "https://cdn.tse.jus.br/estatistica/x.zip").is_ok());
+        assert!(check_url(TSE, "http://cdn.tse.jus.br/estatistica/x.zip").is_err());
+        assert!(check_url(TSE, "https://cdn.tse.jus.br.evil.com/x.zip").is_err());
+        assert!(check_url(TSE, "https://evil.com/cdn.tse.jus.br/x.zip").is_err());
+        assert!(check_url(TSE, "https://cdn.tse.jus.br@evil.com/x.zip").is_err());
+        assert!(check_url(TSE, "https://cdn.tse.jus.br:8443/x.zip").is_err());
     }
 
     #[test]

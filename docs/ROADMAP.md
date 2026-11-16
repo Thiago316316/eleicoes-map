@@ -23,18 +23,36 @@ still be there next month. We go slowly and understand each step before the next
 - [x] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
 - [x] **5. Write Parquet** and inspect it with DuckDB (v2.0.0): `data/processed/tse/rede_social_candidato_2026.parquet`
   (63,251 links + `ig_outcome`) and `instagram_usernames_2026.parquet` (20,172 rows, one per candidate + username).
-  Queries: `sql/inspect_instagram_2026.sql`. DuckDB found two parser bugs, now fixed: `instagram.com/channel/<id>` taken
+  Checks: `just check report instagram`. DuckDB found two parser bugs, now fixed: `instagram.com/channel/<id>` taken
   as the username `channel` (32 candidates), and `INSTAGRAM/FACEBOOK @x` taken as the username `facebook`.
-- [ ] **6. Candidates and results** files
+- [x] **6. Candidates and results** files
   - [x] 6a. `consulta_cand` → `candidatos_2026.parquet` (21,017 rows: one per candidate per round, personal data left out)
   - [x] 6b. `votacao_candidato_munzona` → `votos_munzona_2026.parquet` (6.7M rows, streamed; 3.2 GB CSV → 63 MB, 50 MB RAM)
-  - [ ] 6c. `votacao_secao` (votes per polling section): **decide first** if it's needed now. It's one ZIP per state,
-    808 MB for SP alone (about 5 GB in total). Only needed for maps finer than municipality (Phase 2 heatmap).
-  - Checks: `sql/inspect_results_2026.sql`
+  - 6c. `votacao_secao` (votes per polling section): **moved to Phase 2** (decided 2026-11-14). One ZIP per state,
+    808 MB for SP alone (about 5 GB in total), and it needs the polling-place file to be placed on a map.
+  - Checks: `just check report results`
+- [x] **6½. Split the workspace** (2026-11-14), see "Project layout" below
 - [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
 
-Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2–9 are fixed and #1 partly;
+## Project layout
+
+```
+crates/
+  files/       library: download (HTTPS, host allowlist), extract (ZIP checks), safe_fs, data_root
+  tables/      library: one struct per Parquet table (`tables::tse::*`), ParquetSink to write, read_all/read_batches to read
+  ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames), writes the tse tables
+tools/
+  check.just   `just check <command>`: DuckDB commands on the tables (candidato, municipios, instagram, eleitos, sql, shell...)
+  sql/         views.sql (one view per table), report_*.sql (checks), q/*.sql (queries behind the commands)
+justfile       `just` lists everything; `just ci` = fmt + clippy + tests + cargo audit
+```
+
+New crates (`ingest-ibge`, `ingest-ig`...) download with `files` and read/write tables with `tables`.
+A new table = a struct + `impl Table` in `tables`.
+
+Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2–9 are fixed and #1 partly;
 #10 is a process (`cargo audit`), and #11 has rules for steps 4–7 and the site.
+**⚠️ Before any deploy, read the deployment rules (#12):** no `tools/`, DuckDB CLI or `data/raw/` on the server.
 
 ## Data notes found so far
 
@@ -70,6 +88,7 @@ Security of downloads: [security_risc_to_evaluate.md](security_risc_to_evaluate.
   - 1,785 candidates declared more than one username: personal and campaign accounts, sometimes party colleagues (one lists 5).
   - `utm_source=ig` in Linktree and site links is a tracking tag, not an Instagram profile.
   - To confirm with Business Discovery: the bare-`@` handles, and whether trailing `.` is really never part of a username.
+  - Open: 2 bare-`@` values are Bluesky handles (`@x.bsky.social`) taken as Instagram usernames (found 2026-11-14).
   - `IG_SAMPLES=<n> cargo run -p ingest-tse` prints n examples of each outcome to review the rules.
 - **Shared accounts (decide before the ads-vs-votes map):** many usernames aren't the candidate's own. In BA, 84–91 PSOL
   candidates each declared the same 4 accounts (`ronaldomansur.psol`, `meirereis.psol`...), and PSTU and Unidade Popular

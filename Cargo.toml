@@ -5,6 +5,10 @@ members = ["crates/*"]
 # Versions of shared dependencies are declared once here;
 # each crate opts in with `dep = { workspace = true }`.
 [workspace.dependencies]
+# Our own library crates.
+files = { path = "crates/files" }
+tables = { path = "crates/tables" }
+
 anyhow = "1.0.104"
 arrow-array = "60.1.0"
 arrow-schema = "60.1.0"

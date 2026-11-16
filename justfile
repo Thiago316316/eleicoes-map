@@ -1,0 +1,27 @@
+# Project commands. `just` alone lists them; `just check` holds the data checks.
+
+# DuckDB checks on the Parquet tables (tools/check.just).
+mod check 'tools/check.just'
+
+_default:
+    @just --list --list-submodules
+
+# Run the TSE pipeline (downloads only what changed on the server).
+ingest-tse:
+    cargo run --release -p ingest-tse
+
+# Tests of every crate.
+test:
+    cargo test --workspace
+
+# Formatting and clippy. Clippy also enforces "writes only through safe_fs" (risk #8).
+lint:
+    cargo fmt --check
+    cargo clippy --workspace --all-targets
+
+# Known vulnerabilities in dependencies (risk #10).
+audit:
+    cargo audit
+
+# Everything to run before a commit.
+ci: lint test audit

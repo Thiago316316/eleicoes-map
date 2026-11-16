@@ -1,9 +1,6 @@
--- Checks for the step 6 Parquet files (candidates and votes per municipality/zone).
--- Run from the workspace root:   duckdb -c ".read sql/inspect_results_2026.sql"
-
-CREATE OR REPLACE VIEW candidatos AS SELECT * FROM 'data/processed/tse/candidatos_2026.parquet';
-CREATE OR REPLACE VIEW votos AS SELECT * FROM 'data/processed/tse/votos_munzona_2026.parquet';
-CREATE OR REPLACE VIEW usernames AS SELECT * FROM 'data/processed/tse/instagram_usernames_2026.parquet';
+-- Checks for the step 6 tables (candidates and votes per municipality/zone).
+-- Run with:  just check report results
+-- The views (links, usernames, candidatos, votos) come from views.sql.
 
 -- 1. Every vote row has its candidate (same candidate and round). Expect 0.
 SELECT count(*) AS vote_rows_without_candidate

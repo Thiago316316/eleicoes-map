@@ -1,4 +1,4 @@
-//! Extracting a TSE ZIP safely. Risk numbers refer to
+//! Extracting a ZIP safely. Risk numbers refer to
 //! docs/security_risc_to_evaluate.md.
 //!
 //! The whole archive is checked against [`Limits`] *before* anything is

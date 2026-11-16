@@ -15,16 +15,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// How we found the username (see the module docs).
-/// Stored in Parquet as `link`, `text` or `bare_at`. The order of the variants
-/// matters: `min()` picks the most certain one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Source {
-    Link,
-    Text,
-    BareAt,
-}
+// `Source` is part of the usernames table, so it lives in the `tables` crate.
+pub use tables::tse::Source;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handle {

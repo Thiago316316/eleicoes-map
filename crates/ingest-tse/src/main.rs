@@ -1,37 +1,36 @@
-//! ingest-tse: download one TSE ZIP (only if it changed on the server) and
-//! unzip it (step 2), read its Latin-1 CSV into typed structs (step 3), and
-//! extract Instagram usernames from the declared links (step 4), and write
-//! the results as Parquet under data/processed/tse/ (step 5); then the
-//! candidates and the votes per municipality and zone (step 6).
+//! ingest-tse: the TSE pipeline. For each dataset:
+//!
+//! 1. download the ZIP if it changed and extract its `_BRASIL.csv` (`files` crate);
+//! 2. read the Latin-1 CSV row by row into a struct ([`tse_csv`]);
+//! 3. for social networks, find the Instagram usernames ([`instagram`]);
+//! 4. write each table as Parquet under `data/processed/tse/` (`tables` crate).
+//!
+//! The table structs live in `tables::tse`, so other crates can read them.
 //! Security measures: see docs/security_risc_to_evaluate.md.
 
-mod candidatos;
-mod download;
-mod extract;
 mod instagram;
 mod output;
-mod parquet_sink;
 mod rede_social;
-mod safe_fs;
 mod tse_csv;
-mod votos;
 
 use std::collections::{BTreeMap, HashSet};
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
+use files::download::{self, Outcome};
+use files::extract;
+use tables::ParquetSink;
+use tables::tse::{Candidato, UsernameRow, VotoMunZona};
 
-use download::Outcome;
-
-use candidatos::Candidato;
 use instagram::Extraction;
-use parquet_sink::ParquetSink;
 use rede_social::RedeSocial;
-use votos::VotoMunZona;
 
+/// The only host we download from (#1, #2).
+const TSE_HOST: &str = "cdn.tse.jus.br";
 const TSE_CDN: &str = "https://cdn.tse.jus.br/estatistica/sead/odsele";
+/// The election year of every file below.
+const YEAR: u16 = 2026;
 
 /// Declared social networks (steps 2–5).
 const REDE_SOCIAL: &str = "consulta_cand/rede_social_candidato_2026.zip";
@@ -41,32 +40,22 @@ const CANDIDATES: &str = "consulta_cand/consulta_cand_2026.zip";
 const VOTES_MUNZONA: &str = "votacao_candidato_munzona/votacao_candidato_munzona_2026.zip";
 
 fn main() -> Result<()> {
-    let root = data_root()?;
+    let root = files::data_root()?;
 
     let brasil = fetch_brasil_csv(&root, REDE_SOCIAL)?;
     let rows: Vec<RedeSocial> = tse_csv::read_all(&brasil)?;
     let extractions: Vec<Extraction> = rows.iter().map(|r| instagram::extract(&r.ds_url)).collect();
     let usernames = output::usernames(&rows, &extractions);
 
-    // Step 5: Parquet files, to inspect with DuckDB.
-    let processed = root.join("processed/tse");
-    output::write_rede_social(
-        &root,
-        &processed.join("rede_social_candidato_2026.parquet"),
-        &rows,
-        &extractions,
-    )?;
-    output::write_usernames(
-        &root,
-        &processed.join("instagram_usernames_2026.parquet"),
-        &usernames,
-    )?;
+    // Step 5: Parquet files, to inspect with DuckDB (`just check`).
+    output::write_rede_social(&root, YEAR, &rows, &extractions)?;
+    output::write_usernames(&root, YEAR, &usernames)?;
 
     print_summary(&rows, &extractions, &usernames);
 
     // Step 6: candidates and votes per municipality/zone.
     let csv = fetch_brasil_csv(&root, CANDIDATES)?;
-    let mut sink = ParquetSink::<Candidato>::create(&root, &processed.join("candidatos_2026.parquet"))?;
+    let mut sink = ParquetSink::<Candidato>::for_table(&root, YEAR)?;
     for row in tse_csv::rows::<Candidato>(&csv)? {
         let mut c = row?;
         c.fill_derived();
@@ -75,7 +64,7 @@ fn main() -> Result<()> {
     sink.finish()?;
 
     let csv = fetch_brasil_csv(&root, VOTES_MUNZONA)?;
-    let mut sink = ParquetSink::<VotoMunZona>::create(&root, &processed.join("votos_munzona_2026.parquet"))?;
+    let mut sink = ParquetSink::<VotoMunZona>::for_table(&root, YEAR)?;
     for row in tse_csv::rows::<VotoMunZona>(&csv)? {
         sink.push(&row?)?;
     }
@@ -93,7 +82,7 @@ fn fetch_brasil_csv(root: &Path, file: &str) -> Result<PathBuf> {
     let zip_path = root.join("raw/tse").join(file);
     let out_dir = zip_path.with_extension("");
 
-    let (outcome, _meta) = download::fetch(root, &url, &zip_path)?;
+    let (outcome, _meta) = download::fetch(root, TSE_HOST, &url, &zip_path)?;
     let fresh = outcome == Outcome::Downloaded;
     let is_brasil = |p: &Path| {
         p.file_stem()
@@ -119,7 +108,7 @@ fn fetch_brasil_csv(root: &Path, file: &str) -> Result<PathBuf> {
 
 /// A short check in the terminal; detailed questions go to DuckDB.
 /// Set `IG_SAMPLES=<n>` to also print n example values for each outcome.
-fn print_summary(rows: &[RedeSocial], extractions: &[Extraction], usernames: &[output::UsernameRow]) {
+fn print_summary(rows: &[RedeSocial], extractions: &[Extraction], usernames: &[UsernameRow]) {
     let candidates: HashSet<u64> = rows.iter().map(|r| r.sq_candidato).collect();
     let with_username: HashSet<u64> = usernames.iter().map(|u| u.sq_candidato).collect();
     println!("{} links from {} candidates", rows.len(), candidates.len());
@@ -143,21 +132,4 @@ fn print_summary(rows: &[RedeSocial], extractions: &[Extraction], usernames: &[o
         usernames.len(),
         with_username.len()
     );
-}
-
-/// The data folder: `$ELEICOES_DATA_DIR` if set, otherwise `<workspace>/data`
-/// (#9: no longer depends on the directory the command is run from).
-/// It may itself be a symlink; it is resolved once here and everything below
-/// it must be real folders (see `safe_fs`).
-fn data_root() -> Result<PathBuf> {
-    let dir = match env::var_os("ELEICOES_DATA_DIR") {
-        Some(d) => PathBuf::from(d),
-        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
-    };
-    // The one exception: creating the data root itself. safe_fs checks paths
-    // *below* the root, so the root has to exist (and be resolved) first.
-    #[allow(clippy::disallowed_methods)]
-    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    dir.canonicalize()
-        .with_context(|| format!("resolving {}", dir.display()))
 }

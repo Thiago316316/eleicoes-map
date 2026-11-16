@@ -1,51 +1,19 @@
-//! Step 5: writing the results as Parquet files, which DuckDB (and pandas,
-//! polars, R...) can read directly.
+//! Step 5: the two Instagram tables (their structs are in `tables::tse`).
 //!
-//! Two tables, both under `data/processed/tse/`:
-//! - `rede_social_candidato_<year>.parquet`: every declared link, typed, plus
-//!   the step 4 outcome for that link (`ig_outcome`). One row per CSV row.
+//! - `rede_social_candidato_<year>.parquet`: every declared link plus the
+//!   step 4 outcome for it (`ig_outcome`). One row per CSV row.
 //! - `instagram_usernames_<year>.parquet`: one row per (candidate, username),
 //!   with how it was found. This is the input for the Instagram phase.
-//!
-//! The raw `ds_url` stays in the first table so results can be audited. It is
-//! internal data: per risk #11, never show it on the site as a link.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use tables::ParquetSink;
+use tables::tse::{LinkRow, UsernameRow};
 
-use crate::instagram::{Extraction, Source};
-use crate::parquet_sink::ParquetSink;
+use crate::instagram::Extraction;
 use crate::rede_social::RedeSocial;
-
-/// One row of `rede_social_candidato_<year>.parquet`: the declared link plus
-/// what step 4 made of it. (The struct *is* the schema now: see `parquet_sink`.)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LinkRow {
-    pub aa_eleicao: u16,
-    pub sg_uf: String,
-    pub cd_eleicao: u32,
-    pub sq_candidato: u64,
-    pub nr_ordem_rede_social: u16,
-    pub ds_url: String,
-    /// `found`, `not_instagram`, `post_link`, `not_profile`, `no_handle` or `invalid`.
-    pub ig_outcome: String,
-}
-
-/// One row of `instagram_usernames_<year>.parquet`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UsernameRow {
-    pub sq_candidato: u64,
-    pub sg_uf: String,
-    pub username: String,
-    /// The most certain way this username was found for this candidate
-    /// (stored as the text `link`, `text` or `bare_at`).
-    pub source: Source,
-    /// The first link (by the candidate's own order) where it was found.
-    pub nr_ordem_rede_social: u16,
-}
 
 /// Collapses the per-link results into one row per (candidate, username).
 /// A username declared twice by the same candidate keeps its most certain
@@ -78,11 +46,11 @@ pub fn usernames(rows: &[RedeSocial], extractions: &[Extraction]) -> Vec<Usernam
 /// Writes every link with its step 4 outcome.
 pub fn write_rede_social(
     root: &Path,
-    path: &Path,
+    year: u16,
     rows: &[RedeSocial],
     extractions: &[Extraction],
 ) -> Result<()> {
-    let mut sink = ParquetSink::<LinkRow>::create(root, path)?;
+    let mut sink = ParquetSink::<LinkRow>::for_table(root, year)?;
     for (r, e) in rows.iter().zip(extractions) {
         sink.push(&LinkRow {
             aa_eleicao: r.aa_eleicao,
@@ -99,8 +67,8 @@ pub fn write_rede_social(
 }
 
 /// Writes the (candidate, username) table.
-pub fn write_usernames(root: &Path, path: &Path, rows: &[UsernameRow]) -> Result<()> {
-    let mut sink = ParquetSink::<UsernameRow>::create(root, path)?;
+pub fn write_usernames(root: &Path, year: u16, rows: &[UsernameRow]) -> Result<()> {
+    let mut sink = ParquetSink::<UsernameRow>::for_table(root, year)?;
     for row in rows {
         sink.push(row)?;
     }
@@ -109,13 +77,9 @@ pub fn write_usernames(root: &Path, path: &Path, rows: &[UsernameRow]) -> Result
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)] // tests build fixtures in temporary folders
 mod tests {
     use super::*;
-    use crate::instagram::Handle;
-    use crate::safe_fs;
-    use arrow_array::{RecordBatch, UInt64Array};
-    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+    use crate::instagram::{Handle, Source};
 
     fn link(sq: u64, ordem: u16, url: &str) -> RedeSocial {
         RedeSocial {
@@ -157,24 +121,11 @@ mod tests {
     fn written_file_reads_back_with_same_rows() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
-        let path = root.join("processed/u.parquet");
         let rows = [link(280002554490, 1, "instagram.com/ana")];
         let ex = [found("ana", Source::Link)];
+        let expected = usernames(&rows, &ex);
 
-        write_usernames(&root, &path, &usernames(&rows, &ex)).unwrap();
-        assert!(!safe_fs::part_path(&path).exists(), ".part was renamed");
-
-        let reader = ParquetRecordBatchReaderBuilder::try_new(std::fs::File::open(&path).unwrap())
-            .unwrap()
-            .build()
-            .unwrap();
-        let batches: Vec<RecordBatch> = reader.map(Result::unwrap).collect();
-        assert_eq!(batches[0].num_rows(), 1);
-        let sq = batches[0]
-            .column(0)
-            .as_any()
-            .downcast_ref::<UInt64Array>()
-            .unwrap();
-        assert_eq!(sq.value(0), 280002554490);
+        write_usernames(&root, 2026, &expected).unwrap();
+        assert_eq!(tables::read_all::<UsernameRow>(&root, 2026).unwrap(), expected);
     }
 }

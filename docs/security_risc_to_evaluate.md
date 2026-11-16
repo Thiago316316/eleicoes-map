@@ -1,10 +1,43 @@
-# Security risks to evaluate — downloading TSE files
+# Security risks to evaluate — downloads and deployment
 
-Scope: how `crates/ingest-tse` downloads a TSE ZIP (`src/download.rs`), extracts
-it (`src/extract.rs`) and writes files (`src/safe_fs.rs`).
+Scope: how a TSE ZIP is downloaded (`crates/files/src/download.rs`), extracted
+(`crates/files/src/extract.rs`) and how files are written (`crates/files/src/safe_fs.rs`).
+Since 2026-11-14 these live in the shared `files` crate; the allowed host is passed by
+each caller as a `&'static str` constant (`TSE_HOST` in `ingest-tse`).
 
 - Written: 2026-11-10. Checked against `ureq` 3.5.1 and `zip` 9.5.1 (defaults read from their source).
 - Fixes: 2026-11-11. Each fix is marked with its risk number (`#N`) in the code comments.
+- Deployment rules (#12): 2026-11-15.
+
+## ⚠️ HIGH ATTENTION — deployment rules (#12)
+
+**Read this before anything goes on a server.** The local tools are safe only because they never
+leave your machine. On a server they would be holes. Breaking one of these rules is a blocker:
+don't deploy until it's fixed.
+
+1. **Deploy a build folder, never the repository.** The server gets an explicit list of
+   generated files (tiles, JSON, the site's HTML/JS). Not a `git clone`, not a copy of the workspace.
+2. **Never deploy `tools/`, the `justfile` or the DuckDB CLI.** `just check sql` runs any SQL by design,
+   and DuckDB can read any file, write files (`COPY ... TO`) and install extensions. Behind a web
+   request, that means reading or changing anything on the server.
+3. **Never deploy `data/raw/`.** The TSE CSVs there contain every candidate's full CPF, voter ID,
+   e-mail, birth date and race (#11, LGPD). Only the tables we chose to publish leave the machine.
+4. **No SQL at request time.** The site serves files built offline (PMTiles, JSON, Parquet).
+   Visitors choose *which file* to load, never *what query* runs.
+5. **If an API is ever needed** (a decision to document here first):
+   - only parameterized queries (`?` placeholders), never SQL built from request text;
+   - the database opened read-only, with `SET enable_external_access = false` and
+     `SET lock_configuration = true` in DuckDB, so a query can't read files or change settings;
+   - a fixed list of endpoints with validated parameters (e.g. a UF from the 27 + `BR`), not free text.
+6. **No secrets in the repository or in the build folder.** Meta API tokens (Instagram, Ad Library)
+   go in environment variables or a secrets manager, used only by the `ingest-*` jobs, never by the site.
+7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
+   validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
+
+Checklist before each deploy:
+- [ ] The build folder contains only the files on the list (no `.sql`, `.just`, `.csv`, `data/raw`, `.env`).
+- [ ] `just ci` passes (fmt, clippy, tests, `cargo audit`).
+- [ ] No published table has a column outside the documented ones (no CPF, e-mail, título, race).
 
 ## Summary
 
@@ -19,8 +52,9 @@ it (`src/extract.rs`) and writes files (`src/safe_fs.rs`).
 | 7 | Stale data: updates never downloaded | **Fixed** | Conditional GET with `ETag` / `Last-Modified`; new ZIP → folder rebuilt from scratch |
 | 8 | Writes follow symlinks in `data/` | **Fixed** | No symlinks allowed below the data root; files opened with `create_new` (O_EXCL) |
 | 9 | Paths relative to the current directory | **Fixed** | `<workspace>/data`, or `$ELEICOES_DATA_DIR` |
-| 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (84 crates, 2026-11-11); run it before each release |
+| 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (155 crates, 2026-11-14); `just audit` |
 | 11 | File contents are untrusted input | **Open (later steps)** | Rules below to apply in steps 4–7 and on the site |
+| 12 | Local tools or raw data reaching the server | **⚠️ Rules, before launch** | Deployment rules above: build folder only; no `tools/`, DuckDB CLI or `data/raw/` on the server; no SQL at request time |
 
 ## Details
 
@@ -102,7 +136,7 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   only call known APIs with a validated handle as a parameter.
 - **CSV/Excel exports:** neutralise cells starting with `=`, `+`, `-`, `@` (formula injection).
 - **Personal data (partly handled, 2026-11-14):** `consulta_cand` has each candidate's full CPF, voter ID,
-  e-mail, birth date, race and marital status. The `Candidato` struct (`src/candidatos.rs`) doesn't declare those
+  e-mail, birth date, race and marital status. The `Candidato` struct (`crates/tables/src/tse/candidatos.rs`) doesn't declare those
   columns, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
   The raw CSV stays only in `data/raw/` (git-ignored). Race is "sensitive personal data" (LGPD art. 5 II): add it
   only with a documented decision. Still to decide before launch: what is published (privacy page in the roadmap).

@@ -64,24 +64,11 @@ fn reader<R: Read>(bytes: R) -> csv::Reader<DecodeReaderBytes<R, Vec<u8>>> {
         .from_reader(utf8)
 }
 
-/// TSE files write "no value" as `#NULO`, `#NULO#`, `#NE` or `#NE#` (text) and
-/// `-1` (numbers). Use with `#[serde(deserialize_with = "tse_csv::null_text")]`
-/// on an `Option<String>` field so these become a real null (`None`).
-pub fn null_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    let value: Option<String> = serde::Deserialize::deserialize(d)?;
-    Ok(value.filter(|v| !matches!(v.as_str(), "#NULO" | "#NULO#" | "#NE" | "#NE#" | "")))
-}
-
-/// Same as [`null_text`] for number codes, where the TSE writes `-1` for "no value".
-pub fn null_code<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
-    let value: Option<i64> = serde::Deserialize::deserialize(d)?;
-    Ok(value.and_then(|v| u32::try_from(v).ok()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde::Deserialize;
+    use tables::tse::{Candidato, null_code, null_text};
 
     #[derive(Debug, Deserialize, PartialEq)]
     struct Row {
@@ -138,5 +125,30 @@ mod tests {
         );
         assert_eq!(rows[1].sg_federacao.as_deref(), Some("45-PSDB/23-CIDADANIA"));
         assert_eq!(rows[1].nr_federacao, Some(100));
+    }
+
+    #[test]
+    fn candidato_row_drops_personal_data() {
+        // Real header names; values shortened. CPF/e-mail present in the input.
+        // A byte string, because the input is Latin-1 (\xC3 = Ã, \xC1 = Á).
+        let csv: &[u8] = b"\"ANO_ELEICAO\";\"NR_TURNO\";\"CD_ELEICAO\";\"SG_UF\";\"SG_UE\";\"NM_UE\";\"CD_CARGO\";\
+                   \"DS_CARGO\";\"SQ_CANDIDATO\";\"NR_CANDIDATO\";\"NM_CANDIDATO\";\"NM_URNA_CANDIDATO\";\
+                   \"NM_SOCIAL_CANDIDATO\";\"NR_CPF_CANDIDATO\";\"DS_EMAIL\";\"NR_PARTIDO\";\"SG_PARTIDO\";\
+                   \"NM_PARTIDO\";\"NR_FEDERACAO\";\"SG_FEDERACAO\";\"DS_GENERO\";\"DS_GRAU_INSTRUCAO\";\
+                   \"DS_OCUPACAO\";\"CD_SIT_TOT_TURNO\";\"DS_SIT_TOT_TURNO\"\r\n\
+                   2026;1;6259;\"SP\";\"SP\";\"S\xC3O PAULO\";6;\"DEPUTADO FEDERAL\";250002538911;4510;\
+                   \"ANA\";\"ANA\";\"#NULO\";\"00011122233\";\"N\xC3O DIVULG\xC1VEL\";45;\"PSDB\";\"PSDB\";\
+                   100;\"45-PSDB/23-CIDADANIA\";\"FEMININO\";\"SUPERIOR COMPLETO\";\"ADVOGADO\";2;\"ELEITO POR QP\"\r\n";
+        let mut rows: Vec<Candidato> = read_from(csv).unwrap();
+        rows[0].fill_derived();
+        let c = &rows[0];
+        assert_eq!(c.nm_ue, "SÃO PAULO");
+        assert_eq!(c.nm_social_candidato, None);
+        assert_eq!(c.nr_federacao, Some(100));
+        assert!(c.eleito);
+
+        // The CPF and e-mail don't exist anywhere in what we keep.
+        let written = serde_json::to_string(c).unwrap();
+        assert!(!written.contains("00011122233") && !written.contains("cpf") && !written.contains("email"));
     }
 }

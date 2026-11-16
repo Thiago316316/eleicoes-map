@@ -1,0 +1,36 @@
+//! `tables`: the Parquet tables under `data/processed/`, for every crate to share.
+//!
+//! Each table is **one struct** that implements [`Table`]. The struct is the
+//! schema (see [`sink`]), and [`Table::NAME`] says where its file lives. So the
+//! crate that writes a table and the crates that read it can't disagree on
+//! the columns or the file name: they use the same type.
+//!
+//! ```ignore
+//! // In ingest-tse (writing):
+//! let mut sink = ParquetSink::<Candidato>::for_table(&root, 2026)?;
+//! // In a later crate, e.g. ingest-ig (reading):
+//! let usernames: Vec<UsernameRow> = tables::read_all(&root, 2026)?;
+//! ```
+
+pub mod read;
+pub mod sink;
+pub mod tse;
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+pub use read::{read_all, read_batches};
+pub use sink::ParquetSink;
+
+/// A struct that is one row of a Parquet table.
+pub trait Table: Serialize + DeserializeOwned {
+    /// Path below `data/processed/`, without year or extension, e.g. `"tse/candidatos"`.
+    const NAME: &'static str;
+}
+
+/// `<root>/processed/<NAME>_<year>.parquet`, e.g. `data/processed/tse/candidatos_2026.parquet`.
+pub fn path<T: Table>(root: &Path, year: u16) -> PathBuf {
+    root.join("processed").join(format!("{}_{year}.parquet", T::NAME))
+}

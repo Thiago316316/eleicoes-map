@@ -1,7 +1,8 @@
 //! A Parquet file writer for any serde struct, one row at a time.
 //!
-//! In step 5 we built each Arrow column by hand (one array per field). That
-//! doesn't scale to more tables, or to files too big to hold in memory. Here:
+//! In step 5 we built each Arrow column by hand (one array per field; see that
+//! commit to understand what happens underneath). That doesn't scale to more
+//! tables, or to files too big to hold in memory. Here:
 //! - the **schema** (column names and types) is worked out from the struct
 //!   itself by `serde_arrow`: a `u64` field becomes a UInt64 column, an
 //!   `Option<String>` a nullable text column, and so on;
@@ -26,7 +27,9 @@ use serde::de::DeserializeOwned;
 use serde_arrow::ArrayBuilder;
 use serde_arrow::schema::{SchemaLike, TracingOptions};
 
-use crate::safe_fs;
+use files::safe_fs;
+
+use crate::Table;
 
 /// Rows per batch (and per Parquet row group). Big enough to compress well,
 /// small enough to keep memory low.
@@ -45,6 +48,14 @@ pub struct ParquetSink<T> {
 }
 
 impl<T: Serialize + DeserializeOwned> ParquetSink<T> {
+    /// Starts writing the file of table `T` for `year` (see [`crate::path`]).
+    pub fn for_table(root: &Path, year: u16) -> Result<Self>
+    where
+        T: Table,
+    {
+        Self::create(root, &crate::path::<T>(root, year))
+    }
+
     /// Starts writing `dest` (below the data folder `root`).
     pub fn create(root: &Path, dest: &Path) -> Result<Self> {
         Self::with_batch_rows(root, dest, BATCH_ROWS)
@@ -182,5 +193,86 @@ mod tests {
             .unwrap();
         assert_eq!(names.value(0), "n0");
         assert!(names.is_null(1));
+    }
+
+    /// The other direction: what `read` gives back is what was pushed,
+    /// including enums stored as text (`Source`).
+    #[test]
+    fn usernames_read_back_equal() {
+        use crate::tse::{Source, UsernameRow};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let rows = vec![
+            UsernameRow {
+                sq_candidato: 280002554490,
+                sg_uf: "SP".into(),
+                username: "ana".into(),
+                source: Source::BareAt,
+                nr_ordem_rede_social: 2,
+            },
+            UsernameRow {
+                sq_candidato: 1,
+                sg_uf: "BR".into(),
+                username: "bia".into(),
+                source: Source::Link,
+                nr_ordem_rede_social: 1,
+            },
+        ];
+        let mut sink = ParquetSink::<UsernameRow>::for_table(&root, 2026).unwrap();
+        for r in &rows {
+            sink.push(r).unwrap();
+        }
+        sink.finish().unwrap();
+        assert!(
+            root.join("processed/tse/instagram_usernames_2026.parquet")
+                .exists()
+        );
+        assert_eq!(crate::read_all::<UsernameRow>(&root, 2026).unwrap(), rows);
+    }
+
+    /// `Candidato` has `None`s and the `null_code` columns (stored as BIGINT).
+    #[test]
+    fn candidato_reads_back_with_nulls() {
+        use crate::tse::Candidato;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let c = Candidato {
+            ano_eleicao: 2026,
+            nr_turno: 1,
+            cd_eleicao: 6259,
+            sg_uf: "SP".into(),
+            sg_ue: "SP".into(),
+            nm_ue: "SÃO PAULO".into(),
+            cd_cargo: 6,
+            ds_cargo: "DEPUTADO FEDERAL".into(),
+            sq_candidato: 250002538911,
+            nr_candidato: 4510,
+            nm_candidato: "ANA".into(),
+            nm_urna_candidato: "ANA".into(),
+            nm_social_candidato: None,
+            nr_partido: 45,
+            sg_partido: "PSDB".into(),
+            nm_partido: "PSDB".into(),
+            nr_federacao: Some(100),
+            sg_federacao: None,
+            ds_genero: "FEMININO".into(),
+            ds_grau_instrucao: "SUPERIOR COMPLETO".into(),
+            ds_ocupacao: "ADVOGADO".into(),
+            cd_sit_tot_turno: None,
+            ds_sit_tot_turno: None,
+            eleito: true,
+        };
+        let mut sink = ParquetSink::<Candidato>::for_table(&root, 2026).unwrap();
+        sink.push(&c).unwrap();
+        sink.finish().unwrap();
+        let back = crate::read_all::<Candidato>(&root, 2026).unwrap();
+        assert_eq!(back.len(), 1);
+        let b = &back[0];
+        assert_eq!((b.nr_federacao, b.cd_sit_tot_turno), (Some(100), None));
+        assert_eq!(
+            (b.nm_social_candidato.as_deref(), b.nm_ue.as_str()),
+            (None, "SÃO PAULO")
+        );
+        assert!(b.eleito);
     }
 }

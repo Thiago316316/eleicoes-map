@@ -1,11 +1,6 @@
--- Inspect the step 5 Parquet files with DuckDB.
--- Run from the workspace root:   duckdb -c ".read sql/inspect_instagram_2026.sql"
--- Or open `duckdb` and paste the queries one by one.
-
-CREATE OR REPLACE VIEW links AS
-    SELECT * FROM 'data/processed/tse/rede_social_candidato_2026.parquet';
-CREATE OR REPLACE VIEW usernames AS
-    SELECT * FROM 'data/processed/tse/instagram_usernames_2026.parquet';
+-- Checks for the step 5 Instagram tables.
+-- Run with:  just check report instagram
+-- The views (links, usernames, candidatos, votos) come from views.sql.
 
 -- 1. Column names and types, as stored in Parquet.
 DESCRIBE links;

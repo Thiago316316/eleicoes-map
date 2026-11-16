@@ -1,0 +1,21 @@
+[package]
+name = "files"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Getting files onto disk safely: HTTPS download, ZIP extraction, writes below the data folder."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+crc32fast = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+ureq = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
