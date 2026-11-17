@@ -21,7 +21,7 @@ use anyhow::{Result, bail};
 use files::download::{self, Outcome};
 use files::extract;
 use tables::ParquetSink;
-use tables::tse::{Candidato, UsernameRow, VotoMunZona};
+use tables::tse::{Candidato, MunicipioTseIbge, UsernameRow, VotoMunZona};
 
 use instagram::Extraction;
 use rede_social::RedeSocial;
@@ -38,11 +38,16 @@ const REDE_SOCIAL: &str = "consulta_cand/rede_social_candidato_2026.zip";
 const CANDIDATES: &str = "consulta_cand/consulta_cand_2026.zip";
 /// Votes per candidate, municipality and electoral zone (step 6). ~450 MB.
 const VOTES_MUNZONA: &str = "votacao_candidato_munzona/votacao_candidato_munzona_2026.zip";
+/// TSE municipality code -> IBGE code, for the map (step 7a). One file for all years,
+/// republished by the TSE; we save the copy used for `YEAR`.
+const MUNICIPIOS: &str = "municipio_tse_ibge/municipio_tse_ibge.zip";
+/// The CSV to extract from most ZIPs: `<name>_BRASIL.csv` (every state plus `_BR`).
+const BRASIL: &str = "_BRASIL";
 
 fn main() -> Result<()> {
     let root = files::data_root()?;
 
-    let brasil = fetch_brasil_csv(&root, REDE_SOCIAL)?;
+    let brasil = fetch_csv(&root, REDE_SOCIAL, BRASIL)?;
     let rows: Vec<RedeSocial> = tse_csv::read_all(&brasil)?;
     let extractions: Vec<Extraction> = rows.iter().map(|r| instagram::extract(&r.ds_url)).collect();
     let usernames = output::usernames(&rows, &extractions);
@@ -54,7 +59,7 @@ fn main() -> Result<()> {
     print_summary(&rows, &extractions, &usernames);
 
     // Step 6: candidates and votes per municipality/zone.
-    let csv = fetch_brasil_csv(&root, CANDIDATES)?;
+    let csv = fetch_csv(&root, CANDIDATES, BRASIL)?;
     let mut sink = ParquetSink::<Candidato>::for_table(&root, YEAR)?;
     for row in tse_csv::rows::<Candidato>(&csv)? {
         let mut c = row?;
@@ -63,43 +68,47 @@ fn main() -> Result<()> {
     }
     sink.finish()?;
 
-    let csv = fetch_brasil_csv(&root, VOTES_MUNZONA)?;
+    let csv = fetch_csv(&root, VOTES_MUNZONA, BRASIL)?;
     let mut sink = ParquetSink::<VotoMunZona>::for_table(&root, YEAR)?;
     for row in tse_csv::rows::<VotoMunZona>(&csv)? {
+        sink.push(&row?)?;
+    }
+    sink.finish()?;
+
+    // Step 7a: TSE <-> IBGE municipality codes. This ZIP has a single CSV (no _BRASIL).
+    let csv = fetch_csv(&root, MUNICIPIOS, "municipio_tse_ibge")?;
+    let mut sink = ParquetSink::<MunicipioTseIbge>::for_table(&root, YEAR)?;
+    for row in tse_csv::rows::<MunicipioTseIbge>(&csv)? {
         sink.push(&row?)?;
     }
     sink.finish()?;
     Ok(())
 }
 
-/// Downloads a TSE ZIP if it changed, extracts only its `_BRASIL.csv` (which
-/// already holds every state plus `_BR`), and returns that file's path.
+/// Downloads a TSE ZIP if it changed, extracts only the one CSV whose name
+/// (without `.csv`) ends with `stem_ends_with`, and returns that file's path.
+/// For most ZIPs that's [`BRASIL`]: the `_BRASIL.csv` already holds every state plus `_BR`.
 ///
 /// `consulta_cand/x.zip` -> `data/raw/tse/consulta_cand/x.zip`, extracted to
 /// `data/raw/tse/consulta_cand/x/`.
-fn fetch_brasil_csv(root: &Path, file: &str) -> Result<PathBuf> {
+fn fetch_csv(root: &Path, file: &str, stem_ends_with: &str) -> Result<PathBuf> {
     let url = format!("{TSE_CDN}/{file}");
     let zip_path = root.join("raw/tse").join(file);
     let out_dir = zip_path.with_extension("");
 
     let (outcome, _meta) = download::fetch(root, TSE_HOST, &url, &zip_path)?;
     let fresh = outcome == Outcome::Downloaded;
-    let is_brasil = |p: &Path| {
-        p.file_stem()
-            .is_some_and(|s| s.to_string_lossy().ends_with("_BRASIL"))
+    // `extension() == "csv"` also skips the `leiame.pdf` that every TSE ZIP has.
+    let wanted = |p: &Path| {
+        p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"))
+            && p.file_stem()
+                .is_some_and(|s| s.to_string_lossy().ends_with(stem_ends_with))
     };
-    let files = extract::extract(
-        root,
-        &zip_path,
-        &out_dir,
-        fresh,
-        extract::DEFAULT_LIMITS,
-        is_brasil,
-    )?;
+    let files = extract::extract(root, &zip_path, &out_dir, fresh, extract::DEFAULT_LIMITS, wanted)?;
     match files.as_slice() {
         [one] => Ok(one.clone()),
         _ => bail!(
-            "expected one _BRASIL.csv in {}, found {}",
+            "expected one *{stem_ends_with}.csv in {}, found {}",
             zip_path.display(),
             files.len()
         ),

@@ -32,7 +32,13 @@ still be there next month. We go slowly and understand each step before the next
     808 MB for SP alone (about 5 GB in total), and it needs the polling-place file to be placed on a map.
   - Checks: `just check report results`
 - [x] **6½. Split the workspace** (2026-11-14), see "Project layout" below
-- [ ] **7. `ingest-ibge`** — municipality boundaries, TSE↔IBGE code lookup, PMTiles (decide on `tippecanoe`)
+- [ ] **7. Map base** — municipality boundaries, TSE↔IBGE code lookup, PMTiles
+  - [x] 7a. TSE↔IBGE codes: the TSE's official `municipio_tse_ibge.zip` (same CDN) → `municipios_tse_ibge_2026.parquet`
+    (5,571 rows). Every municipality with votes has an IBGE code. Checks: `just check report results` (queries 8–9).
+  - [ ] 7b. Boundaries (`ingest-ibge`): IBGE `BR_Municipios_2025.zip` (shapefile, 237 MB, new host `geoftp.ibge.gov.br`).
+    It has all 5,571 municipalities + 2 lagoons (`4300001`, `4300002`, no votes). The IBGE API GeoJSON (12 MB, simplified)
+    was rejected: it lacks Boa Esperança do Norte (MT, created 2025), and ignores `periodo`.
+  - [ ] 7c. PMTiles: decide on `tippecanoe`
 
 ## Project layout
 

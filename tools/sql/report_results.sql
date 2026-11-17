@@ -1,6 +1,6 @@
 -- Checks for the step 6 tables (candidates and votes per municipality/zone).
 -- Run with:  just check report results
--- The views (links, usernames, candidatos, votos) come from views.sql.
+-- The views (links, usernames, candidatos, votos, municipios) come from views.sql.
 
 -- 1. Every vote row has its candidate (same candidate and round). Expect 0.
 SELECT count(*) AS vote_rows_without_candidate
@@ -46,3 +46,12 @@ SELECT c.nm_urna_candidato, v.sg_uf, v.nm_municipio, sum(v.qt_votos_nominais_val
 FROM votos v JOIN candidatos c USING (sq_candidato, nr_turno)
 WHERE c.cd_cargo = 3 AND c.eleito AND c.sg_uf = 'SP' AND v.nr_turno = c.nr_turno
 GROUP BY ALL ORDER BY votos DESC LIMIT 10;
+
+-- 8. Every municipality with votes has an IBGE code (step 7a). Expect 0; ZZ (abroad) has none by design.
+SELECT count(DISTINCT v.cd_municipio) AS municipios_sem_ibge
+FROM votos v ANTI JOIN municipios m ON v.cd_municipio = m.cd_municipio_tse
+WHERE v.sg_uf <> 'ZZ';
+
+-- 9. Names that differ between the TSE and the IBGE (spelling/accents): same municipality, same codes.
+SELECT sg_uf, nm_municipio_tse, nm_municipio_ibge FROM municipios
+WHERE nm_municipio_tse <> nm_municipio_ibge ORDER BY sg_uf LIMIT 10;

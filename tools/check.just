@@ -28,7 +28,7 @@ duckdb := 'duckdb -no-agent -c ".read tools/sql/views.sql"'
 tables:
     {{ duckdb }} -c ".read tools/sql/q/tables.sql"
 
-# Columns and types of a table: links, usernames, candidatos or votos.
+# Columns and types of a table: links, usernames, candidatos, votos or municipios.
 schema $table:
     {{ duckdb }} -c "DESCRIBE FROM query_table(getenv('table'))"
 

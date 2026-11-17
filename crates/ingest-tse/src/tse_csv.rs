@@ -68,7 +68,7 @@ fn reader<R: Read>(bytes: R) -> csv::Reader<DecodeReaderBytes<R, Vec<u8>>> {
 mod tests {
     use super::*;
     use serde::Deserialize;
-    use tables::tse::{Candidato, null_code, null_text};
+    use tables::tse::{Candidato, MunicipioTseIbge, null_code, null_text};
 
     #[derive(Debug, Deserialize, PartialEq)]
     struct Row {
@@ -150,5 +150,19 @@ mod tests {
         // The CPF and e-mail don't exist anywhere in what we keep.
         let written = serde_json::to_string(c).unwrap();
         assert!(!written.contains("00011122233") && !written.contains("cpf") && !written.contains("email"));
+    }
+
+    #[test]
+    fn municipio_codes_lose_the_leading_zero() {
+        // Real first row of municipio_tse_ibge.csv (2026-11-16).
+        let csv: &[u8] = b"\"DT_GERACAO\";\"HH_GERACAO\";\"CD_UF_TSE\";\"CD_UF_IBGE\";\"SG_UF\";\"NM_UF\";\
+                           \"CD_MUNICIPIO_TSE\";\"NM_MUNICIPIO_TSE\";\"CD_MUNICIPIO_IBGE\";\"NM_MUNICIPIO_IBGE\"\r\n\
+                           \"16/11/2026\";\"10:26:32\";24;12;\"AC\";\"Acre\";\"01007\";\"Bujari\";1200138;\"Bujari\"\r\n";
+        let rows: Vec<MunicipioTseIbge> = read_from(csv).unwrap();
+        assert_eq!(
+            (rows[0].cd_municipio_tse, rows[0].cd_municipio_ibge),
+            (1007, 1200138)
+        );
+        assert_eq!(rows[0].cd_uf_ibge, 12);
     }
 }

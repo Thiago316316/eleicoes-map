@@ -10,3 +10,5 @@ CREATE OR REPLACE VIEW candidatos AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/candidatos_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW votos AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/votos_munzona_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW municipios AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/municipios_tse_ibge_' || getenv('YEAR') || '.parquet');

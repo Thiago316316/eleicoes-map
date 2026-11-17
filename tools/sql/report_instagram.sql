@@ -1,6 +1,6 @@
 -- Checks for the step 5 Instagram tables.
 -- Run with:  just check report instagram
--- The views (links, usernames, candidatos, votos) come from views.sql.
+-- The views (links, usernames, candidatos, votos, municipios) come from views.sql.
 
 -- 1. Column names and types, as stored in Parquet.
 DESCRIBE links;
