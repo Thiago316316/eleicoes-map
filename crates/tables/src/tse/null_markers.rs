@@ -3,9 +3,9 @@
 
 /// TSE files write "no value" as `#NULO`, `#NULO#`, `#NE` or `#NE#` (text).
 /// Use with `#[serde(deserialize_with = "null_text")]` on an `Option<String>` field.
-pub fn null_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    let value: Option<String> = serde::Deserialize::deserialize(d)?;
-    Ok(value.filter(|v| !matches!(v.as_str(), "#NULO" | "#NULO#" | "#NE" | "#NE#" | "")))
+pub fn null_text<'de, Input: serde::Deserializer<'de>>(input: Input) -> Result<Option<String>, Input::Error> {
+    let value: Option<String> = serde::Deserialize::deserialize(input)?;
+    Ok(value.filter(|text| !matches!(text.as_str(), "#NULO" | "#NULO#" | "#NE" | "#NE#" | "")))
 }
 
 /// Same as [`null_text`] for number codes, where the TSE writes `-1` for "no value".
@@ -13,7 +13,7 @@ pub fn null_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String
 /// Side effect: `serde_arrow` works out the column type from what the field
 /// *deserializes*, which here is an `i64` (to accept `-1`). So these columns
 /// are `BIGINT` in Parquet, not `UINTEGER` like the `u32` in the struct.
-pub fn null_code<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
-    let value: Option<i64> = serde::Deserialize::deserialize(d)?;
-    Ok(value.and_then(|v| u32::try_from(v).ok()))
+pub fn null_code<'de, Input: serde::Deserializer<'de>>(input: Input) -> Result<Option<u32>, Input::Error> {
+    let value: Option<i64> = serde::Deserialize::deserialize(input)?;
+    Ok(value.and_then(|code| u32::try_from(code).ok()))
 }

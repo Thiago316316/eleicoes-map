@@ -129,6 +129,8 @@ writes to the same place.
   When the project gets CI, add it there (and consider `cargo deny` for licences and duplicate crates).
 - `Cargo.lock` is committed, so versions only change on purpose.
 - 2026-11-16: clean with 167 crates after adding `shapefile` 0.9.0 (+ `dbase` 0.8.0) for the IBGE mesh.
+- 2026-11-18: no vulnerabilities; 1 warning: `chrono` 0.4.45 is unmaintained (RUSTSEC-2026-0543). It comes in through
+  `arrow-array`/`parquet`, not our code. Nothing to fix now; switch when Arrow moves off it.
 - **External tools** are part of the supply chain too, but `cargo audit` doesn't see them:
   - `tippecanoe` v2.49.0 (Ubuntu 24.04 apt package; Felt's fork, BSD-2). Called by `ingest-ibge` with
     arguments as a list (no shell), on a GeoJSON file our own code wrote. Runs only at build time (rule #12).
@@ -143,7 +145,7 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   only call known APIs with a validated handle as a parameter.
 - **CSV/Excel exports:** neutralise cells starting with `=`, `+`, `-`, `@` (formula injection).
 - **Personal data (partly handled, 2026-11-14):** `consulta_cand` has each candidate's full CPF, voter ID,
-  e-mail, birth date, race and marital status. The `Candidato` struct (`crates/tables/src/tse/candidatos.rs`) doesn't declare those
-  columns, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
+  e-mail, birth date, race and marital status. The `Candidate` struct (`crates/tables/src/tse/candidates.rs`) doesn't declare those
+  columns and its `TseCsvColumns` list doesn't name them, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
   The raw CSV stays only in `data/raw/` (git-ignored). Race is "sensitive personal data" (LGPD art. 5 II): add it
   only with a documented decision. Still to decide before launch: what is published (privacy page in the roadmap).

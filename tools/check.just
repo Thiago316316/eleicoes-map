@@ -14,56 +14,57 @@ set working-directory := '..'
 # `env('X', default)`: the value of $X if you set it, otherwise the default.
 # - DATA: the data folder; same rule as files::data_root() ($ELEICOES_DATA_DIR or <workspace>/data).
 #   justfile_directory() is the folder of the main justfile (the workspace root).
-# - YEAR: which year's tables to open, e.g. `YEAR=2022 just check tables` later.
+# - YEAR: which election year's tables to open, e.g. `YEAR=2022 just check tables` later.
 export DATA := env('ELEICOES_DATA_DIR', justfile_directory() / 'data')
 export YEAR := env('YEAR', '2026')
 # Year of the IBGE municipal mesh (the map shapes): the last one before the election.
-export MESH := env('MESH', '2025')
+export MESH_YEAR := env('MESH_YEAR', '2025')
 
-# A plain variable (not exported): text that `{{ duckdb }}` pastes into the recipes.
-# It starts DuckDB and runs ONE file first, tools/sql/views.sql, which only
-# creates the views (candidatos, votos...). Each recipe then adds its own
-# `-c` with the query to run.
-duckdb := 'duckdb -no-agent -c ".read tools/sql/views.sql"'
+# A plain variable (not exported): text that `{{ duckdb_with_views }}` pastes into
+# the recipes. It starts DuckDB and runs ONE file first, tools/sql/views.sql,
+# which only creates the views (candidates, votes...). Each recipe then adds
+# its own `-c` with the query to run.
+duckdb_with_views := 'duckdb -no-agent -c ".read tools/sql/views.sql"'
 
 # Every table: rows, columns, size.
 tables:
-    {{ duckdb }} -c ".read tools/sql/q/tables.sql"
+    {{ duckdb_with_views }} -c ".read tools/sql/q/tables.sql"
 
-# Columns and types of a table: links, usernames, candidatos, votos, municipios or malha.
-schema $table:
-    {{ duckdb }} -c "DESCRIBE FROM query_table(getenv('table'))"
+# Views: social_links, instagram_usernames, candidates, votes, municipality_codes, municipalities.
+# Columns and types of a view (list in tools/sql/views.sql).
+schema $view:
+    {{ duckdb_with_views }} -c "DESCRIBE FROM query_table(getenv('view'))"
 
-# First rows of a table.
-head $table $n='10':
-    {{ duckdb }} -c "FROM query_table(getenv('table')) LIMIT getenv('n')::INT"
+# First rows of a view.
+head $view $rows='10':
+    {{ duckdb_with_views }} -c "FROM query_table(getenv('view')) LIMIT getenv('rows')::INT"
 
-# Find candidates by name, e.g. `just check candidato "tarcisio"`.
-candidato $name:
-    {{ duckdb }} -c ".read tools/sql/q/candidato.sql"
+# Find candidates by name, e.g. `just check candidate "tarcisio"`.
+candidate $name:
+    {{ duckdb_with_views }} -c ".read tools/sql/q/candidate.sql"
 
-# A candidate's best municipalities: `just check municipios <sq_candidato> [rows]`.
-# Get the sq_candidato (first column) from `just check candidato "<name>"`.
-municipios $sq $n='15':
-    {{ duckdb }} -c ".read tools/sql/q/municipios.sql"
+# Get the candidate_id (first column) from `just check candidate "<name>"`.
+# A candidate's best municipalities: `just check top-municipalities <candidate_id> [rows]`.
+top-municipalities $candidate_id $rows='15':
+    {{ duckdb_with_views }} -c ".read tools/sql/q/top_municipalities.sql"
 
 # Who declared an Instagram username, e.g. `just check instagram @lulaoficial`.
 instagram $username:
-    {{ duckdb }} -c ".read tools/sql/q/instagram.sql"
+    {{ duckdb_with_views }} -c ".read tools/sql/q/instagram.sql"
 
-# Elected candidates of a state (BR = president), e.g. `just check eleitos sp`.
-eleitos $uf:
-    {{ duckdb }} -c ".read tools/sql/q/eleitos.sql"
+# Elected candidates of a state (BR = president), e.g. `just check elected sp`.
+elected $state:
+    {{ duckdb_with_views }} -c ".read tools/sql/q/elected.sql"
 
-# Run one of the checks in tools/sql/report_<name>.sql: instagram or results.
 # `name` becomes part of a file path, so only the known names are accepted.
+# Run one of the checks in tools/sql/report_<name>.sql: instagram or results.
 report $name:
     case "$name" in instagram|results) ;; *) echo "unknown report: $name (instagram or results)" >&2; exit 1 ;; esac
-    {{ duckdb }} -c ".read tools/sql/report_$name.sql"
+    {{ duckdb_with_views }} -c ".read tools/sql/report_$name.sql"
 
-# Any query on the views, e.g. `just check sql "SELECT count(*) FROM votos"`.
+# Any query on the views, e.g. `just check sql "SELECT count(*) FROM votes"`.
 sql $query:
-    {{ duckdb }} -c "$query"
+    {{ duckdb_with_views }} -c "$query"
 
 # Interactive DuckDB with the views ready (.quit to leave).
 shell:

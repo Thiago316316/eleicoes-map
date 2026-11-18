@@ -1,7 +1,8 @@
--- Elected candidates in state $uf (BR = president), with their Instagram usernames.
-SELECT c.ds_cargo, c.nm_urna_candidato, c.sg_partido, c.ds_sit_tot_turno AS resultado,
-       string_agg(u.username, ', ' ORDER BY u.username) AS instagram
-FROM candidatos c LEFT JOIN usernames u USING (sq_candidato)
-WHERE c.eleito AND c.sg_uf = upper(getenv('uf'))
-GROUP BY c.cd_cargo, c.ds_cargo, c.nm_urna_candidato, c.sg_partido, c.ds_sit_tot_turno
-ORDER BY c.cd_cargo, c.nm_urna_candidato;
+-- Elected candidates in state $state (BR = president), with their Instagram usernames.
+SELECT candidates.office_name, candidates.ballot_name, candidates.party_abbreviation, candidates.round_result,
+       string_agg(instagram_usernames.username, ', ' ORDER BY instagram_usernames.username) AS instagram
+FROM candidates LEFT JOIN instagram_usernames USING (candidate_id)
+WHERE candidates.elected AND candidates.state_abbreviation = upper(getenv('state'))
+GROUP BY candidates.office_code, candidates.office_name, candidates.ballot_name,
+         candidates.party_abbreviation, candidates.round_result
+ORDER BY candidates.office_code, candidates.ballot_name;

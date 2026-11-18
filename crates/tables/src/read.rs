@@ -1,6 +1,6 @@
 //! Reading a table back into its struct: the other direction of [`crate::sink`].
 //!
-//! `serde_arrow` turns each Arrow batch back into a `Vec<T>`. For big tables
+//! `serde_arrow` turns each Arrow batch back into a `Vec<Row>`. For big tables
 //! (6.7M vote rows) use [`read_batches`], which holds one batch at a time.
 
 use std::fs::File;
@@ -14,20 +14,20 @@ use crate::sink::BATCH_ROWS;
 
 /// Reads the table in batches of up to [`BATCH_ROWS`] rows.
 ///
-/// `+ use<T>`: in edition 2024 an `impl Iterator` return type is assumed to
+/// `+ use<Row>`: in edition 2024 an `impl Iterator` return type is assumed to
 /// borrow every argument (`root` here). The iterator owns its file and path,
-/// so `use<T>` says it borrows nothing and can outlive `root`.
-pub fn read_batches<T: Table>(
+/// so `use<Row>` says it borrows nothing and can outlive `root`.
+pub fn read_batches<Row: Table>(
     root: &Path,
     year: u16,
-) -> Result<impl Iterator<Item = Result<Vec<T>>> + use<T>> {
-    let path = crate::path::<T>(root, year);
+) -> Result<impl Iterator<Item = Result<Vec<Row>>> + use<Row>> {
+    let path = crate::path::<Row>(root, year);
     read_file(&path)
 }
 
 /// Reads the whole table into memory. Fine for small tables (candidates,
 /// usernames); for votes, prefer [`read_batches`].
-pub fn read_all<T: Table>(root: &Path, year: u16) -> Result<Vec<T>> {
+pub fn read_all<Row: Table>(root: &Path, year: u16) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     for batch in read_batches(root, year)? {
         rows.extend(batch?);
@@ -36,7 +36,9 @@ pub fn read_all<T: Table>(root: &Path, year: u16) -> Result<Vec<T>> {
 }
 
 /// Same as [`read_batches`] for any Parquet file.
-pub(crate) fn read_file<T: Table>(path: &Path) -> Result<impl Iterator<Item = Result<Vec<T>>> + use<T>> {
+pub(crate) fn read_file<Row: Table>(
+    path: &Path,
+) -> Result<impl Iterator<Item = Result<Vec<Row>>> + use<Row>> {
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let reader = ParquetRecordBatchReaderBuilder::try_new(file)
         .with_context(|| format!("{} is not a Parquet file", path.display()))?

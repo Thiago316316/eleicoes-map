@@ -23,23 +23,26 @@ pub fn ensure_no_symlinks(root: &Path, path: &Path) -> Result<()> {
     if !path.starts_with(root) {
         bail!("{} is outside the data folder {}", path.display(), root.display());
     }
-    for p in path.ancestors().take_while(|p| p.starts_with(root) && *p != root) {
-        match fs::symlink_metadata(p) {
-            Ok(m) if m.file_type().is_symlink() => {
-                bail!("refusing to use {}: it is a symlink", p.display())
+    for ancestor in path
+        .ancestors()
+        .take_while(|ancestor| ancestor.starts_with(root) && *ancestor != root)
+    {
+        match fs::symlink_metadata(ancestor) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                bail!("refusing to use {}: it is a symlink", ancestor.display())
             }
             Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e).with_context(|| format!("checking {}", p.display())),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| format!("checking {}", ancestor.display())),
         }
     }
     Ok(())
 }
 
-/// Creates the folder `dir` (and parents) under `root`, refusing symlinks.
-pub fn create_dir_all(root: &Path, dir: &Path) -> Result<()> {
-    ensure_no_symlinks(root, dir)?;
-    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))
+/// Creates the folder `folder` (and parents) under `root`, refusing symlinks.
+pub fn create_dir_all(root: &Path, folder: &Path) -> Result<()> {
+    ensure_no_symlinks(root, folder)?;
+    fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))
 }
 
 /// Opens a brand-new file for writing at `path`, replacing any existing file.
@@ -51,8 +54,8 @@ pub fn create_fresh(root: &Path, path: &Path) -> Result<BufWriter<File>> {
     ensure_no_symlinks(root, path)?;
     match fs::remove_file(path) {
         Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing old {}", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("removing old {}", path.display())),
     }
     let file = OpenOptions::new()
         .write(true)
@@ -64,44 +67,45 @@ pub fn create_fresh(root: &Path, path: &Path) -> Result<BufWriter<File>> {
 
 /// Flushes and `fsync`s a writer from [`create_fresh`], so the data is really on
 /// disk before we rename it or record its hash. Errors are reported, not dropped.
-pub fn finish(out: BufWriter<File>, path: &Path) -> Result<()> {
-    let file = out
+pub fn finish(writer: BufWriter<File>, path: &Path) -> Result<()> {
+    let file = writer
         .into_inner()
-        .map_err(|e| e.into_error())
+        .map_err(|error| error.into_error())
         .with_context(|| format!("flushing {}", path.display()))?;
     file.sync_all()
         .with_context(|| format!("syncing {}", path.display()))
 }
 
 /// Finishes a file written to `part` (see [`create_fresh`]) and moves it to
-/// `dest`. Readers see either the old file or the complete new one, never half.
-pub fn commit(root: &Path, out: BufWriter<File>, part: &Path, dest: &Path) -> Result<()> {
-    finish(out, part)?;
-    rename(root, part, dest)
+/// `destination`. Readers see either the old file or the complete new one, never half.
+pub fn commit(root: &Path, writer: BufWriter<File>, part: &Path, destination: &Path) -> Result<()> {
+    finish(writer, part)?;
+    rename(root, part, destination)
 }
 
-/// Renames `from` to `to`, both below `root` and not through symlinks.
-pub fn rename(root: &Path, from: &Path, to: &Path) -> Result<()> {
+/// Renames `from` to `destination`, both below `root` and not through symlinks.
+pub fn rename(root: &Path, from: &Path, destination: &Path) -> Result<()> {
     ensure_no_symlinks(root, from)?;
-    ensure_no_symlinks(root, to)?;
-    fs::rename(from, to).with_context(|| format!("renaming to {}", to.display()))
+    ensure_no_symlinks(root, destination)?;
+    fs::rename(from, destination).with_context(|| format!("renaming to {}", destination.display()))
 }
 
 /// Writes `bytes` to `path` atomically: to `<path>.part` first, then renamed.
 pub fn write_atomic(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     let part = part_path(path);
-    let mut out = create_fresh(root, &part)?;
-    out.write_all(bytes)
+    let mut writer = create_fresh(root, &part)?;
+    writer
+        .write_all(bytes)
         .with_context(|| format!("writing {}", part.display()))?;
-    commit(root, out, &part, path)
+    commit(root, writer, &part, path)
 }
 
-/// Deletes the folder `dir` (below `root`) and everything in it.
-/// `dir` must be a real folder, not a symlink; std's `remove_dir_all` doesn't
+/// Deletes the folder `folder` (below `root`) and everything in it.
+/// `folder` must be a real folder, not a symlink; std's `remove_dir_all` doesn't
 /// follow symlinks found inside it.
-pub fn remove_dir_all(root: &Path, dir: &Path) -> Result<()> {
-    ensure_no_symlinks(root, dir)?;
-    fs::remove_dir_all(dir).with_context(|| format!("removing {}", dir.display()))
+pub fn remove_dir_all(root: &Path, folder: &Path) -> Result<()> {
+    ensure_no_symlinks(root, folder)?;
+    fs::remove_dir_all(folder).with_context(|| format!("removing {}", folder.display()))
 }
 
 /// Prepares `path` for an **external program** (e.g. tippecanoe) that will
@@ -112,16 +116,16 @@ pub fn clear_for_external_writer(root: &Path, path: &Path) -> Result<()> {
     ensure_no_symlinks(root, path)?;
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("removing old {}", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("removing old {}", path.display())),
     }
 }
 
 /// `foo.zip` -> `foo.zip.part`
 pub fn part_path(path: &Path) -> std::path::PathBuf {
-    let mut s = path.as_os_str().to_owned();
-    s.push(".part");
-    s.into()
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    part.into()
 }
 
 #[cfg(test)]
@@ -130,19 +134,19 @@ mod tests {
 
     #[test]
     fn refuses_symlinked_folder_below_root() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
         let outside = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), root.join("raw")).unwrap();
 
-        let err = create_fresh(&root, &root.join("raw/file.csv")).unwrap_err();
-        assert!(err.to_string().contains("symlink"), "{err:#}");
+        let error = create_fresh(&root, &root.join("raw/file.csv")).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error:#}");
     }
 
     #[test]
     fn replaces_a_symlinked_file_instead_of_writing_through_it() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
         let victim = root.join("victim.txt");
         fs::write(&victim, "keep me").unwrap();
         let link = root.join("dir/link.csv");
@@ -157,8 +161,8 @@ mod tests {
 
     #[test]
     fn refuses_paths_outside_root() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
         assert!(ensure_no_symlinks(&root, Path::new("/etc/passwd")).is_err());
     }
 }

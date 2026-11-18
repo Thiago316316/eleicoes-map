@@ -2,12 +2,12 @@
 //!
 //! 1. download IBGE's municipal mesh (`BR_Municipios_<year>.zip`, a shapefile)
 //!    from `geoftp.ibge.gov.br`, with the same protections as the TSE files (`files` crate);
-//! 2. read it ([`mesh`]): the attributes go to `processed/ibge/municipios_<year>.parquet`,
-//!    the shapes to `processed/ibge/municipios_<year>.geojsonl` (one GeoJSON feature per line);
-//! 3. run tippecanoe ([`tiles`]) on that file to make `processed/tiles/municipios_<year>.pmtiles`.
+//! 2. read it ([`mesh`]): the attributes go to `processed/ibge/municipalities_<year>.parquet`,
+//!    the shapes to `processed/ibge/municipalities_<year>.geojsonl` (one GeoJSON feature per line);
+//! 3. run tippecanoe ([`tiles`]) on that file to make `processed/tiles/municipalities_<year>.pmtiles`.
 //!
 //! The tiles hold only shapes, the IBGE code, name and state. Votes are joined
-//! in the browser by IBGE code (see `tables::tse::MunicipioTseIbge`).
+//! in the browser by IBGE code (see `tables::tse::MunicipalityCodes`).
 
 mod geojson;
 mod mesh;
@@ -27,14 +27,14 @@ const MESH_YEAR: u16 = 2025;
 
 fn main() -> Result<()> {
     let root = files::data_root()?;
-    let shp = fetch_mesh(&root, MESH_YEAR)?;
+    let shp_path = fetch_mesh(&root, MESH_YEAR)?;
 
-    let geojson = root.join(format!("processed/ibge/municipios_{MESH_YEAR}.geojsonl"));
-    let count = mesh::convert(&root, &shp, MESH_YEAR, &geojson)?;
+    let geojson_path = root.join(format!("processed/ibge/municipalities_{MESH_YEAR}.geojsonl"));
+    let count = mesh::convert(&root, &shp_path, MESH_YEAR, &geojson_path)?;
     println!("{count} municipalities");
 
-    let pmtiles = root.join(format!("processed/tiles/municipios_{MESH_YEAR}.pmtiles"));
-    tiles::build(&root, &geojson, &pmtiles, MESH_YEAR)?;
+    let pmtiles_path = root.join(format!("processed/tiles/municipalities_{MESH_YEAR}.pmtiles"));
+    tiles::build(&root, &geojson_path, &pmtiles_path, MESH_YEAR)?;
     Ok(())
 }
 
@@ -46,30 +46,36 @@ fn fetch_mesh(root: &Path, year: u16) -> Result<PathBuf> {
         "https://{IBGE_HOST}/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_{year}/Brasil/{name}.zip"
     );
     let zip_path = root.join(format!("raw/ibge/municipio_{year}/{name}.zip"));
-    let out_dir = zip_path.with_extension("");
+    let extract_folder = zip_path.with_extension("");
 
-    let (outcome, _meta) = download::fetch(root, IBGE_HOST, &url, &zip_path)?;
+    let (outcome, _download_record) = download::fetch(root, IBGE_HOST, &url, &zip_path)?;
     // A shapefile is several files with the same name: .shp (shapes), .shx (index),
     // .dbf (attributes), .prj (coordinate system), .cpg (text encoding of the .dbf).
-    let wanted = |p: &Path| {
-        p.extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| ["shp", "shx", "dbf", "prj", "cpg"].contains(&e.to_ascii_lowercase().as_str()))
+    let wanted = |path: &Path| {
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                ["shp", "shx", "dbf", "prj", "cpg"].contains(&extension.to_ascii_lowercase().as_str())
+            })
     };
-    let files = extract::extract(
+    let extracted = extract::extract(
         root,
         &zip_path,
-        &out_dir,
+        &extract_folder,
         outcome == Outcome::Downloaded,
         extract::DEFAULT_LIMITS,
         wanted,
     )?;
-    let shp: Vec<_> = files
+    let shp_paths: Vec<_> = extracted
         .iter()
-        .filter(|p| p.extension().is_some_and(|e| e == "shp"))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "shp"))
         .collect();
-    match shp.as_slice() {
-        [one] => Ok((*one).clone()),
-        _ => bail!("expected one .shp in {}, found {}", zip_path.display(), shp.len()),
+    match shp_paths.as_slice() {
+        [only_shp] => Ok((*only_shp).clone()),
+        _ => bail!(
+            "expected one .shp in {}, found {}",
+            zip_path.display(),
+            shp_paths.len()
+        ),
     }
 }

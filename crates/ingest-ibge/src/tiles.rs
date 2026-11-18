@@ -11,8 +11,8 @@ use std::process::Command;
 use anyhow::{Context, Result, ensure};
 use files::safe_fs;
 
-/// `geojson` -> `dest` (`.pmtiles`).
-pub fn build(root: &Path, geojson: &Path, dest: &Path, year: u16) -> Result<()> {
+/// `geojson_path` -> `destination` (`.pmtiles`).
+pub fn build(root: &Path, geojson_path: &Path, destination: &Path, year: u16) -> Result<()> {
     let version = Command::new("tippecanoe")
         .arg("--version")
         .output()
@@ -20,12 +20,12 @@ pub fn build(root: &Path, geojson: &Path, dest: &Path, year: u16) -> Result<()> 
     // It prints its version to stderr.
     println!("using {}", String::from_utf8_lossy(&version.stderr).trim());
 
-    if let Some(parent) = dest.parent() {
+    if let Some(parent) = destination.parent() {
         safe_fs::create_dir_all(root, parent)?;
     }
     // tippecanoe picks the output format from the extension, so the temporary
-    // name must still end in .pmtiles: `x.part.pmtiles`, renamed to `x.pmtiles` at the end.
-    let part = dest.with_extension("part.pmtiles");
+    // name must still end in .pmtiles: `<name>.part.pmtiles`, renamed to `<name>.pmtiles` at the end.
+    let part = destination.with_extension("part.pmtiles");
     safe_fs::clear_for_external_writer(root, &part)?;
 
     let status = Command::new("tippecanoe")
@@ -33,7 +33,7 @@ pub fn build(root: &Path, geojson: &Path, dest: &Path, year: u16) -> Result<()> 
         .arg(&part)
         .args([
             // Layer name the map style refers to.
-            "--layer=municipios",
+            "--layer=municipalities",
             &format!("--name=Municípios IBGE {year}"),
             "--attribution=IBGE",
             // Pick the highest zoom from the detail of the shapes.
@@ -48,12 +48,12 @@ pub fn build(root: &Path, geojson: &Path, dest: &Path, year: u16) -> Result<()> 
             // Only progress at the end, not one line per tile.
             "--quiet",
         ])
-        .arg(geojson)
+        .arg(geojson_path)
         .status()
         .context("running tippecanoe")?;
     ensure!(status.success(), "tippecanoe failed ({status})");
 
-    safe_fs::rename(root, &part, dest)?;
-    println!("wrote {}", dest.display());
+    safe_fs::rename(root, &part, destination)?;
+    println!("wrote {}", destination.display());
     Ok(())
 }

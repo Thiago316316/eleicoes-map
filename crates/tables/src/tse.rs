@@ -1,31 +1,43 @@
 //! Tables built from TSE files by `ingest-tse`, under `data/processed/tse/`.
 
-mod candidatos;
-mod municipios;
-mod nulls;
-mod social;
-mod votos;
+mod candidates;
+mod municipality_codes;
+mod null_markers;
+mod social_links;
+mod votes;
 
-pub use candidatos::Candidato;
-pub use municipios::MunicipioTseIbge;
-pub use nulls::{null_code, null_text};
-pub use social::{LinkRow, Source, UsernameRow};
-pub use votos::VotoMunZona;
+pub use candidates::Candidate;
+pub use municipality_codes::MunicipalityCodes;
+pub use null_markers::{null_code, null_text};
+pub use social_links::{DeclaredSocialLink, InstagramUsername, UsernameSource};
+pub use votes::VotesByMunicipalityZone;
 
 use crate::Table;
 
-impl Table for Candidato {
-    const NAME: &'static str = "tse/candidatos";
+/// A struct read from a TSE CSV file. The CSV headers are the TSE's short
+/// names (`SQ_CANDIDATO`); our fields have descriptive ones (`candidate_id`).
+/// `COLUMNS` pairs them: (TSE header, field name). `ingest-tse` renames the
+/// headers with it before reading, so it is also the record of where each
+/// field comes from (see the `leiame.pdf` inside each TSE ZIP).
+///
+/// A CSV column not listed here is not read. That is how personal data
+/// (CPF, e-mail...) is left out of `Candidate`.
+pub trait TseCsvColumns {
+    const COLUMNS: &'static [(&'static str, &'static str)];
 }
-impl Table for MunicipioTseIbge {
-    const NAME: &'static str = "tse/municipios_tse_ibge";
+
+impl Table for Candidate {
+    const NAME: &'static str = "tse/candidates";
 }
-impl Table for VotoMunZona {
-    const NAME: &'static str = "tse/votos_munzona";
+impl Table for MunicipalityCodes {
+    const NAME: &'static str = "tse/municipality_codes";
 }
-impl Table for LinkRow {
-    const NAME: &'static str = "tse/rede_social_candidato";
+impl Table for VotesByMunicipalityZone {
+    const NAME: &'static str = "tse/votes_by_municipality_zone";
 }
-impl Table for UsernameRow {
+impl Table for DeclaredSocialLink {
+    const NAME: &'static str = "tse/declared_social_links";
+}
+impl Table for InstagramUsername {
     const NAME: &'static str = "tse/instagram_usernames";
 }

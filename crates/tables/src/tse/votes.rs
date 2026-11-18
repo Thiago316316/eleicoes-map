@@ -7,25 +7,44 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::TseCsvColumns;
+
 /// One row: how many votes one candidate got in one zone of one municipality.
-/// Names, party details, etc. are left out: join with `candidatos` on `sq_candidato`.
+/// Names, party details, etc. are left out: join with `candidates` on `candidate_id`.
+/// TSE columns: [`TseCsvColumns::COLUMNS`] below.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VotoMunZona {
-    pub nr_turno: u8,
-    pub cd_cargo: u8,
+pub struct VotesByMunicipalityZone {
+    pub round_number: u8,
+    pub office_code: u8,
     /// State, or `ZZ` for votes cast **abroad** (cities like Caracas or Geneva),
     /// which can't go on the Brazil map.
-    pub sg_uf: String,
-    /// TSE municipality code (5 digits). Not the IBGE code: step 7 builds the lookup.
-    pub cd_municipio: u32,
-    pub nm_municipio: String,
-    pub nr_zona: u16,
-    pub sq_candidato: u64,
-    pub nr_candidato: u32,
+    pub state_abbreviation: String,
+    /// TSE municipality code (5 digits). Not the IBGE code: see `MunicipalityCodes`.
+    pub tse_municipality_code: u32,
+    pub municipality_name: String,
+    pub electoral_zone_number: u16,
+    pub candidate_id: u64,
+    pub ballot_number: u32,
     /// All nominal votes, including annulled ones.
-    pub qt_votos_nominais: u32,
+    pub nominal_votes: u32,
     /// Only the votes that count. 0 when the votes were annulled.
-    pub qt_votos_nominais_validos: u32,
+    pub valid_nominal_votes: u32,
     /// `Válido`, `Anulado`, `Anulado sub judice` (pending in court) or `Válido (legenda)`.
-    pub nm_tipo_destinacao_votos: String,
+    pub vote_destination_type: String,
+}
+
+impl TseCsvColumns for VotesByMunicipalityZone {
+    const COLUMNS: &'static [(&'static str, &'static str)] = &[
+        ("NR_TURNO", "round_number"),
+        ("CD_CARGO", "office_code"),
+        ("SG_UF", "state_abbreviation"),
+        ("CD_MUNICIPIO", "tse_municipality_code"),
+        ("NM_MUNICIPIO", "municipality_name"),
+        ("NR_ZONA", "electoral_zone_number"),
+        ("SQ_CANDIDATO", "candidate_id"),
+        ("NR_CANDIDATO", "ballot_number"),
+        ("QT_VOTOS_NOMINAIS", "nominal_votes"),
+        ("QT_VOTOS_NOMINAIS_VALIDOS", "valid_nominal_votes"),
+        ("NM_TIPO_DESTINACAO_VOTOS", "vote_destination_type"),
+    ];
 }

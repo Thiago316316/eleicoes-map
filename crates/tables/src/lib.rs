@@ -7,9 +7,9 @@
 //!
 //! ```ignore
 //! // In ingest-tse (writing):
-//! let mut sink = ParquetSink::<Candidato>::for_table(&root, 2026)?;
+//! let mut sink = ParquetSink::<Candidate>::for_table(&root, 2026)?;
 //! // In a later crate, e.g. ingest-ig (reading):
-//! let usernames: Vec<UsernameRow> = tables::read_all(&root, 2026)?;
+//! let usernames: Vec<InstagramUsername> = tables::read_all(&root, 2026)?;
 //! ```
 
 pub mod ibge;
@@ -27,11 +27,12 @@ pub use sink::ParquetSink;
 
 /// A struct that is one row of a Parquet table.
 pub trait Table: Serialize + DeserializeOwned {
-    /// Path below `data/processed/`, without year or extension, e.g. `"tse/candidatos"`.
+    /// Path below `data/processed/`, without year or extension, e.g. `"tse/candidates"`.
     const NAME: &'static str;
 }
 
-/// `<root>/processed/<NAME>_<year>.parquet`, e.g. `data/processed/tse/candidatos_2026.parquet`.
-pub fn path<T: Table>(root: &Path, year: u16) -> PathBuf {
-    root.join("processed").join(format!("{}_{year}.parquet", T::NAME))
+/// `<root>/processed/<NAME>_<year>.parquet`, e.g. `data/processed/tse/candidates_2026.parquet`.
+pub fn path<Row: Table>(root: &Path, year: u16) -> PathBuf {
+    root.join("processed")
+        .join(format!("{}_{year}.parquet", Row::NAME))
 }

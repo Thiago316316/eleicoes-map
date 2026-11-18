@@ -36,6 +36,9 @@ zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 [workspace.lints.clippy]
 # The list of banned file-system calls is in clippy.toml.
 disallowed_methods = "deny"
+# Descriptive names: no 1–2 character names, no cut words (lists in clippy.toml).
+min_ident_chars = "deny"
+disallowed_names = "deny"
 
 [workspace.package]
 edition = "2024"

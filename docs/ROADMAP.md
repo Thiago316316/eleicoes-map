@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-14
+Last updated: 2026-11-18
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -21,27 +21,30 @@ still be there next month. We go slowly and understand each step before the next
 - [x] **2. Download and unzip** one TSE file, skipping it if already on disk (`ureq` + `zip`)
 - [x] **3. Read the Latin-1 CSV** into typed Rust structs (`csv` + `encoding_rs`)
 - [x] **4. Extract Instagram usernames** from declared URLs, with tests from real messy examples
-- [x] **5. Write Parquet** and inspect it with DuckDB (v2.0.0): `data/processed/tse/rede_social_candidato_2026.parquet`
-  (63,251 links + `ig_outcome`) and `instagram_usernames_2026.parquet` (20,172 rows, one per candidate + username).
+- [x] **5. Write Parquet** and inspect it with DuckDB (v2.0.0): `data/processed/tse/declared_social_links_2026.parquet`
+  (63,251 links + `instagram_outcome`) and `instagram_usernames_2026.parquet` (20,172 rows, one per candidate + username).
   Checks: `just check report instagram`. DuckDB found two parser bugs, now fixed: `instagram.com/channel/<id>` taken
   as the username `channel` (32 candidates), and `INSTAGRAM/FACEBOOK @x` taken as the username `facebook`.
 - [x] **6. Candidates and results** files
-  - [x] 6a. `consulta_cand` → `candidatos_2026.parquet` (21,017 rows: one per candidate per round, personal data left out)
-  - [x] 6b. `votacao_candidato_munzona` → `votos_munzona_2026.parquet` (6.7M rows, streamed; 3.2 GB CSV → 63 MB, 50 MB RAM)
+  - [x] 6a. `consulta_cand` → `candidates_2026.parquet` (21,017 rows: one per candidate per round, personal data left out)
+  - [x] 6b. `votacao_candidato_munzona` → `votes_by_municipality_zone_2026.parquet` (6.7M rows, streamed; 3.2 GB CSV → 63 MB, 50 MB RAM)
   - 6c. `votacao_secao` (votes per polling section): **moved to Phase 2** (decided 2026-11-14). One ZIP per state,
     808 MB for SP alone (about 5 GB in total), and it needs the polling-place file to be placed on a map.
   - Checks: `just check report results`
 - [x] **6½. Split the workspace** (2026-11-14), see "Project layout" below
 - [x] **7. Map base** — municipality boundaries, TSE↔IBGE code lookup, PMTiles
-  - [x] 7a. TSE↔IBGE codes: the TSE's official `municipio_tse_ibge.zip` (same CDN) → `municipios_tse_ibge_2026.parquet`
+  - [x] 7a. TSE↔IBGE codes: the TSE's official `municipio_tse_ibge.zip` (same CDN) → `municipality_codes_2026.parquet`
     (5,571 rows). Every municipality with votes has an IBGE code. Checks: `just check report results` (queries 8–9).
   - [x] 7b. Boundaries (`ingest-ibge`, 2026-11-16): IBGE `BR_Municipios_2025.zip` (shapefile, 237 MB, host
-    `geoftp.ibge.gov.br`) → `processed/ibge/municipios_2025.parquet` (attributes) and `municipios_2025.geojsonl`
+    `geoftp.ibge.gov.br`) → `processed/ibge/municipalities_2025.parquet` (attributes) and `municipalities_2025.geojsonl`
     (470 MB, intermediate). 5,571 municipalities + 2 lagoons (`4300001`, `4300002`: no votes, no region).
     Every TSE municipality has a shape (`just check report results`, query 10). The IBGE API GeoJSON (12 MB) was
     rejected: it lacks Boa Esperança do Norte (MT, created 2025), and ignores `periodo`.
-  - [x] 7c. PMTiles with `tippecanoe` v2.49 (apt): `processed/tiles/municipios_2025.pmtiles`, 47 MB, zoom 0–11,
-    layer `municipios` with `cd_ibge`, `nm`, `sg_uf` only. Shared borders simplified once. Run: `just ingest-ibge` (~80 s).
+  - [x] 7c. PMTiles with `tippecanoe` v2.49 (apt): `processed/tiles/municipalities_2025.pmtiles`, 47 MB, zoom 0–11,
+    layer `municipalities` with `ibge_municipality_code`, `municipality_name`, `state_abbreviation` only. Shared borders simplified once. Run: `just ingest-ibge` (~80 s).
+- [x] **7½. Descriptive names** (2026-11-18): every table, column, struct and variable renamed from the TSE/IBGE
+  abbreviations (`sq_candidato`, `nm_mun`...) and one-letter names to descriptive English. Clippy now refuses names of
+  1–2 characters and a list of cut words (`clippy.toml`). Source columns: [columns.md](columns.md).
 - [ ] **8. First map**: a static page (MapLibre + PMTiles) colouring municipalities by one race's result
 
 ## Project layout
@@ -49,17 +52,20 @@ still be there next month. We go slowly and understand each step before the next
 ```
 crates/
   files/       library: download (HTTPS, host allowlist), extract (ZIP checks), safe_fs, data_root
-  tables/      library: one struct per Parquet table (`tables::tse::*`), ParquetSink to write, read_all/read_batches to read
+  tables/      library: one struct per Parquet table (`tables::tse::*`, `tables::ibge::*`), ParquetSink to write,
+               read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
   ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
 tools/
-  check.just   `just check <command>`: DuckDB commands on the tables (candidato, municipios, instagram, eleitos, sql, shell...)
+  check.just   `just check <command>`: DuckDB commands on the tables (candidate, top-municipalities, instagram, elected, sql, shell...)
   sql/         views.sql (one view per table), report_*.sql (checks), q/*.sql (queries behind the commands)
 justfile       `just` lists everything; `just ci` = fmt + clippy + tests + cargo audit
+clippy.toml    banned file-system calls (#8) and the naming rules (no 1–2 character names, no cut words)
 ```
 
 New crates (`ingest-ibge`, `ingest-ig`...) download with `files` and read/write tables with `tables`.
-A new table = a struct + `impl Table` in `tables`.
+A new table = a struct + `impl Table` in `tables` (+ `impl TseCsvColumns` if read from a TSE CSV),
+and a line in [columns.md](columns.md).
 
 Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2–9 are fixed and #1 partly;
 #10 is a process (`cargo audit`), and #11 has rules for steps 4–7 and the site.
@@ -100,7 +106,7 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
   - `utm_source=ig` in Linktree and site links is a tracking tag, not an Instagram profile.
   - To confirm with Business Discovery: the bare-`@` handles, and whether trailing `.` is really never part of a username.
   - Open: 2 bare-`@` values are Bluesky handles (`@x.bsky.social`) taken as Instagram usernames (found 2026-11-14).
-  - `IG_SAMPLES=<n> cargo run -p ingest-tse` prints n examples of each outcome to review the rules.
+  - `INSTAGRAM_SAMPLES=<n> cargo run -p ingest-tse` prints n examples of each outcome to review the rules.
 - **Shared accounts (decide before the ads-vs-votes map):** many usernames aren't the candidate's own. In BA, 84–91 PSOL
   candidates each declared the same 4 accounts (`ronaldomansur.psol`, `meirereis.psol`...), and PSTU and Unidade Popular
   candidates list local party accounts. 17 usernames are shared by 5 or more candidates (472 rows). Their posts and ads
@@ -108,7 +114,7 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
 - Share of candidates with a username per state: from 87% (AC) to 97.8% (SE).
 - Step 6 (files of 2026-11-14):
   - Parquet totals equal the CSV: 6,742,678 rows, 787,855,424 nominal votes, 786,479,252 valid votes.
-  - Every vote row joins to a candidate (`sq_candidato` + `nr_turno`).
+  - Every vote row joins to a candidate (`candidate_id` + `round_number`).
   - President: Lula (PT) elected in the 2nd round with 64.3M valid votes against 59.8M for Flávio Bolsonaro (PL).
   - Elected with an Instagram username: 100% of governors and senators, 99% of federal and 96% of state deputies.
   - **Amapá (AP): no federal or state deputy results yet.** No vote rows for those offices, and no result for its
@@ -116,7 +122,7 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
     AP office is there. The pipeline will pick the results up when the TSE updates the files.
   - `SG_UF = 'ZZ'` = votes cast abroad (2,604 rows, 702,533 valid votes): no Brazilian municipality, not on the map.
   - Vote types: `Válido`, `Anulado`, `Anulado sub judice` (pending in court, 1.26M votes), `Válido (legenda)`.
-    Use `qt_votos_nominais_validos` for results.
+    Use `valid_nominal_votes` for results.
   - TSE "no value" markers: `#NULO` / `#NE` for text, `-1` for numbers. `tse_csv::null_text` / `null_code` turn them into nulls.
   - The candidates file has each candidate's full CPF, voter ID, e-mail, birth date, race and marital status.
     None of it is kept (see the security file, #11).

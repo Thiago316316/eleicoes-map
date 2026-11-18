@@ -1,4 +1,4 @@
-# Writing to disk must go through `safe_fs` (crates/ingest-tse/src/safe_fs.rs),
+# Writing to disk must go through `safe_fs` (crates/files/src/safe_fs.rs),
 # which refuses paths outside the data folder and symlinks inside it
 # (docs/security_risc_to_evaluate.md, risk #8). Reading is still allowed.
 # Run `cargo clippy --all-targets`: these are errors (see [workspace.lints] in Cargo.toml).
@@ -18,4 +18,19 @@ disallowed-methods = [
     { path = "std::fs::hard_link", reason = "go through safe_fs" },
     { path = "std::fs::set_permissions", reason = "go through safe_fs" },
     { path = "std::os::unix::fs::symlink", reason = "no symlinks in the data folder" },
+]
+
+# Naming: names must say what the value is (see [workspace.lints] in Cargo.toml).
+# `min_ident_chars`: names of 1 or 2 characters are errors (`m`, `r`, `e`, `id`...),
+# with no exceptions, not even `i`/`x`/`y`. Clippy only counts characters, so
+# real 3-letter words (`row`, `url`, `zip`) pass.
+min-ident-chars-threshold = 2
+allowed-idents-below-min-chars = []
+# `disallowed_names`: cut words a character count can't catch. ".." keeps
+# clippy's defaults (foo, baz, quux). Add a cut here when you find a new one.
+disallowed-names = [
+    "..",
+    "arr", "buf", "cap", "cfg", "cnt", "ctx", "dest", "dir", "err", "ex", "idx", "lm",
+    "meta", "msg", "nm", "num", "obj", "out", "props", "pt", "res", "ret",
+    "sep", "sq", "str", "temp", "tmp", "uf", "val", "vec",
 ]

@@ -1,7 +1,8 @@
 -- Who declared the Instagram username $username, and how it was found.
-SELECT u.username, u.source, c.sq_candidato, c.nm_urna_candidato, c.ds_cargo, c.sg_uf, c.sg_partido,
-       any_value(c.eleito) AS eleito
-FROM usernames u JOIN candidatos c USING (sq_candidato)
-WHERE u.username = lower(ltrim(getenv('username'), '@'))
+SELECT instagram_usernames.username, instagram_usernames.source, candidates.candidate_id,
+       candidates.ballot_name, candidates.office_name, candidates.state_abbreviation,
+       candidates.party_abbreviation, any_value(candidates.elected) AS elected
+FROM instagram_usernames JOIN candidates USING (candidate_id)
+WHERE instagram_usernames.username = lower(ltrim(getenv('username'), '@'))
 GROUP BY ALL
-ORDER BY c.ds_cargo, c.nm_urna_candidato;
+ORDER BY candidates.office_name, candidates.ballot_name;

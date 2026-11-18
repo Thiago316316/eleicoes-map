@@ -10,57 +10,90 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::nulls::{null_code, null_text};
+use super::TseCsvColumns;
+use super::null_markers::{null_code, null_text};
 
-/// Read from the CSV (lowercased headers) and written to Parquet as is,
-/// except `eleito`, which we compute.
+/// Read from the CSV and written to Parquet, except `elected`, which we compute.
+///
+/// The TSE column each field is read from is in [`TseCsvColumns::COLUMNS`] at
+/// the end of this file (also in docs/columns.md).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Candidato {
-    pub ano_eleicao: u16,
-    pub nr_turno: u8,
-    pub cd_eleicao: u32,
-    pub sg_uf: String,
+pub struct Candidate {
+    pub election_year: u16,
+    pub round_number: u8,
+    pub election_code: u32,
+    pub state_abbreviation: String,
     /// Electoral unit: the state for most offices, `BR` for president.
-    pub sg_ue: String,
-    pub nm_ue: String,
+    pub electoral_unit_abbreviation: String,
+    pub electoral_unit_name: String,
     /// 1 president, 2 vice-president, 3 governor, 4 vice-governor, 5 senator,
     /// 6 federal deputy, 7 state deputy, 8 district deputy (DF), 9/10 senator's substitutes.
-    pub cd_cargo: u8,
-    pub ds_cargo: String,
+    pub office_code: u8,
+    pub office_name: String,
     /// Candidate ID: joins with votes, social networks and finance.
-    pub sq_candidato: u64,
+    pub candidate_id: u64,
     /// The number voters type in the voting machine (e.g. 13, 4510).
-    pub nr_candidato: u32,
-    pub nm_candidato: String,
-    pub nm_urna_candidato: String,
+    pub ballot_number: u32,
+    pub candidate_name: String,
+    /// The name printed on the voting machine.
+    pub ballot_name: String,
+    /// The name a transgender candidate asked to be called by ("nome social").
     #[serde(deserialize_with = "null_text")]
-    pub nm_social_candidato: Option<String>,
-    pub nr_partido: u16,
-    pub sg_partido: String,
-    pub nm_partido: String,
+    pub social_name: Option<String>,
+    pub party_number: u16,
+    pub party_abbreviation: String,
+    pub party_name: String,
     /// Party federation, if any (e.g. "13-PT/65-PC do B/43-PV").
     #[serde(deserialize_with = "null_code")]
-    pub nr_federacao: Option<u32>,
+    pub federation_number: Option<u32>,
     #[serde(deserialize_with = "null_text")]
-    pub sg_federacao: Option<String>,
-    pub ds_genero: String,
-    pub ds_grau_instrucao: String,
-    pub ds_ocupacao: String,
+    pub federation_abbreviation: Option<String>,
+    pub gender: String,
+    pub education_level: String,
+    pub occupation: String,
     /// Result: 1 elected, 2 elected by party quotient (QP), 3 elected by average,
     /// 4 not elected, 5 substitute (suplente), 6 goes to 2nd round; none = no result
     /// (vices and senate substitutes, who aren't voted on directly).
     #[serde(deserialize_with = "null_code")]
-    pub cd_sit_tot_turno: Option<u32>,
+    pub round_result_code: Option<u32>,
     #[serde(deserialize_with = "null_text")]
-    pub ds_sit_tot_turno: Option<String>,
-    /// Computed from `cd_sit_tot_turno` (1, 2 or 3). There is no such column in
-    /// the CSV, so reading fills it with `false` and [`Candidato::fill_derived`] sets it.
+    pub round_result: Option<String>,
+    /// Computed from `round_result_code` (1, 2 or 3). There is no such column in
+    /// the CSV, so reading fills it with `false` and [`Candidate::fill_derived`] sets it.
     #[serde(default)]
-    pub eleito: bool,
+    pub elected: bool,
 }
 
-impl Candidato {
+impl Candidate {
     pub fn fill_derived(&mut self) {
-        self.eleito = matches!(self.cd_sit_tot_turno, Some(1..=3));
+        self.elected = matches!(self.round_result_code, Some(1..=3));
     }
+}
+
+impl TseCsvColumns for Candidate {
+    const COLUMNS: &'static [(&'static str, &'static str)] = &[
+        ("ANO_ELEICAO", "election_year"),
+        ("NR_TURNO", "round_number"),
+        ("CD_ELEICAO", "election_code"),
+        ("SG_UF", "state_abbreviation"),
+        ("SG_UE", "electoral_unit_abbreviation"),
+        ("NM_UE", "electoral_unit_name"),
+        ("CD_CARGO", "office_code"),
+        ("DS_CARGO", "office_name"),
+        ("SQ_CANDIDATO", "candidate_id"),
+        ("NR_CANDIDATO", "ballot_number"),
+        ("NM_CANDIDATO", "candidate_name"),
+        ("NM_URNA_CANDIDATO", "ballot_name"),
+        ("NM_SOCIAL_CANDIDATO", "social_name"),
+        ("NR_PARTIDO", "party_number"),
+        ("SG_PARTIDO", "party_abbreviation"),
+        ("NM_PARTIDO", "party_name"),
+        ("NR_FEDERACAO", "federation_number"),
+        ("SG_FEDERACAO", "federation_abbreviation"),
+        ("DS_GENERO", "gender"),
+        ("DS_GRAU_INSTRUCAO", "education_level"),
+        ("DS_OCUPACAO", "occupation"),
+        ("CD_SIT_TOT_TURNO", "round_result_code"),
+        ("DS_SIT_TOT_TURNO", "round_result"),
+    ];
 }

@@ -22,15 +22,16 @@ use anyhow::{Context, Result};
 /// It may itself be a symlink; it is resolved once here and everything below
 /// it must be real folders (see [`safe_fs`]).
 pub fn data_root() -> Result<PathBuf> {
-    let dir = match env::var_os("ELEICOES_DATA_DIR") {
-        Some(d) => PathBuf::from(d),
+    let folder = match env::var_os("ELEICOES_DATA_DIR") {
+        Some(configured) => PathBuf::from(configured),
         // This crate is `<workspace>/crates/files`.
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
     };
     // The one exception: creating the data root itself. safe_fs checks paths
     // *below* the root, so the root has to exist (and be resolved) first.
     #[allow(clippy::disallowed_methods)]
-    fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    dir.canonicalize()
-        .with_context(|| format!("resolving {}", dir.display()))
+    fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))?;
+    folder
+        .canonicalize()
+        .with_context(|| format!("resolving {}", folder.display()))
 }

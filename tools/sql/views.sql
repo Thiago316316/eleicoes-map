@@ -1,17 +1,19 @@
--- One view per table, so queries say `candidatos` instead of a file path.
--- Loaded first by every `just check` command. The folder and year come from
--- the environment (DATA, YEAR, MESH), which the justfile sets.
+-- One view per table, so queries say `candidates` instead of a file path.
+-- Loaded first by every `just check` command. The folder and years come from
+-- the environment (DATA, YEAR, MESH_YEAR), which tools/check.just sets.
+-- Column names and the TSE/IBGE columns they come from: docs/columns.md.
 
-CREATE OR REPLACE VIEW links AS
-    FROM read_parquet(getenv('DATA') || '/processed/tse/rede_social_candidato_' || getenv('YEAR') || '.parquet');
-CREATE OR REPLACE VIEW usernames AS
+CREATE OR REPLACE VIEW social_links AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/declared_social_links_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW instagram_usernames AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/instagram_usernames_' || getenv('YEAR') || '.parquet');
-CREATE OR REPLACE VIEW candidatos AS
-    FROM read_parquet(getenv('DATA') || '/processed/tse/candidatos_' || getenv('YEAR') || '.parquet');
-CREATE OR REPLACE VIEW votos AS
-    FROM read_parquet(getenv('DATA') || '/processed/tse/votos_munzona_' || getenv('YEAR') || '.parquet');
-CREATE OR REPLACE VIEW municipios AS
-    FROM read_parquet(getenv('DATA') || '/processed/tse/municipios_tse_ibge_' || getenv('YEAR') || '.parquet');
--- IBGE municipal mesh attributes (the shapes are in processed/tiles/). Join: malha.cd_mun = municipios.cd_municipio_ibge.
-CREATE OR REPLACE VIEW malha AS
-    FROM read_parquet(getenv('DATA') || '/processed/ibge/municipios_' || getenv('MESH') || '.parquet');
+CREATE OR REPLACE VIEW candidates AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/candidates_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW votes AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/votes_by_municipality_zone_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW municipality_codes AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/municipality_codes_' || getenv('YEAR') || '.parquet');
+-- IBGE municipal mesh attributes (the shapes are in processed/tiles/).
+-- Joins with municipality_codes on ibge_municipality_code.
+CREATE OR REPLACE VIEW municipalities AS
+    FROM read_parquet(getenv('DATA') || '/processed/ibge/municipalities_' || getenv('MESH_YEAR') || '.parquet');

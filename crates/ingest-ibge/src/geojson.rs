@@ -19,10 +19,10 @@ use std::io::{self, Write};
 
 use anyhow::{Result, bail};
 use shapefile::{Point, PolygonRing};
-use tables::ibge::Municipio;
+use tables::ibge::Municipality;
 
 /// A polygon: its outer ring first, then its holes. Each ring is `[lon, lat]` points.
-pub type Rings = Vec<Vec<[f64; 2]>>;
+pub type PolygonRings = Vec<Vec<[f64; 2]>>;
 
 /// Groups the shapefile's rings into polygons (a municipality can have several:
 /// islands) and reverses each ring. A hole belongs to the outer ring before it.
@@ -31,25 +31,30 @@ pub type Rings = Vec<Vec<[f64; 2]>>;
 /// result nests them the way GeoJSON's `MultiPolygon` does, which
 /// [`write_feature`] then writes out as is:
 /// `[ polygon 1 = [outer, hole, ...], polygon 2 = [outer], ... ]`.
-pub fn polygons(rings: &[PolygonRing<Point>]) -> Result<Vec<Rings>> {
-    let mut out: Vec<Rings> = Vec::new();
+pub fn polygons(rings: &[PolygonRing<Point>]) -> Result<Vec<PolygonRings>> {
+    let mut grouped: Vec<PolygonRings> = Vec::new();
     for ring in rings {
-        let points: Vec<[f64; 2]> = ring.points().iter().rev().map(|p| [p.x, p.y]).collect();
+        let points: Vec<[f64; 2]> = ring
+            .points()
+            .iter()
+            .rev()
+            .map(|point| [point.x, point.y])
+            .collect();
         match ring {
-            PolygonRing::Outer(_) => out.push(vec![points]),
-            PolygonRing::Inner(_) => match out.last_mut() {
+            PolygonRing::Outer(_) => grouped.push(vec![points]),
+            PolygonRing::Inner(_) => match grouped.last_mut() {
                 Some(polygon) => polygon.push(points),
                 None => bail!("a hole comes before any outer ring"),
             },
         }
     }
-    Ok(out)
+    Ok(grouped)
 }
 
 /// Writes one municipality as one line, e.g. the smallest one in the 2025 mesh (shortened):
 ///
 /// ```text
-/// {"type":"Feature","properties":{"cd_ibge":2406403,"nm":"Lagoa de Velhos","sg_uf":"RN"},
+/// {"type":"Feature","properties":{"ibge_municipality_code":2406403,"municipality_name":"Lagoa de Velhos","state_abbreviation":"RN"},
 ///  "geometry":{"type":"MultiPolygon","coordinates":[[[[-35.87884,-6.038753],[-35.871654,-6.043149],...,[-35.87884,-6.038753]]]]}}
 /// ```
 ///
@@ -59,105 +64,123 @@ pub fn polygons(rings: &[PolygonRing<Point>]) -> Result<Vec<Rings>> {
 /// in parallel chunks, and lets us write it one municipality at a time.
 ///
 /// Coordinates are rounded to 6 decimals (about 10 cm): more is noise and bytes.
-pub fn write_feature(out: &mut impl Write, m: &Municipio, polygons: &[Rings]) -> io::Result<()> {
+pub fn write_feature(
+    output: &mut impl Write,
+    municipality: &Municipality,
+    polygons: &[PolygonRings],
+) -> io::Result<()> {
     // serde_json escapes the names (quotes, backslashes): text from a file is never pasted raw.
-    let nm = serde_json::to_string(&m.nm_mun)?;
-    let uf = serde_json::to_string(&m.sg_uf)?;
+    let name = serde_json::to_string(&municipality.municipality_name)?;
+    let state = serde_json::to_string(&municipality.state_abbreviation)?;
     write!(
-        out,
-        r#"{{"type":"Feature","properties":{{"cd_ibge":{},"nm":{nm},"sg_uf":{uf}}},"geometry":{{"type":"MultiPolygon","coordinates":["#,
-        m.cd_mun
+        output,
+        r#"{{"type":"Feature","properties":{{"ibge_municipality_code":{},"municipality_name":{name},"state_abbreviation":{state}}},"geometry":{{"type":"MultiPolygon","coordinates":["#,
+        municipality.ibge_municipality_code
     )?;
-    for (i, polygon) in polygons.iter().enumerate() {
-        out.write_all(if i == 0 { b"[" } else { b",[" })?;
-        for (j, ring) in polygon.iter().enumerate() {
-            out.write_all(if j == 0 { b"[" } else { b",[" })?;
-            for (k, [x, y]) in ring.iter().enumerate() {
-                let sep = if k == 0 { "" } else { "," };
-                write!(out, "{sep}[{},{}]", round6(*x), round6(*y))?;
+    for (polygon_index, polygon) in polygons.iter().enumerate() {
+        output.write_all(if polygon_index == 0 { b"[" } else { b",[" })?;
+        for (ring_index, ring) in polygon.iter().enumerate() {
+            output.write_all(if ring_index == 0 { b"[" } else { b",[" })?;
+            for (point_index, [longitude, latitude]) in ring.iter().enumerate() {
+                let separator = if point_index == 0 { "" } else { "," };
+                write!(
+                    output,
+                    "{separator}[{},{}]",
+                    round_to_6_decimals(*longitude),
+                    round_to_6_decimals(*latitude)
+                )?;
             }
-            out.write_all(b"]")?;
+            output.write_all(b"]")?;
         }
-        out.write_all(b"]")?;
+        output.write_all(b"]")?;
     }
-    out.write_all(b"]}}\n")
+    output.write_all(b"]}}\n")
 }
 
-fn round6(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
+fn round_to_6_decimals(degrees: f64) -> f64 {
+    (degrees * 1e6).round() / 1e6
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn pt(x: f64, y: f64) -> Point {
-        Point { x, y }
+    fn point(longitude: f64, latitude: f64) -> Point {
+        Point {
+            x: longitude,
+            y: latitude,
+        }
     }
 
-    fn sample() -> Municipio {
-        Municipio {
-            cd_mun: 3550308,
-            nm_mun: "São \"Paulo\"".into(),
-            sg_uf: "SP".into(),
-            cd_rgi: Some(350001),
-            nm_rgi: Some("São Paulo".into()),
-            cd_rgint: Some(3501),
-            nm_rgint: Some("São Paulo".into()),
-            nm_regiao: "Sudeste".into(),
-            area_km2: 1521.2,
+    fn sample() -> Municipality {
+        Municipality {
+            ibge_municipality_code: 3550308,
+            municipality_name: "São \"Paulo\"".into(),
+            state_abbreviation: "SP".into(),
+            immediate_region_code: Some(350001),
+            immediate_region_name: Some("São Paulo".into()),
+            intermediate_region_code: Some(3501),
+            intermediate_region_name: Some("São Paulo".into()),
+            major_region_name: "Sudeste".into(),
+            area_square_kilometres: 1521.2,
         }
     }
 
     #[test]
     fn groups_holes_with_their_outer_ring_and_reverses_rings() {
         // Clockwise outer square with a hole, then a second island.
-        let outer = vec![pt(0., 0.), pt(0., 1.), pt(1., 1.), pt(1., 0.), pt(0., 0.)];
-        let hole = vec![
-            pt(0.2, 0.2),
-            pt(0.4, 0.2),
-            pt(0.4, 0.4),
-            pt(0.2, 0.4),
-            pt(0.2, 0.2),
+        let outer = vec![
+            point(0., 0.),
+            point(0., 1.),
+            point(1., 1.),
+            point(1., 0.),
+            point(0., 0.),
         ];
-        let island = vec![pt(5., 5.), pt(5., 6.), pt(6., 6.), pt(5., 5.)];
+        let hole = vec![
+            point(0.2, 0.2),
+            point(0.4, 0.2),
+            point(0.4, 0.4),
+            point(0.2, 0.4),
+            point(0.2, 0.2),
+        ];
+        let island = vec![point(5., 5.), point(5., 6.), point(6., 6.), point(5., 5.)];
         let rings = [
             PolygonRing::Outer(outer),
             PolygonRing::Inner(hole),
             PolygonRing::Outer(island),
         ];
-        let p = polygons(&rings).unwrap();
-        assert_eq!(p.len(), 2, "two polygons");
-        assert_eq!(p[0].len(), 2, "the first has its hole");
+        let grouped = polygons(&rings).unwrap();
+        assert_eq!(grouped.len(), 2, "two polygons");
+        assert_eq!(grouped[0].len(), 2, "the first has its hole");
         // Reversed: now counterclockwise (0,0) -> (1,0) -> (1,1)...
-        assert_eq!(p[0][0][..3], [[0., 0.], [1., 0.], [1., 1.]]);
+        assert_eq!(grouped[0][0][..3], [[0., 0.], [1., 0.], [1., 1.]]);
     }
 
     #[test]
     fn a_hole_without_outer_ring_is_an_error() {
         let rings = [PolygonRing::Inner(vec![
-            pt(0., 0.),
-            pt(1., 0.),
-            pt(0., 1.),
-            pt(0., 0.),
+            point(0., 0.),
+            point(1., 0.),
+            point(0., 1.),
+            point(0., 0.),
         ])];
         assert!(polygons(&rings).is_err());
     }
 
     #[test]
     fn writes_valid_geojson_with_escaped_names() {
-        let p = vec![vec![vec![
+        let square = vec![vec![vec![
             [-46.6333331234, -23.55],
             [-46.6, -23.5],
             [-46.6, -23.6],
             [-46.6333331234, -23.55],
         ]]];
-        let mut buf = Vec::new();
-        write_feature(&mut buf, &sample(), &p).unwrap();
-        assert!(buf.ends_with(b"\n"));
-        let v: serde_json::Value = serde_json::from_slice(&buf).unwrap();
-        assert_eq!(v["properties"]["cd_ibge"], 3550308);
-        assert_eq!(v["properties"]["nm"], "São \"Paulo\"");
-        assert_eq!(v["geometry"]["coordinates"][0][0][0][0], -46.633333);
+        let mut written = Vec::new();
+        write_feature(&mut written, &sample(), &square).unwrap();
+        assert!(written.ends_with(b"\n"));
+        let feature: serde_json::Value = serde_json::from_slice(&written).unwrap();
+        assert_eq!(feature["properties"]["ibge_municipality_code"], 3550308);
+        assert_eq!(feature["properties"]["municipality_name"], "São \"Paulo\"");
+        assert_eq!(feature["geometry"]["coordinates"][0][0][0][0], -46.633333);
     }
 }
