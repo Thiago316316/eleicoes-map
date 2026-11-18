@@ -10,6 +10,10 @@ _default:
 ingest-tse:
     cargo run --release -p ingest-tse
 
+# Run the IBGE pipeline: boundaries -> table, GeoJSON and PMTiles (needs tippecanoe).
+ingest-ibge:
+    cargo run --release -p ingest-ibge
+
 # Tests of every crate.
 test:
     cargo test --workspace

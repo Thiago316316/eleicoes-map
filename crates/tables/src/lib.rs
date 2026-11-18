@@ -12,6 +12,7 @@
 //! let usernames: Vec<UsernameRow> = tables::read_all(&root, 2026)?;
 //! ```
 
+pub mod ibge;
 pub mod read;
 pub mod sink;
 pub mod tse;

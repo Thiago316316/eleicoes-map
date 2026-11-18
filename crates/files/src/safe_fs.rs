@@ -104,6 +104,19 @@ pub fn remove_dir_all(root: &Path, dir: &Path) -> Result<()> {
     fs::remove_dir_all(dir).with_context(|| format!("removing {}", dir.display()))
 }
 
+/// Prepares `path` for an **external program** (e.g. tippecanoe) that will
+/// create the file itself: no symlinks on the way, and nothing at `path`.
+/// The program must be told not to overwrite (tippecanoe does that by default),
+/// so if something appears at `path` in between, it fails instead of writing there.
+pub fn clear_for_external_writer(root: &Path, path: &Path) -> Result<()> {
+    ensure_no_symlinks(root, path)?;
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("removing old {}", path.display())),
+    }
+}
+
 /// `foo.zip` -> `foo.zip.part`
 pub fn part_path(path: &Path) -> std::path::PathBuf {
     let mut s = path.as_os_str().to_owned();

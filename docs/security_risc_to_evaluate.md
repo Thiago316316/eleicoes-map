@@ -62,7 +62,8 @@ Checklist before each deploy:
 The TSE doesn't publish checksums: the CKAN `hash` field is empty and the CDN
 sends no `Digest` header. So we **cannot prove** a file is the TSE's original.
 What we do now:
-- download only from `https://cdn.tse.jus.br` (default port, no redirects), over TLS with rustls;
+- download only from allowed hosts (default port, no redirects), over TLS with rustls. Each crate has exactly one,
+  a constant in its `main.rs`: `cdn.tse.jus.br` (`ingest-tse`) and `geoftp.ibge.gov.br` (`ingest-ibge`, approved 2026-11-16);
 - check that the body is a valid ZIP before it replaces the previous file. The `zip` crate also checks each entry's CRC32;
 - record the SHA-256 in `<file>.zip.meta.json`. If someone ever questions our numbers,
   we can say exactly which file they came from, and compare it with a copy downloaded elsewhere.
@@ -127,6 +128,12 @@ writes to the same place.
 - Rule: run `cargo audit` after any dependency change and before each release.
   When the project gets CI, add it there (and consider `cargo deny` for licences and duplicate crates).
 - `Cargo.lock` is committed, so versions only change on purpose.
+- 2026-11-16: clean with 167 crates after adding `shapefile` 0.9.0 (+ `dbase` 0.8.0) for the IBGE mesh.
+- **External tools** are part of the supply chain too, but `cargo audit` doesn't see them:
+  - `tippecanoe` v2.49.0 (Ubuntu 24.04 apt package; Felt's fork, BSD-2). Called by `ingest-ibge` with
+    arguments as a list (no shell), on a GeoJSON file our own code wrote. Runs only at build time (rule #12).
+  - `duckdb` v2.0.0 CLI in `~/.local/bin` (manual install). Local checks only (rule #12).
+  - Update them on purpose and note the version here.
 
 ### 11. File contents are untrusted input — open, applies to later steps
 Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for the later steps:

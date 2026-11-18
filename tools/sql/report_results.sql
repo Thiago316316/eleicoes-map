@@ -1,6 +1,6 @@
 -- Checks for the step 6 tables (candidates and votes per municipality/zone).
 -- Run with:  just check report results
--- The views (links, usernames, candidatos, votos, municipios) come from views.sql.
+-- The views (links, usernames, candidatos, votos, municipios, malha) come from views.sql.
 
 -- 1. Every vote row has its candidate (same candidate and round). Expect 0.
 SELECT count(*) AS vote_rows_without_candidate
@@ -55,3 +55,7 @@ WHERE v.sg_uf <> 'ZZ';
 -- 9. Names that differ between the TSE and the IBGE (spelling/accents): same municipality, same codes.
 SELECT sg_uf, nm_municipio_tse, nm_municipio_ibge FROM municipios
 WHERE nm_municipio_tse <> nm_municipio_ibge ORDER BY sg_uf LIMIT 10;
+
+-- 10. Every TSE municipality has a shape in the IBGE mesh (step 7b). Expect 0.
+SELECT count(*) AS municipios_sem_malha
+FROM municipios m ANTI JOIN malha g ON g.cd_mun = m.cd_municipio_ibge;

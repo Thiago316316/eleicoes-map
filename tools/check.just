@@ -17,6 +17,8 @@ set working-directory := '..'
 # - YEAR: which year's tables to open, e.g. `YEAR=2022 just check tables` later.
 export DATA := env('ELEICOES_DATA_DIR', justfile_directory() / 'data')
 export YEAR := env('YEAR', '2026')
+# Year of the IBGE municipal mesh (the map shapes): the last one before the election.
+export MESH := env('MESH', '2025')
 
 # A plain variable (not exported): text that `{{ duckdb }}` pastes into the recipes.
 # It starts DuckDB and runs ONE file first, tools/sql/views.sql, which only
@@ -28,7 +30,7 @@ duckdb := 'duckdb -no-agent -c ".read tools/sql/views.sql"'
 tables:
     {{ duckdb }} -c ".read tools/sql/q/tables.sql"
 
-# Columns and types of a table: links, usernames, candidatos, votos or municipios.
+# Columns and types of a table: links, usernames, candidatos, votos, municipios or malha.
 schema $table:
     {{ duckdb }} -c "DESCRIBE FROM query_table(getenv('table'))"
 
