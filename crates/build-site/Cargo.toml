@@ -1,0 +1,16 @@
+[package]
+name = "build-site"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Builds data/site/: the only folder that is ever deployed (deployment rule #12)."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+files = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tables = { workspace = true }

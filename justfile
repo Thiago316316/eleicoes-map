@@ -14,6 +14,10 @@ ingest-tse:
 ingest-ibge:
     cargo run --release -p ingest-ibge
 
+# Build data/site/, the only folder ever deployed (needs both ingests first).
+build-site:
+    cargo run --release -p build-site
+
 # Tests of every crate.
 test:
     cargo test --workspace

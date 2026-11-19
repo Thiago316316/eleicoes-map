@@ -46,6 +46,11 @@ still be there next month. We go slowly and understand each step before the next
   abbreviations (`sq_candidato`, `nm_mun`...) and one-letter names to descriptive English. Clippy now refuses names of
   1–2 characters and a list of cut words (`clippy.toml`). Source columns: [columns.md](columns.md).
 - [ ] **8. First map**: a static page (MapLibre + PMTiles) colouring municipalities by one race's result
+  - [x] 8a. `build-site` (2026-11-18): president, 2nd round, valid votes per IBGE municipality →
+    `data/site/results/president_2026_round_2.json` (124 KB, 5,571 municipalities; abroad left out).
+    Lula 64,056,078, Flávio Bolsonaro 59,654,544: equal to DuckDB's sums without `ZZ`.
+  - [ ] 8b. `web/index.html`: MapLibre + PMTiles (vendored, pinned, hash-checked), coloured by Lula's share
+  - [ ] 8c. `just build-site` copies the page and tiles into `data/site/`; `just serve` (dev-only, HTTP Range) to view it
 
 ## Project layout
 
@@ -56,6 +61,7 @@ crates/
                read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
   ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
+  build-site/  binary:  data/site/, the only folder ever deployed (results JSON; later the page and tiles)
 tools/
   check.just   `just check <command>`: DuckDB commands on the tables (candidate, top-municipalities, instagram, elected, sql, shell...)
   sql/         views.sql (one view per table), report_*.sql (checks), q/*.sql (queries behind the commands)
