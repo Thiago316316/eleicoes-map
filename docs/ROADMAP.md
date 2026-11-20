@@ -1,7 +1,7 @@
 # Roadmap — Brazil 2026 Elections × Instagram Map
 
 Source plan: [Feasibility & Architecture doc](https://claude.ai/artifact/F3y1VLKLCYsWXPhcSApR7z)
-Last updated: 2026-11-18
+Last updated: 2026-11-20
 
 Nothing here is time-critical: the election is over and the public data will
 still be there next month. We go slowly and understand each step before the next.
@@ -15,7 +15,60 @@ still be there next month. We go slowly and understand each step before the next
 | Months 2–4 | Public site | Candidate pages, ads-vs-votes map, spending check, methodology and privacy pages, WASM filters with API fallback | Legal review done; launch |
 | Months 4–8 | Phase 2 | WebGPU heatmap, swing sliders, "what if Y hadn't run"; dataset licensing offer | First paying user or grant |
 
-## Current focus: TSE and IBGE ingest (step by step)
+## Current focus: the social data model, on one race first (steps 9–13)
+
+**Goal:** take one race all the way through (ads and Instagram → tables → correlation → map) before fetching data
+for every candidate. Tables, links and correlation rules get fixed on a small sample, where a change is cheap.
+After step 12 the schema is frozen, and step 13 only adds rows.
+
+**What the sources give.** This comes from Meta's documentation and must be confirmed against the first real responses (9b, 10a):
+
+| Source | One row per | Numbers | Geography |
+|---|---|---|---|
+| Ad Library API (`ads_archive`, political ads, BR) | ad | spend and impressions as **ranges** (lower–upper), not exact values | **state only**: % of impressions per state (`delivery_by_region`); also % by age × gender |
+| Instagram Business Discovery | account, post | followers and post count **today**; per post: date, type, likes, comments | **none** |
+
+Consequences for the model:
+- **No municipality data.** Neither source goes below the state, so ads are compared with votes **per state**.
+  The municipality map stays the vote layer, and ads add a state layer plus candidate panels.
+- **Followers are a snapshot.** We fetch after the election, so the follower count is today's, not the count
+  during the campaign. Only the posts have dates.
+- **Ranges stay ranges.** Tables keep `lower` and `upper` and never a guessed midpoint. Sums are sums of lower
+  bounds and sums of upper bounds.
+- **Ads are tied to a Facebook page, not an Instagram username.** We need a link table from candidate to
+  advertiser that records how each link was found (like `UsernameSource`). Shared accounts (see "Shared accounts"
+  below) are flagged, never credited to a single candidate.
+
+**Steps:**
+- [ ] **9. Ads model** (`ingest-ads`)
+  - [ ] 9a. Meta access: blocker for real data, see "First tasks outside the code".
+    The token is read only from an environment variable (security rule 6). Add the host `graph.facebook.com` to the download allowlist.
+  - [ ] 9b. Fetch one sample race and keep the raw JSON responses under `data/raw/meta/ads/`.
+    Proposed race: the president's 2nd round (2 candidates × 27 states, and it matches the map we already have).
+  - [ ] 9c. Tables: `ads` (one row per ad: advertiser page, byline, start and stop dates, spend and impression ranges,
+    platforms), `ad_delivery_by_state` (ad, state, share), `ad_demographics` (ad, age range, gender, share).
+    Never store `ad_snapshot_url`: it contains our access token.
+  - [ ] 9d. The link table from candidate to advertiser: `candidate_id`, `page_id`, how it was found
+    (byline names the campaign, page matches a declared username, manual), and whether the account is shared.
+- [ ] **10. Instagram model** (`ingest-ig`)
+  - [ ] 10a. Business Discovery for the same candidates; keep the raw JSON responses.
+  - [ ] 10b. Tables: `instagram_accounts` (username, followers, post count, date fetched) and `instagram_posts`
+    (username, post id, date, type, likes, comments). Captions: decide whether we keep them (size, and #11).
+- [ ] **11. Correlation, in DuckDB first** (`tools/sql/`), before any Rust:
+  - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;
+  - time windows: the campaign (from 2026-08-16), up to the 1st round (2026-10-04), between rounds (to 2026-10-25);
+  - cross-check: Meta spend against the "impulsionamento" (paid boosting) spending declared to the TSE
+    (campaign finance dataset);
+  - Instagram: posts and engagement per week, against the result.
+- [ ] **12. Show it:** `build-site` writes the correlation JSON. The map gets a state layer for ads, and the
+  panel shows ads and posts per candidate. Then freeze the schema: list every column in `columns.md`, and add the new risks to the security file.
+- [ ] **13. Fetch everything:** all candidates with a username, in batches within the API rate limits,
+  fetching only what changed (like the ETag check for TSE files).
+
+**Decisions to make along the way:** which sample race; the rule for shared accounts; how to show ranges on the
+page; whether we keep captions and ad texts.
+
+## Done: TSE and IBGE ingest and the first map
 
 - [x] **1. Workspace setup** — Cargo workspace (`crates/*`), empty `ingest-tse` binary crate, `/data` git-ignored
 - [x] **2. Download and unzip** one TSE file, skipping it if already on disk (`ureq` + `zip`)
