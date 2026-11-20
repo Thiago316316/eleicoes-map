@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    Content Security Policy: the page may only load files from its own site.
+    - script-src 'self': no inline scripts, no third-party scripts.
+    - worker-src 'self' blob: MapLibre starts its worker from its own file (or a blob that imports it).
+    - connect-src 'self': data (tiles, results) only from this site.
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+  <!-- No favicon file: an empty data URL stops the browser asking for /favicon.ico. -->
+  <link rel="icon" href="data:,">
+  <title>Eleições 2026 — Presidente, 2º turno</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+  <!-- A plain script: defines the global `pmtiles`, used by map.js. -->
+  <script src="vendor/pmtiles.js"></script>
+  <script type="module" src="map.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <aside id="panel">
+    <h1>Presidente 2026, 2º turno</h1>
+    <p class="subtitle">Votos válidos por município</p>
+    <div id="legend"></div>
+    <div id="details">
+      <p class="hint">Passe o mouse sobre um município.</p>
+    </div>
+    <p class="sources">Votos: TSE · Malha municipal: IBGE 2025</p>
+  </aside>
+</body>
+</html>

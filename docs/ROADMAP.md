@@ -45,12 +45,16 @@ still be there next month. We go slowly and understand each step before the next
 - [x] **7½. Descriptive names** (2026-11-18): every table, column, struct and variable renamed from the TSE/IBGE
   abbreviations (`sq_candidato`, `nm_mun`...) and one-letter names to descriptive English. Clippy now refuses names of
   1–2 characters and a list of cut words (`clippy.toml`). Source columns: [columns.md](columns.md).
-- [ ] **8. First map**: a static page (MapLibre + PMTiles) colouring municipalities by one race's result
+- [x] **8. First map**: a static page (MapLibre + PMTiles) colouring municipalities by one race's result
   - [x] 8a. `build-site` (2026-11-18): president, 2nd round, valid votes per IBGE municipality →
     `data/site/results/president_2026_round_2.json` (124 KB, 5,571 municipalities; abroad left out).
     Lula 64,056,078, Flávio Bolsonaro 59,654,544: equal to DuckDB's sums without `ZZ`.
-  - [ ] 8b. `web/index.html`: MapLibre + PMTiles (vendored, pinned, hash-checked), coloured by Lula's share
-  - [ ] 8c. `just build-site` copies the page and tiles into `data/site/`; `just serve` (dev-only, HTTP Range) to view it
+  - [x] 8b. `web/` (index.html, style.css, map.js): MapLibre GL JS 6.16.0 + pmtiles 4.5.0, vendored in `web/vendor/`
+    (see its README), coloured by the leader's share (red Lula ↔ blue Flávio, white = 50/50); hover shows votes.
+    Votes are attached to the tiles with `setFeatureState` (feature id = `ibge_municipality_code` via `promoteId`).
+    Strict Content-Security-Policy: only the site's own files. Checked in headless Chromium: no console errors.
+  - [x] 8c. `just build-site` builds `data/site/` (47 MB: page, libraries, tiles, results); `just serve` views it at
+    http://127.0.0.1:8000 (`tools/serve.mjs`, dev-only, supports HTTP Range).
 
 ## Project layout
 
@@ -61,10 +65,12 @@ crates/
                read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
   ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
-  build-site/  binary:  data/site/, the only folder ever deployed (results JSON; later the page and tiles)
+  build-site/  binary:  data/site/, the only folder ever deployed: page + vendored libraries + tiles + results JSON
+web/           the page's source (index.html, style.css, map.js) and vendor/ (MapLibre, PMTiles)
 tools/
   check.just   `just check <command>`: DuckDB commands on the tables (candidate, top-municipalities, instagram, elected, sql, shell...)
   sql/         views.sql (one view per table), report_*.sql (checks), q/*.sql (queries behind the commands)
+  serve.mjs    dev-only web server for data/site/ (`just serve`)
 justfile       `just` lists everything; `just ci` = fmt + clippy + tests + cargo audit
 clippy.toml    banned file-system calls (#8) and the naming rules (no 1–2 character names, no cut words)
 ```

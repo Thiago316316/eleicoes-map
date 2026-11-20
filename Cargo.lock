@@ -176,6 +176,7 @@ dependencies = [
  "files",
  "serde",
  "serde_json",
+ "sha2",
  "tables",
 ]
 

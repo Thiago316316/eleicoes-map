@@ -17,6 +17,9 @@ don't deploy until it's fixed.
 
 1. **Deploy a build folder, never the repository.** The server gets an explicit list of
    generated files (tiles, JSON, the site's HTML/JS). Not a `git clone`, not a copy of the workspace.
+   That folder is `data/site/`, made by `just build-site` from an allowlist of files
+   (`crates/build-site/src/site_files.rs`); it is rebuilt from scratch on every run.
+   `tools/serve.mjs` (`just serve`) is a dev-only viewer for it, bound to 127.0.0.1: not a production server.
 2. **Never deploy `tools/`, the `justfile` or the DuckDB CLI.** `just check sql` runs any SQL by design,
    and DuckDB can read any file, write files (`COPY ... TO`) and install extensions. Behind a web
    request, that means reading or changing anything on the server.
@@ -33,11 +36,23 @@ don't deploy until it's fixed.
    go in environment variables or a secrets manager, used only by the `ingest-*` jobs, never by the site.
 7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
    validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
+   In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
+   `just lint-web` (part of `just ci`) fails if any page script uses a call that turns a string
+   into HTML or code (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`,
+   `new Function`, string `setTimeout`/`setInterval`, `srcdoc`). Lookups by a key that comes from
+   the data check `Object.hasOwn` first, so a key like `__proto__` can't reach the prototype.
+8. **No third-party code or requests at runtime.** Browser libraries are vendored in `web/vendor/`
+   (pinned versions, published ≥ 2 weeks before use, SHA-256 checked by `build-site`), and the page's
+   Content-Security-Policy allows scripts, data and workers only from the site itself.
+9. **What the server serves must be exactly what was built** (#13). Before going live,
+   compare every file the live site serves with the build's hash manifest (see #13).
 
 Checklist before each deploy:
 - [ ] The build folder contains only the files on the list (no `.sql`, `.just`, `.csv`, `data/raw`, `.env`).
+- [ ] The server sends the same Content-Security-Policy as a header too, and supports HTTP Range (PMTiles).
 - [ ] `just ci` passes (fmt, clippy, tests, `cargo audit`).
 - [ ] No published table has a column outside the documented ones (no CPF, e-mail, título, race).
+- [ ] After upload: every file served by the live site matches `manifest.sha256` from the build (#13).
 
 ## Summary
 
@@ -55,6 +70,7 @@ Checklist before each deploy:
 | 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (155 crates, 2026-11-14); `just audit` |
 | 11 | File contents are untrusted input | **Open (later steps)** | Rules below to apply in steps 4–7 and on the site |
 | 12 | Local tools or raw data reaching the server | **⚠️ Rules, before launch** | Deployment rules above: build folder only; no `tools/`, DuckDB CLI or `data/raw/` on the server; no SQL at request time |
+| 13 | Site files changed between the build and the visitor | **Partly fixed; rest before launch** | Build: vendored libraries hash-checked. Upload: manifest + post-deploy check (to do). Browser: HTTPS; Subresource Integrity optional |
 
 ## Details
 
@@ -149,3 +165,32 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   columns and its `TseCsvColumns` list doesn't name them, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
   The raw CSV stays only in `data/raw/` (git-ignored). Race is "sensitive personal data" (LGPD art. 5 II): add it
   only with a documented decision. Still to decide before launch: what is published (privacy page in the roadmap).
+
+### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
+The path a file takes, and what checks each link:
+
+```
+your machine                         server              visitor's browser
+web/vendor/ ──[1]──► data/site/ ──[2]──► host ──[3]──► page
+```
+
+- **[1] Building `data/site/` — fixed (2026-11-18).** `build-site` compares each vendored library
+  (MapLibre, PMTiles) with `web/vendor/SHA256SUMS` and refuses to copy one that differs; a test does
+  the same. This protects the third-party code we reviewed. Our own files (page, tiles, results JSON)
+  are generated, so there is nothing earlier to compare them with: they are covered by [2].
+- **[2] Uploading to the server — to do when there is a server.** A file can be changed or lost on the
+  way or on the server: a failed or partial upload, a stale file left from an older deploy, someone
+  with access to the host. Plan:
+  - `build-site` also writes `data/site/manifest.sha256`: the SHA-256 of every file it put in the folder.
+  - After each upload, a script (`tools/`, never deployed) downloads every file listed from the live
+    site and compares hashes. Any difference, missing or extra file blocks the launch (checklist above).
+  - Re-run it from time to time, not only at deploy: it also detects later changes on the host.
+- **[3] Server to browser.**
+  - **HTTPS (required):** encrypts and authenticates the connection, so nothing between the server and
+    the visitor can change the files. Without it, every other check here is pointless.
+  - **Subresource Integrity (optional, small gain):** `integrity="sha384-..."` on the `<script>` and
+    `<link>` tags; the browser refuses a file whose hash doesn't match. Limits: the hashes live in
+    `index.html`, served by the same host, so someone who can change files there can change the HTML
+    too; it matters most for scripts from *another* server, and ours are all same-origin. It can't
+    cover the `.pmtiles` file (read in Range pieces) or the JSON loaded with `fetch` unless that call
+    passes `integrity` too. Decide when deploying; if used, `build-site` writes the hashes into the HTML.

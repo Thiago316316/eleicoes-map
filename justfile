@@ -18,6 +18,10 @@ ingest-ibge:
 build-site:
     cargo run --release -p build-site
 
+# View the site locally at http://127.0.0.1:8000 (dev-only server, never deployed).
+serve:
+    node tools/serve.mjs data/site
+
 # Tests of every crate.
 test:
     cargo test --workspace
@@ -27,9 +31,23 @@ lint:
     cargo fmt --check
     cargo clippy --workspace --all-targets
 
+# Page scripts never turn text into HTML or code (rule #12, risk #11): fails on any banned call in web/*.js.
+lint-web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Calls that parse a string as HTML or run it as code. The page only uses
+    # textContent / createElement, so none of these should ever appear.
+    # Comment lines (starting with //) are skipped so they can name the calls.
+    banned='innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|setTimeout\("|setInterval\("|srcdoc'
+    if grep -nE "$banned" web/*.js | grep -vE '^[^:]+:[0-9]+:\s*//'; then
+        echo "web/: banned HTML/code call found above (use textContent / createElement)." >&2
+        exit 1
+    fi
+    echo "web/: no banned HTML/code calls."
+
 # Known vulnerabilities in dependencies (risk #10).
 audit:
     cargo audit
 
 # Everything to run before a commit.
-ci: lint test audit
+ci: lint lint-web test audit

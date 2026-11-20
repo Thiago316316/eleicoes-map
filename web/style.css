@@ -1,0 +1,113 @@
+:root {
+  --background: #f4f4f1;
+  --panel: #ffffff;
+  --text: #1d1d1b;
+  --muted: #6b6b66;
+  --border: #d8d8d2;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--background);
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+}
+
+#panel {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 280px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+h1 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.subtitle,
+.hint,
+.sources {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sources {
+  margin-top: 12px;
+  font-size: 11px;
+}
+
+#legend {
+  margin-top: 12px;
+}
+
+.legend-names {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.legend-bar {
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+#details {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.municipality-name {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.candidate-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.candidate-row > span:last-child {
+  white-space: nowrap;
+}
+
+.candidate-row .swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+@media (max-width: 600px) {
+  #panel {
+    top: auto;
+    bottom: 12px;
+  }
+}

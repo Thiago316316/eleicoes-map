@@ -1,14 +1,24 @@
 //! build-site: makes `data/site/`, the folder the website is served from.
 //!
 //! Deployment rule #12: only this folder is ever deployed, never the repository.
-//! So everything the page needs must be copied or generated into it, and nothing
+//! So everything the page needs is copied or generated into it, and nothing
 //! else may be put there (no raw data, no `declared_url`, no personal data).
 //!
-//! Step 8a (now): the votes of one race per IBGE municipality, as JSON:
-//! `data/site/results/president_2026_round_2.json`. The page joins it with the
-//! map tiles on `ibge_municipality_code`.
+//! ```text
+//! data/site/
+//!   index.html, style.css, map.js        the page (from web/)
+//!   vendor/                              MapLibre + PMTiles (hash-checked)
+//!   tiles/municipalities_2025.pmtiles    the shapes (from ingest-ibge)
+//!   results/president_2026_round_2.json  the votes (made here)
+//! ```
+//!
+//! The folder is rebuilt from scratch on every run, so a file removed from the
+//! list above disappears from the site too.
 
 mod race_results;
+mod site_files;
+
+use std::path::Path;
 
 use anyhow::Result;
 use files::safe_fs;
@@ -17,6 +27,8 @@ use tables::tse::{Candidate, MunicipalityCodes, VotesByMunicipalityZone};
 use race_results::Race;
 
 const ELECTION_YEAR: u16 = 2026;
+/// The IBGE mesh the tiles were made from (see ingest-ibge).
+const MESH_YEAR: u16 = 2025;
 const PRESIDENT_ROUND_2: Race = Race {
     office_code: 1,
     round_number: 2,
@@ -24,10 +36,28 @@ const PRESIDENT_ROUND_2: Race = Race {
 
 fn main() -> Result<()> {
     let root = files::data_root()?;
+    let site_folder = root.join("site");
+    if site_folder.exists() {
+        safe_fs::remove_dir_all(&root, &site_folder)?;
+    }
+    safe_fs::create_dir_all(&root, &site_folder)?;
+
+    // The page and its libraries. `web/` is in the repository: <workspace>/web.
+    let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    site_files::copy_page(&root, &web_folder, &site_folder)?;
+
+    // The map tiles.
+    let tiles_name = format!("municipalities_{MESH_YEAR}.pmtiles");
+    site_files::copy_file(
+        &root,
+        &root.join("processed/tiles").join(&tiles_name),
+        &site_folder.join("tiles").join(&tiles_name),
+    )?;
+
+    // The votes.
     let candidates: Vec<Candidate> = tables::read_all(&root, ELECTION_YEAR)?;
     let municipality_codes: Vec<MunicipalityCodes> = tables::read_all(&root, ELECTION_YEAR)?;
     let vote_batches = tables::read_batches::<VotesByMunicipalityZone>(&root, ELECTION_YEAR)?;
-
     let results =
         race_results::race_results(PRESIDENT_ROUND_2, &candidates, &municipality_codes, vote_batches)?;
     for candidate in &results.candidates {
@@ -38,11 +68,10 @@ fn main() -> Result<()> {
     }
     println!("{} municipalities", results.votes_by_municipality.len());
 
-    let results_folder = root.join("site/results");
-    safe_fs::create_dir_all(&root, &results_folder)?;
-    let results_path = results_folder.join(format!("president_{ELECTION_YEAR}_round_2.json"));
+    let results_path = site_folder.join(format!("results/president_{ELECTION_YEAR}_round_2.json"));
+    safe_fs::create_dir_all(&root, &site_folder.join("results"))?;
     // serde_json escapes every text value, so names can't break the file.
     safe_fs::write_atomic(&root, &results_path, &serde_json::to_vec(&results)?)?;
-    println!("wrote {}", results_path.display());
+    println!("wrote {}", site_folder.display());
     Ok(())
 }

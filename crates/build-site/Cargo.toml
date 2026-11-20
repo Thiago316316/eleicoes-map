@@ -13,4 +13,5 @@ anyhow = { workspace = true }
 files = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tables = { workspace = true }
