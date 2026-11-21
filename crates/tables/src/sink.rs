@@ -296,6 +296,49 @@ mod tests {
         );
     }
 
+    /// The Meta tables: an enum column, a `None` state, and page ids above `u32`.
+    #[test]
+    fn candidate_advertisers_read_back_equal() {
+        use crate::meta::{AdvertiserLinkMethod, CandidateAdvertiser, CandidateAdvertiserSpendByState};
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let advertiser = CandidateAdvertiser {
+            candidate_id: 280_002_553_884,
+            page_id: 156_951_837_773_645,
+            page_name: "Flavio Bolsonaro".into(),
+            disclaimer: "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into(),
+            link_method: AdvertiserLinkMethod::CandidateNameAndOffice,
+            page_shared_with_other_candidates: false,
+            spend_lower_reais: 16_848_581,
+            spend_upper_reais: 16_848_581,
+            ad_count: 1275,
+            report_date: "2026-11-17".into(),
+        };
+        let unknown_state = CandidateAdvertiserSpendByState {
+            candidate_id: 280_002_553_884,
+            page_id: 156_951_837_773_645,
+            disclaimer: "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into(),
+            state_abbreviation: None,
+            spend_lower_reais: 0,
+            spend_upper_reais: 100,
+            report_date: "2026-11-17".into(),
+        };
+        let mut sink = ParquetSink::<CandidateAdvertiser>::for_table(&root, 2026).unwrap();
+        sink.push(&advertiser).unwrap();
+        sink.finish().unwrap();
+        let mut sink = ParquetSink::<CandidateAdvertiserSpendByState>::for_table(&root, 2026).unwrap();
+        sink.push(&unknown_state).unwrap();
+        sink.finish().unwrap();
+        assert_eq!(
+            crate::read_all::<CandidateAdvertiser>(&root, 2026).unwrap(),
+            vec![advertiser]
+        );
+        assert_eq!(
+            crate::read_all::<CandidateAdvertiserSpendByState>(&root, 2026).unwrap(),
+            vec![unknown_state]
+        );
+    }
+
     /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
     #[test]
     fn candidate_reads_back_with_nulls() {

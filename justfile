@@ -14,6 +14,10 @@ ingest-tse:
 ingest-ibge:
     cargo run --release -p ingest-ibge
 
+# Link the Meta Ad Library Report (saved by hand in data/raw/ads_report/) to candidates (needs ingest-tse first).
+ingest-ads:
+    cargo run --release -p ingest-ads
+
 # Build data/site/, the only folder ever deployed (needs both ingests first).
 build-site:
     cargo run --release -p build-site

@@ -23,3 +23,10 @@ CREATE OR REPLACE VIEW campaign_expenses AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/campaign_expenses_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW campaign_expense_payments AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/campaign_expense_payments_' || getenv('YEAR') || '.parquet');
+-- Meta Ad Library Report, linked to candidates (ingest-ads). Spend in whole reais, as
+-- lower/upper bounds. Join with candidates on candidate_id; the two tables join on
+-- (page_id, disclaimer).
+CREATE OR REPLACE VIEW candidate_advertisers AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/candidate_advertisers_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW candidate_advertiser_spend_by_state AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/candidate_advertiser_spend_by_state_' || getenv('YEAR') || '.parquet');

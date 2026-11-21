@@ -34,6 +34,9 @@ don't deploy until it's fixed.
    - a fixed list of endpoints with validated parameters (e.g. a UF from the 27 + `BR`), not free text.
 6. **No secrets in the repository or in the build folder.** Meta API tokens (Instagram, Ad Library)
    go in environment variables or a secrets manager, used only by the `ingest-*` jobs, never by the site.
+   The token also hides inside API responses: `paging.next` URLs (and `ad_snapshot_url`) contain it.
+   `ingest-ads` follows pages with the `after` cursor and never logs, stores or prints those URLs; raw
+   responses are saved without the `paging` block.
 7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
    validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
    In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
@@ -175,6 +178,12 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   - `DS_DESPESA` is never read.
   Tests cover a person, a "company" with a CPF, and both MEI name patterns. `just check report finance`
   (query 4) checks the written table: 0 person rows with an identity, 0 names with a document number.
+- **Meta Ad Library Report (handled, 2026-11-21):** the Report lists every political advertiser, and a small one
+  can be a private person (page name and "paid for by" text). `ingest-ads` writes **only rows linked to a
+  candidate** (`crates/tables/src/meta.rs`); everything else stays in `data/raw/ads_report/` (git-ignored).
+  `just check report ads` (query 2) checks that every row has a candidate. A page linked to a candidate can still
+  be someone else's (a supporter boosting the campaign): the page name is kept for auditing, and showing it on
+  the site is a decision for step 12. The Report is downloaded by hand, so no new host or token is involved.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

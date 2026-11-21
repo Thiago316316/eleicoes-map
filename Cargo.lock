@@ -605,6 +605,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ingest-ads"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "csv",
+ "files",
+ "serde",
+ "tables",
+]
+
+[[package]]
 name = "ingest-ibge"
 version = "0.1.0"
 dependencies = [

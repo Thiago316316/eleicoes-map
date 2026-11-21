@@ -139,6 +139,34 @@ name people), candidate and vice CPFs, document numbers.
 | `payment_date` | `DT_PAGTO_DESPESA` | |
 | `paid_amount_cents` | `VR_PAGTO_DESPESA` | In centavos |
 
+## Meta tables (`data/processed/meta/`), from the Ad Library Report
+
+Built by `ingest-ads` from `FacebookAdLibraryReport_<date>_BR_lifelong.zip`, downloaded by hand into
+`data/raw/ads_report/`. Only rows linked to a candidate are written (risk #11). Spend is whole reais as a range:
+`≤100` becomes 0–100, an exact amount has lower = upper.
+
+### `candidate_advertisers_<year>` (view `candidate_advertisers`), from `..._advertisers.csv`
+
+| Column | Report column | Meaning |
+|---|---|---|
+| `candidate_id` | (computed) | The candidate the disclaimer names; joins with `candidates` |
+| `page_id` | `Page ID` | The Facebook page that ran the ads |
+| `page_name` | `Page name` | |
+| `disclaimer` | `Disclaimer` | "Paid for by" text, as published (the API's `bylines`) |
+| `link_method` | (computed) | `campaign_cnpj`, `candidate_name`, `candidate_name_and_office`, `candidate_name_ignoring_spaces` |
+| `page_shared_with_other_candidates` | (computed) | The page also has another candidate's disclaimer |
+| `spend_lower_reais`, `spend_upper_reais` | `Amount spent (BRL)` | |
+| `ad_count` | `Number of ads in Library` | Meta counts every version of an ad |
+| `report_date` | (file name) | Last day the Report covers |
+
+### `candidate_advertiser_spend_by_state_<year>` (view `candidate_advertiser_spend_by_state`), from `regions/*.csv`
+
+| Column | Report column | Meaning |
+|---|---|---|
+| `candidate_id`, `page_id`, `disclaimer`, `report_date` | as above | Joins with `candidate_advertisers` on (page_id, disclaimer) |
+| `state_abbreviation` | (file name) | `São Paulo (state)` → `SP`...; null for `Unknown` |
+| `spend_lower_reais`, `spend_upper_reais` | `Amount spent (BRL)` | Among people in that state |
+
 ## IBGE table (`data/processed/ibge/`)
 
 ### `municipalities_<mesh year>` (view `municipalities`), from `BR_Municipios_<year>.dbf`

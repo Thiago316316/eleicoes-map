@@ -13,6 +13,7 @@
 //! ```
 
 pub mod ibge;
+pub mod meta;
 pub mod read;
 pub mod sink;
 pub mod tse;

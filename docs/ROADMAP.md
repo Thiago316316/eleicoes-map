@@ -52,17 +52,32 @@ Consequences for the model:
   - President: Flávio Bolsonaro R$ 20.9M of boosting (R$ 18.45M to Meta directly), Lula R$ 20.0M (R$ 17.6M).
   - This is the **money** side of step 11: exact R$, per candidate, by date. Meta's API will add where, when and to whom.
 - [ ] **9. Ads model** (`ingest-ads`)
-  - [ ] 9a. Meta access: blocker for real data, see "First tasks outside the code".
-    Status 2026-11-20: app `eleicoes-map` created (no use case + Facebook Login), the Explorer token works; the
-    Ad Library answers error 2332002 until the identity check at facebook.com/ads/library/api is approved.
+  - [x] 9a. Meta access (2026-11-20): app `eleicoes-map` (no use case + Facebook Login), identity confirmed,
+    `ads_archive` answers with a Graph API Explorer token (v27.0, `public_profile` only; no `ads_read` needed).
+    First real response: spend and impressions are text ranges (`"0"`–`"99"`); `delivery_by_region` and
+    `demographic_distribution` are fractions 0–1 and **can be missing** (small ads); regions are names, with
+    `"São Paulo (state)"` for SP (needs a name → state lookup); platforms include `threads`; no stop time while running.
+    `search_terms` matches ad text: fetch by `search_page_ids` and campaign dates instead.
+    **`paging.next` URLs contain the access token: never log, store or paste them.**
     The token is read only from an environment variable (security rule 6). Add the host `graph.facebook.com` to the download allowlist.
   - [ ] 9b. Fetch one sample race and keep the raw JSON responses under `data/raw/meta/ads/`.
     Proposed race: the president's 2nd round (2 candidates × 27 states, and it matches the map we already have).
   - [ ] 9c. Tables: `ads` (one row per ad: advertiser page, byline, start and stop dates, spend and impression ranges,
     platforms), `ad_delivery_by_state` (ad, state, share), `ad_demographics` (ad, age range, gender, share).
     Never store `ad_snapshot_url`: it contains our access token.
-  - [ ] 9d. The link table from candidate to advertiser: `candidate_id`, `page_id`, how it was found
-    (byline names the campaign, page matches a declared username, manual), and whether the account is shared.
+  - [x] 9d. The link table from candidate to advertiser (2026-11-21), from the Ad Library Report (no API needed):
+    `ingest-ads` (`just ingest-ads`) → `processed/meta/candidate_advertisers_2026.parquet` (5,917 page × disclaimer
+    rows, 5,720 candidates, 5,821 pages, R$ 488M) and `candidate_advertiser_spend_by_state_2026.parquet` (58,371 rows).
+    Links by campaign CNPJ in the disclaimer (1,007 rows), by full name after `2026` (4,881), by name + office for
+    homonyms (16), and by name ignoring spaces with an office right after (13). 14 pages are shared by two candidates
+    (flagged, split by disclaimer). Checks: `just check report ads`.
+    - Against the TSE: correlation 0.998 over 5,439 candidates; median Meta/declared ratio **0.878 for every office**,
+      which fits taxes on top of Meta's invoices (PIS/COFINS 9.25% + ISS 2.9%; to confirm on an invoice).
+    - Not linked yet: 206 disclaimers mention 2026 (R$ ~9.8M): spelling differences (`SOUZA` for `SOUSA`, a missing
+      middle name, `Bruno Engler 2026`). They need a **manual link list**, not looser matching. 9 homonym rows (same
+      name and office; some are one person with two registrations, others are in two states).
+    - 3,991 candidates declared Meta spending to the TSE with no Report link (R$ 127M, median R$ 6,900): ads under
+      a page or disclaimer that doesn't name them. Still open: page ↔ declared Instagram username (step 10).
 - [ ] **10. Instagram model** (`ingest-ig`)
   - [ ] 10a. Business Discovery for the same candidates; keep the raw JSON responses.
   - [ ] 10b. Tables: `instagram_accounts` (username, followers, post count, date fetched) and `instagram_posts`
@@ -131,6 +146,7 @@ crates/
                read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
   ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames, campaign finance), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
+  ingest-ads/  binary:  Meta Ad Library Report (saved by hand) → candidate ↔ page links and spend, the meta tables
   build-site/  binary:  data/site/, the only folder ever deployed: page + vendored libraries + tiles + results JSON
 web/           the page's source (index.html, style.css, map.js) and vendor/ (MapLibre, PMTiles)
 tools/
@@ -220,9 +236,31 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
     (use `ignore_errors=true` there). None of those bytes are in a column we keep.
   - 26 payment ids appear 2–6 times with identical rows (36 extra rows, R$ 598k), also in the TSE CSV. Kept as published.
 
+- Meta Ad Library Report (downloaded by hand 2026-11-20 from facebook.com/ads/library/report, "Todas as datas",
+  file `data/raw/ads_report/FacebookAdLibraryReport_2026-11-17_BR_lifelong.zip`, 123 MB). The page offers only
+  rolling windows (last day, 7, 30, 90 days, all dates), with no past dates to pick.
+  - Inside: `_advertisers.csv` (401,160 rows: page id, page name, **disclaimer** = "paid for by", spend in BRL,
+    number of ads), `_locations.csv` (spend per state), and `regions/<state>.csv` (spend per page and disclaimer
+    in one state; 27 states + `Unknown`). UTF-8 with BOM, comma-separated. State names as in the API
+    (`São Paulo (state)`, `Federal District`...).
+  - Spend is whole reais, or `≤100` for small amounts (238,878 of 401,160 rows). The state files add up to the
+    national figure (Flávio: R$ 16,848,579 vs 16,848,581).
+  - **The disclaimer names the campaign the way the TSE does:** `ELEICAO 2026 <full name> <office>`, sometimes
+    with the campaign CNPJ. 5,744 rows start with `ELEICAO 2026` (R$ 470M). Variants exist: `ELEICOES 2026`,
+    `ELEICAO2026`, and `ELEICAО` with a **Cyrillic О** (15 rows).
+  - A first DuckDB match of `ELEICAO 2026 <candidate_name> ` linked 5,485 rows; the rules in `ingest-ads`
+    (step 9d) link 5,917. Since the disclaimer names the 2026 election, the all-dates window doesn't mix in
+    2022 campaigns.
+  - The state files round down to whole reais: they add up to 1–2 reais below the national figure.
+  - One page and disclaimer (Wagner Higa) appears twice in `_advertisers.csv`, with different amounts. Kept as published.
+  - **Against the TSE (paid boosting to Meta + dLocal + EBANX), per candidate:** correlation 0.998 over 4,999
+    candidates; Meta's figure is ~87% of the declared one for every office (0.85–0.90), probably the taxes on
+    Meta's invoices (to confirm). 4,351 candidates who declared Meta spending (R$ 163M of R$ 684M, median R$ 7,500)
+    aren't matched yet; 2,139 of them appear somewhere in a disclaimer under another spelling.
+
 ## First tasks outside the code
 
 - [x] Register a Meta developer app (`eleicoes-map`, 2026-11-20). Still to do: the Instagram business account
-- [ ] Confirm identity and location with Meta to use the Ad Library API
+- [x] Confirm identity and location with Meta to use the Ad Library API (2026-11-20)
 - [ ] Test Business Discovery on 50 handles; measure how far back posts page and the real hourly quota
 - [ ] Query the Ad Library for one governor race to see the state-reach data

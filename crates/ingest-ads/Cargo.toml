@@ -1,0 +1,16 @@
+[package]
+name = "ingest-ads"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Meta ads pipeline: link Ad Library Report advertisers to TSE candidates, write the tables."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+csv = { workspace = true }
+files = { workspace = true }
+serde = { workspace = true }
+tables = { workspace = true }
