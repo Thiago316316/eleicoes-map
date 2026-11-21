@@ -40,8 +40,21 @@ Consequences for the model:
   below) are flagged, never credited to a single candidate.
 
 **Steps:**
+- [x] **8½. Campaign finance (TSE)** (2026-11-20), done while waiting for Meta's identity check (9a).
+  `prestacao_de_contas_eleitorais_candidatos_2026.zip` (394 MB, republished daily) → `campaign_expenses_2026.parquet`
+  (1,789,576 line items, R$ 6.70 billion contracted, 16,509 candidates) and `campaign_expense_payments_2026.parquet`
+  (2,007,869 payments, R$ 6.49 billion). Rows and centavos equal the CSVs. People paid by campaigns never reach the
+  tables (security #11). Checks: `just check report finance`.
+  - Paid boosting (category 20420000) is R$ 702M. **About R$ 684M of it goes to Meta**: Facebook Serviços Online
+    (CNPJ root `13347016`, R$ 526M), plus the payment processors dLocal (R$ 140M) and EBANX (R$ 17M), whose
+    descriptions name only Facebook, Meta or Instagram. Kwai (Joyo Tecnologia, R$ 5.8M) is a distant second.
+    No Google at all.
+  - President: Flávio Bolsonaro R$ 20.9M of boosting (R$ 18.45M to Meta directly), Lula R$ 20.0M (R$ 17.6M).
+  - This is the **money** side of step 11: exact R$, per candidate, by date. Meta's API will add where, when and to whom.
 - [ ] **9. Ads model** (`ingest-ads`)
   - [ ] 9a. Meta access: blocker for real data, see "First tasks outside the code".
+    Status 2026-11-20: app `eleicoes-map` created (no use case + Facebook Login), the Explorer token works; the
+    Ad Library answers error 2332002 until the identity check at facebook.com/ads/library/api is approved.
     The token is read only from an environment variable (security rule 6). Add the host `graph.facebook.com` to the download allowlist.
   - [ ] 9b. Fetch one sample race and keep the raw JSON responses under `data/raw/meta/ads/`.
     Proposed race: the president's 2nd round (2 candidates × 27 states, and it matches the map we already have).
@@ -116,7 +129,7 @@ crates/
   files/       library: download (HTTPS, host allowlist), extract (ZIP checks), safe_fs, data_root
   tables/      library: one struct per Parquet table (`tables::tse::*`, `tables::ibge::*`), ParquetSink to write,
                read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
-  ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames), writes the tse tables
+  ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames, campaign finance), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
   build-site/  binary:  data/site/, the only folder ever deployed: page + vendored libraries + tiles + results JSON
 web/           the page's source (index.html, style.css, map.js) and vendor/ (MapLibre, PMTiles)
@@ -185,6 +198,7 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
   - **Amapá (AP): no federal or state deputy results yet.** No vote rows for those offices, and no result for its
     285 deputy candidates (so 505 of 513 federal and 1,011 of 1,035 state deputies are marked elected). Every other
     AP office is there. The pipeline will pick the results up when the TSE updates the files.
+    Still missing on 2026-11-20, although the TSE republished the votes and candidates files that day.
   - `SG_UF = 'ZZ'` = votes cast abroad (2,604 rows, 702,533 valid votes): no Brazilian municipality, not on the map.
   - Vote types: `Válido`, `Anulado`, `Anulado sub judice` (pending in court, 1.26M votes), `Válido (legenda)`.
     Use `valid_nominal_votes` for results.
@@ -192,10 +206,23 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
   - The candidates file has each candidate's full CPF, voter ID, e-mail, birth date, race and marital status.
     None of it is kept (see the security file, #11).
 - TSE and IBGE use different municipality codes (5-digit vs 7-digit); a lookup table is required. Official source still to be confirmed.
+- Campaign finance (files of 2026-11-20):
+  - Dataset `prestacao-de-contas-eleitorais-2026`. Its candidates ZIP holds per-state CSVs plus four `_BRASIL` ones:
+    contracted expenses (1.1 GB), paid expenses (718 MB), revenues, revenues by original donor. A separate
+    `CNPJ_campanha_2026.zip` lists campaign CNPJs, which we don't need: the expenses file has them.
+  - One `SQ_DESPESA` is one document split into line items (different descriptions and amounts): **sum the rows**.
+    The TSE writes one placeholder row (`SQ_DESPESA` -1, amount 0) for each candidate with no expenses (3,174 rows).
+  - Each candidate has exactly one accounts report: `Final` for most, `Parcial` (81) or `Relatório Financeiro` (35)
+    for those still filing. 2nd-round candidates file their final report under round 2.
+  - Amounts: `1140,50` (decimal comma, no thousands separator), always two decimals. Dates: `dd/mm/yyyy`.
+  - **Not pure Latin-1:** a few free-text descriptions hold bytes 0x80–0x9F (Mac-encoded text such as `loca‹o de ve’culo`).
+    Our reader (Windows-1252, WHATWG rules) reads them; DuckDB's `latin-1` and strict `windows-1252` refuse the file
+    (use `ignore_errors=true` there). None of those bytes are in a column we keep.
+  - 26 payment ids appear 2–6 times with identical rows (36 extra rows, R$ 598k), also in the TSE CSV. Kept as published.
 
 ## First tasks outside the code
 
-- [ ] Register a Meta developer app and an Instagram business account for the project
+- [x] Register a Meta developer app (`eleicoes-map`, 2026-11-20). Still to do: the Instagram business account
 - [ ] Confirm identity and location with Meta to use the Ad Library API
 - [ ] Test Business Discovery on 50 handles; measure how far back posts page and the real hourly quota
 - [ ] Query the Ad Library for one governor race to see the state-reach data

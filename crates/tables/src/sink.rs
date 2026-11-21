@@ -232,6 +232,70 @@ mod tests {
         assert_eq!(crate::read_all::<InstagramUsername>(&root, 2026).unwrap(), rows);
     }
 
+    /// The finance tables: centavos as i64, ISO dates as text, `None` suppliers.
+    /// (A first version deserialized TSE dates inside the table struct, and the
+    /// schema step failed: tables must hold plain, already-converted values.)
+    #[test]
+    fn campaign_finance_reads_back_equal() {
+        use crate::tse::{CampaignExpense, CampaignExpensePayment};
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let expense = CampaignExpense {
+            election_code: 6257,
+            round_number: 2,
+            accounts_report_id: 6_814_470_782,
+            accounts_report_type: "Final".into(),
+            accounts_report_date: "2026-11-03".into(),
+            state_abbreviation: "BR".into(),
+            office_code: 1,
+            candidate_id: 280_002_553_884,
+            campaign_cnpj: "68236976000100".into(),
+            supplier_type: Some("PESSOA JURÍDICA".into()),
+            supplier_activity_code: None,
+            supplier_activity_name: None,
+            supplier_cnpj: Some("13347016000117".into()),
+            supplier_name: Some("FACEBOOK SERVICOS ONLINE DO BRASIL LTDA.".into()),
+            supplier_registered_name: None,
+            supplier_candidate_id: None,
+            document_type: Some("Nota Fiscal".into()),
+            expense_category_code: 20_420_000,
+            expense_category: "Despesa com Impulsionamento de Conteúdos".into(),
+            expense_id: 79_870_418,
+            expense_date: "2026-08-25".into(),
+            contracted_amount_cents: 7_500_000,
+        };
+        let payment = CampaignExpensePayment {
+            election_code: 6257,
+            round_number: 2,
+            accounts_report_id: 6_814_470_782,
+            accounts_report_type: "Final".into(),
+            state_abbreviation: "BR".into(),
+            document_type: None,
+            funding_source_code: Some(2),
+            funding_source: Some("Fundo Especial de Financiamento de Campanha".into()),
+            payment_nature: Some("Financeiro".into()),
+            payment_method: Some("PIX".into()),
+            expense_id: 79_870_418,
+            payment_id: 61_056_168,
+            payment_date: "2026-09-01".into(),
+            paid_amount_cents: -2_800,
+        };
+        let mut sink = ParquetSink::<CampaignExpense>::for_table(&root, 2026).unwrap();
+        sink.push(&expense).unwrap();
+        sink.finish().unwrap();
+        let mut sink = ParquetSink::<CampaignExpensePayment>::for_table(&root, 2026).unwrap();
+        sink.push(&payment).unwrap();
+        sink.finish().unwrap();
+        assert_eq!(
+            crate::read_all::<CampaignExpense>(&root, 2026).unwrap(),
+            vec![expense]
+        );
+        assert_eq!(
+            crate::read_all::<CampaignExpensePayment>(&root, 2026).unwrap(),
+            vec![payment]
+        );
+    }
+
     /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
     #[test]
     fn candidate_reads_back_with_nulls() {

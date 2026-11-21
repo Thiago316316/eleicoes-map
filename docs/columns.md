@@ -89,6 +89,56 @@ Not read on purpose (risk #11): CPF, voter ID, e-mail, birth date, race, marital
 `candidate_id`, `state_abbreviation`, `declared_link_order` as above; `username`
 (lowercase) and `source` (`link`, `text` or `bare_at`) are computed.
 
+### `campaign_expenses_<year>` (view `campaign_expenses`), from `despesas_contratadas_candidatos_<year>_BRASIL.csv`
+
+In `prestacao_de_contas_eleitorais_candidatos_<year>.zip`. One row per **line item**: an `expense_id`
+(one document) can have several rows, so sum rows. Dates are converted to ISO text (`2026-08-25`),
+and amounts to integer centavos.
+
+| Column | TSE column | Meaning |
+|---|---|---|
+| `election_code` | `CD_ELEICAO` | 6257 federal, 6259 state elections |
+| `round_number` | `ST_TURNO` | Round of the accounts report (2nd-round candidates file under 2) |
+| `accounts_report_id` | `SQ_PRESTADOR_CONTAS` | One per candidate per report version |
+| `accounts_report_type` | `TP_PRESTACAO_CONTAS` | `Final`, `Parcial`, `Relatório Financeiro` |
+| `accounts_report_date` | `DT_PRESTACAO_CONTAS` | When the report was filed |
+| `state_abbreviation` | `SG_UF` | `BR` for president |
+| `office_code` | `CD_CARGO` | |
+| `candidate_id` | `SQ_CANDIDATO` | |
+| `campaign_cnpj` | `NR_CNPJ_PRESTADOR_CONTA` | The campaign's own CNPJ |
+| `supplier_type` | `DS_TIPO_FORNECEDOR` | `PESSOA JURÍDICA` (company) or `PESSOA FÍSICA` (person) |
+| `supplier_activity_code` | `CD_CNAE_FORNECEDOR` | CNAE (main activity) code |
+| `supplier_activity_name` | `DS_CNAE_FORNECEDOR` | |
+| `supplier_cnpj` | `NR_CPF_CNPJ_FORNECEDOR` | **Companies only**; a person's CPF is dropped |
+| `supplier_name` | `NM_FORNECEDOR` | Companies only, and not when the name contains a document number (MEI) |
+| `supplier_registered_name` | `NM_FORNECEDOR_RFB` | Name in the Federal Revenue registry; same rule |
+| `supplier_candidate_id` | `SQ_CANDIDATO_FORNECEDOR` | When the supplier is a candidate |
+| `document_type` | `DS_TIPO_DOCUMENTO` | `Nota Fiscal`, `Recibo`... |
+| `expense_category_code` | `CD_ORIGEM_DESPESA` | 20420000 = paid boosting ("Impulsionamento de Conteúdos") |
+| `expense_category` | `DS_ORIGEM_DESPESA` | |
+| `expense_id` | `SQ_DESPESA` | The document; joins with payments |
+| `expense_date` | `DT_DESPESA` | |
+| `contracted_amount_cents` | `VR_DESPESA_CONTRATADA` | This line item, in centavos |
+
+Read only to decide, never stored: `CD_TIPO_FORNECEDOR` (person or company), and the
+supplier columns above for people. Not read (risk #11): `DS_DESPESA` (free text that can
+name people), candidate and vice CPFs, document numbers.
+
+### `campaign_expense_payments_<year>` (view `campaign_expense_payments`), from `despesas_pagas_candidatos_<year>_BRASIL.csv`
+
+| Column | TSE column | Meaning |
+|---|---|---|
+| `election_code`, `round_number`, `accounts_report_id`, `accounts_report_type`, `state_abbreviation` | as above | |
+| `document_type` | `DS_TIPO_DOCUMENTO` | |
+| `funding_source_code` | `CD_FONTE_DESPESA` | |
+| `funding_source` | `DS_FONTE_DESPESA` | Public campaign fund (FEFC), party fund, other resources |
+| `payment_nature` | `DS_NATUREZA_DESPESA` | `Financeiro`... |
+| `payment_method` | `DS_ESPECIE_RECURSO` | `PIX`, `Boleto de cobrança`... |
+| `expense_id` | `SQ_DESPESA` | Joins with `campaign_expenses` |
+| `payment_id` | `SQ_PARCELAMENTO_DESPESA` | One payment or instalment (26 ids repeat in the 2026 file, as published) |
+| `payment_date` | `DT_PAGTO_DESPESA` | |
+| `paid_amount_cents` | `VR_PAGTO_DESPESA` | In centavos |
+
 ## IBGE table (`data/processed/ibge/`)
 
 ### `municipalities_<mesh year>` (view `municipalities`), from `BR_Municipios_<year>.dbf`

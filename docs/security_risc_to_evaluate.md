@@ -165,6 +165,16 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   columns and its `TseCsvColumns` list doesn't name them, so they are never read and never reach `data/processed/`; a test checks that the CPF doesn't come through.
   The raw CSV stays only in `data/raw/` (git-ignored). Race is "sensitive personal data" (LGPD art. 5 II): add it
   only with a documented decision. Still to decide before launch: what is published (privacy page in the roadmap).
+- **Campaign finance (handled, 2026-11-20):** the TSE publishes the **full CPF and name of every person** paid
+  by a campaign (`NR_CPF_CNPJ_FORNECEDOR`, `NM_FORNECEDOR`), and free-text descriptions (`DS_DESPESA`) that can
+  name people. `ExpenseCsvRow::into_expense` (`crates/ingest-tse/src/campaign_finance_csv.rs`) is the only way
+  into `CampaignExpense`, which has no field that can hold a CPF:
+  - a supplier's CNPJ and names are kept only for a company with a 14-digit CNPJ;
+  - a company name containing a document number (8+ digits, e.g. `36.899.824 <person's name>`) is dropped: it's
+    an individual micro-entrepreneur (MEI), and the rest of the name is a person's. 32,039 rows on 2026-11-20;
+  - `DS_DESPESA` is never read.
+  Tests cover a person, a "company" with a CPF, and both MEI name patterns. `just check report finance`
+  (query 4) checks the written table: 0 person rows with an identity, 0 names with a document number.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

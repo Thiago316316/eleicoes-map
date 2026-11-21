@@ -8,10 +8,12 @@
 //! The table structs live in `tables::tse`, so other crates can read them.
 //! Security measures: see docs/security_risc_to_evaluate.md.
 
+mod campaign_finance_csv;
 mod instagram;
 mod instagram_tables;
 mod social_network_csv;
 mod tse_csv;
+mod tse_values;
 
 use std::collections::{BTreeMap, HashSet};
 use std::env;
@@ -21,7 +23,12 @@ use anyhow::{Result, bail};
 use files::download::{self, Outcome};
 use files::extract;
 use tables::ParquetSink;
-use tables::tse::{Candidate, InstagramUsername, MunicipalityCodes, VotesByMunicipalityZone};
+use tables::tse::{
+    CampaignExpense, CampaignExpensePayment, Candidate, InstagramUsername, MunicipalityCodes,
+    VotesByMunicipalityZone,
+};
+
+use campaign_finance_csv::{ExpenseCsvRow, PaymentCsvRow};
 
 use instagram::Extraction;
 use social_network_csv::SocialNetworkCsvRow;
@@ -41,6 +48,11 @@ const VOTES_BY_MUNICIPALITY_ZONE_ZIP: &str = "votacao_candidato_munzona/votacao_
 /// TSE municipality code -> IBGE code, for the map (step 7a). One file for all years,
 /// republished by the TSE; we save the copy used for `ELECTION_YEAR`.
 const MUNICIPALITY_CODES_ZIP: &str = "municipio_tse_ibge/municipio_tse_ibge.zip";
+/// Candidates' campaign finance accounts ("prestação de contas"). ~394 MB; the TSE
+/// republishes it daily while accounts are reviewed. We read two of its CSVs.
+const CAMPAIGN_FINANCE_ZIP: &str = "prestacao_contas/prestacao_de_contas_eleitorais_candidatos_2026.zip";
+const CONTRACTED_EXPENSES_CSV: &str = "despesas_contratadas_candidatos_2026_BRASIL";
+const PAID_EXPENSES_CSV: &str = "despesas_pagas_candidatos_2026_BRASIL";
 /// The CSV to extract from most ZIPs: `<name>_BRASIL.csv` (every state plus `_BR`).
 const WHOLE_COUNTRY_SUFFIX: &str = "_BRASIL";
 
@@ -85,6 +97,28 @@ fn main() -> Result<()> {
         sink.push(&row?)?;
     }
     sink.finish()?;
+
+    // Campaign finance: contracted expenses and their payments.
+    let [contracted_csv, paid_csv] = fetch_csvs(
+        &root,
+        CAMPAIGN_FINANCE_ZIP,
+        [CONTRACTED_EXPENSES_CSV, PAID_EXPENSES_CSV],
+    )?;
+    let mut sink = ParquetSink::<CampaignExpense>::for_table(&root, ELECTION_YEAR)?;
+    let mut placeholders = 0;
+    for row in tse_csv::rows::<ExpenseCsvRow>(&contracted_csv)? {
+        match row?.into_expense()? {
+            Some(expense) => sink.push(&expense)?,
+            None => placeholders += 1,
+        }
+    }
+    sink.finish()?;
+    println!("  skipped {placeholders} \"no expenses declared\" placeholder rows");
+    let mut sink = ParquetSink::<CampaignExpensePayment>::for_table(&root, ELECTION_YEAR)?;
+    for row in tse_csv::rows::<PaymentCsvRow>(&paid_csv)? {
+        sink.push(&CampaignExpensePayment::from(row?))?;
+    }
+    sink.finish()?;
     Ok(())
 }
 
@@ -95,19 +129,32 @@ fn main() -> Result<()> {
 /// `consulta_cand/x.zip` -> `data/raw/tse/consulta_cand/x.zip`, extracted to
 /// `data/raw/tse/consulta_cand/x/`.
 fn fetch_csv(root: &Path, file: &str, stem_ends_with: &str) -> Result<PathBuf> {
+    let [only_csv] = fetch_csvs(root, file, [stem_ends_with])?;
+    Ok(only_csv)
+}
+
+/// Same as [`fetch_csv`] for a ZIP we need several CSVs from: one download, and
+/// exactly one CSV per entry of `stems_end_with`, returned in that order.
+fn fetch_csvs<const COUNT: usize>(
+    root: &Path,
+    file: &str,
+    stems_end_with: [&str; COUNT],
+) -> Result<[PathBuf; COUNT]> {
     let url = format!("{TSE_CDN_BASE_URL}/{file}");
     let zip_path = root.join("raw/tse").join(file);
     let extract_folder = zip_path.with_extension("");
 
     let (outcome, _download_record) = download::fetch(root, TSE_HOST, &url, &zip_path)?;
     let freshly_downloaded = outcome == Outcome::Downloaded;
+    let stem_matches = |path: &Path, stem_end: &str| {
+        path.file_stem()
+            .is_some_and(|stem| stem.to_string_lossy().ends_with(stem_end))
+    };
     // `extension() == "csv"` also skips the `leiame.pdf` that every TSE ZIP has.
     let wanted = |path: &Path| {
         path.extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"))
-            && path
-                .file_stem()
-                .is_some_and(|stem| stem.to_string_lossy().ends_with(stem_ends_with))
+            && stems_end_with.iter().any(|stem_end| stem_matches(path, stem_end))
     };
     let extracted = extract::extract(
         root,
@@ -117,14 +164,25 @@ fn fetch_csv(root: &Path, file: &str, stem_ends_with: &str) -> Result<PathBuf> {
         extract::DEFAULT_LIMITS,
         wanted,
     )?;
-    match extracted.as_slice() {
-        [only_csv] => Ok(only_csv.clone()),
-        _ => bail!(
-            "expected one *{stem_ends_with}.csv in {}, found {}",
-            zip_path.display(),
-            extracted.len()
-        ),
+    let mut found = Vec::with_capacity(COUNT);
+    for stem_end in stems_end_with {
+        match extracted
+            .iter()
+            .filter(|path| stem_matches(path, stem_end))
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [only_csv] => found.push((*only_csv).clone()),
+            matches => bail!(
+                "expected one *{stem_end}.csv in {}, found {}",
+                zip_path.display(),
+                matches.len()
+            ),
+        }
     }
+    found
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("one CSV per name was checked above"))
 }
 
 /// A short check in the terminal; detailed questions go to DuckDB.

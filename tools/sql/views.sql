@@ -17,3 +17,9 @@ CREATE OR REPLACE VIEW municipality_codes AS
 -- Joins with municipality_codes on ibge_municipality_code.
 CREATE OR REPLACE VIEW municipalities AS
     FROM read_parquet(getenv('DATA') || '/processed/ibge/municipalities_' || getenv('MESH_YEAR') || '.parquet');
+-- Campaign finance: contracted expenses (one row per line item) and their payments.
+-- Join them on expense_id; expenses join candidates on candidate_id. Amounts in centavos.
+CREATE OR REPLACE VIEW campaign_expenses AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/campaign_expenses_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW campaign_expense_payments AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/campaign_expense_payments_' || getenv('YEAR') || '.parquet');

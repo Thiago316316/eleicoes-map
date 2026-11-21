@@ -57,9 +57,9 @@ elected $state:
     {{ duckdb_with_views }} -c ".read tools/sql/q/elected.sql"
 
 # `name` becomes part of a file path, so only the known names are accepted.
-# Run one of the checks in tools/sql/report_<name>.sql: instagram or results.
+# Run one of the checks in tools/sql/report_<name>.sql: instagram, results or finance.
 report $name:
-    case "$name" in instagram|results) ;; *) echo "unknown report: $name (instagram or results)" >&2; exit 1 ;; esac
+    case "$name" in instagram|results|finance) ;; *) echo "unknown report: $name (instagram, results or finance)" >&2; exit 1 ;; esac
     {{ duckdb_with_views }} -c ".read tools/sql/report_$name.sql"
 
 # Any query on the views, e.g. `just check sql "SELECT count(*) FROM votes"`.

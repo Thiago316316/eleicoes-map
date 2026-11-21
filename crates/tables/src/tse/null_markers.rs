@@ -8,6 +8,13 @@ pub fn null_text<'de, Input: serde::Deserializer<'de>>(input: Input) -> Result<O
     Ok(value.filter(|text| !matches!(text.as_str(), "#NULO" | "#NULO#" | "#NE" | "#NE#" | "")))
 }
 
+/// Same as [`null_code`] for IDs too big for a u32 (`SQ_CANDIDATO` and similar),
+/// where the TSE writes `-1` for "no value".
+pub fn null_id<'de, Input: serde::Deserializer<'de>>(input: Input) -> Result<Option<u64>, Input::Error> {
+    let value: Option<i64> = serde::Deserialize::deserialize(input)?;
+    Ok(value.and_then(|number| u64::try_from(number).ok()))
+}
+
 /// Same as [`null_text`] for number codes, where the TSE writes `-1` for "no value".
 ///
 /// Side effect: `serde_arrow` works out the column type from what the field

@@ -1,14 +1,16 @@
 //! Tables built from TSE files by `ingest-tse`, under `data/processed/tse/`.
 
+mod campaign_finance;
 mod candidates;
 mod municipality_codes;
 mod null_markers;
 mod social_links;
 mod votes;
 
+pub use campaign_finance::{CampaignExpense, CampaignExpensePayment};
 pub use candidates::Candidate;
 pub use municipality_codes::MunicipalityCodes;
-pub use null_markers::{null_code, null_text};
+pub use null_markers::{null_code, null_id, null_text};
 pub use social_links::{DeclaredSocialLink, InstagramUsername, UsernameSource};
 pub use votes::VotesByMunicipalityZone;
 
@@ -40,4 +42,10 @@ impl Table for DeclaredSocialLink {
 }
 impl Table for InstagramUsername {
     const NAME: &'static str = "tse/instagram_usernames";
+}
+impl Table for CampaignExpense {
+    const NAME: &'static str = "tse/campaign_expenses";
+}
+impl Table for CampaignExpensePayment {
+    const NAME: &'static str = "tse/campaign_expense_payments";
 }
