@@ -49,6 +49,11 @@ candidate $name:
 top-municipalities $candidate_id $rows='15':
     {{ duckdb_with_views }} -c ".read tools/sql/q/top_municipalities.sql"
 
+# A candidate's Meta ads (Ad Library Report): pages, total vs the TSE, spend per state.
+# Get the candidate_id (first column) from `just check candidate "<name>"`, e.g. `just check ads 280002542548` (Lula).
+ads $candidate_id:
+    {{ duckdb_with_views }} -c ".read tools/sql/q/ads.sql"
+
 # Who declared an Instagram username, e.g. `just check instagram @lulaoficial`.
 instagram $username:
     {{ duckdb_with_views }} -c ".read tools/sql/q/instagram.sql"

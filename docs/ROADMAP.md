@@ -96,6 +96,34 @@ Consequences for the model:
 **Decisions to make along the way:** which sample race; the rule for shared accounts; how to show ranges on the
 page; whether we keep captions and ad texts.
 
+## To look at later
+
+- **Pages whose "paid for by" text doesn't name the 2026 campaign** (found 2026-11-21). Example: candidate
+  `110002543926`, Vilmar Rigo ("Bolsonaro da Shopee", federal deputy, MT). He declared R$ 105,000 to Facebook to the
+  TSE, but no Report row links to him. His ads are on page `240182482522442` "Vilmar Bolsonaro" with the text
+  `Vilmar Bolsonaro` (R$ 75,151, 115 ads, 98% in MT): no `ELEICAO 2026`, no full name, no CNPJ. He declared
+  `facebook.com/VILMARBOLSONARO` to the TSE.
+  - A rule comparing the **declared Facebook URL** (`social_links`) with the **page name** (ignoring spaces and
+    accents) finds pages for 173 of the 3,991 unlinked candidates (158 pages; R$ 6.2M declared, R$ 7.2M in the Report).
+  - **The Report can't be used for these pages' spend.** The same page mixes texts: the candidate's plain name,
+    `ELEICAO 2022 ...`, `ELEICAO 2024 ...`, and "These ads ran without a disclaimer" (in the 386 rows found: 64 name an
+    older election, 125 have no text). With "all dates" only, 2026 campaign ads can't be told apart.
+  - **The APIs give no direct link either** (checked against what we have access to, 2026-11-21):
+    - Ad Library API (`ads_archive`): searches by page ID or by ad text; each ad has `page_id`, `page_name` and
+      `bylines`, but no page username or URL and no Instagram account. Searching the ballot name in ad texts would
+      only give us the same name match.
+    - Looking up a page by its username (`graph.facebook.com/VILMARBOLSONARO?fields=id`) needs the
+      "Page Public Metadata Access" feature, which needs app review. Our token has `public_profile` only.
+      Not tried yet: confirm the refusal once, with the token in an environment variable (rule 6).
+    - Instagram Business Discovery returns the Instagram account (username, name, bio, website, followers, posts),
+      not the Facebook page linked to it.
+  - **Possible plan:** a new link method `declared_facebook_page` that records the page as the candidate's (so
+    step 9b fetches its ads) but credits **no** Report spend. The spend comes from the API, filtered to the campaign
+    dates (`ad_delivery_date_min` / `max`), and only for ads whose `bylines` aren't another candidate's.
+    The page-name match must also check the state (most of the page's spend in the candidate's state).
+  - Side note, to check: those ads carry neither the CNPJ nor "Propaganda Eleitoral". The TSE rules for boosted
+    content (Res. 23.610/2019, art. 29) seem to require both. Not verified against the current text.
+
 ## Done: TSE and IBGE ingest and the first map
 
 - [x] **1. Workspace setup** — Cargo workspace (`crates/*`), empty `ingest-tse` binary crate, `/data` git-ignored
