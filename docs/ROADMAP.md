@@ -59,9 +59,24 @@ Consequences for the model:
     `"São Paulo (state)"` for SP (needs a name → state lookup); platforms include `threads`; no stop time while running.
     `search_terms` matches ad text: fetch by `search_page_ids` and campaign dates instead.
     **`paging.next` URLs contain the access token: never log, store or paste them.**
-    The token is read only from an environment variable (security rule 6). Add the host `graph.facebook.com` to the download allowlist.
-  - [ ] 9b. Fetch one sample race and keep the raw JSON responses under `data/raw/meta/ads/`.
-    Proposed race: the president's 2nd round (2 candidates × 27 states, and it matches the map we already have).
+    The token is read only from an environment variable (security rule 6).
+  - [x] 9b. Fetch one sample race and keep the raw JSON responses under `data/raw/meta/ads/` (2026-11-21).
+    Race: the president's 2nd round. `just fetch-ads-sample` (`ingest-ads fetch-sample`) asked `ads_archive` for the
+    6 pages linked to Lula and Flávio in `candidate_advertisers`, ads delivered 2026-08-16 to 2026-10-25, 50 per answer,
+    2 s between calls → `data/raw/meta/ads/president_2026_round_2/` (375 answers, 42 MB, ~17 min). The token in the
+    `Authorization: Bearer` header works. No saved file contains `access_token`. Ad texts not requested yet.
+    - **18,653 ads, all distinct.** Per page and disclaimer, the **ad counts equal the Report's** (Lula 16,615,
+      Flávio 1,275, Lula Pelo Brasil 710...), and the Report's exact spend falls inside the API's range
+      (Lula page: Report R$ 13.98M, API R$ 12.32M–16.47M; Flávio: R$ 16.85M, API R$ 15.51M–18.50M).
+    - Spend ranges: 12,437 ads (67%) are `0–99`, so the sum of ranges is wide (about ±15% here). 2 ads have no
+      `spend` at all. Currency always BRL.
+    - **The disclaimer matters on a candidate's own page:** Lula's pages also ran 15 ads paid by the
+      `Partido dos Trabalhadores`, and Geraldo Alckmin's page 3 ads in Sept 2026 with `ELEICAO 2022 LUIZ INACIO
+      LULA DA SILVA PRESIDENTE` (a typo by the campaign; R$ 10.5k–12k). Count by `bylines`, not by page.
+    - `delivery_by_region` and `demographic_distribution` are missing on 1,231 ads (6.6%); where present the
+      shares add up to 1. Regions: the 27 states, `Unknown`, and **two Uruguayan departments** (`Cerro Largo`,
+      `Rivera`: border towns), to map as "abroad".
+    - Platforms: facebook, instagram, threads. 15 ads started before 2026-08-16 and ran into the window.
   - [ ] 9c. Tables: `ads` (one row per ad: advertiser page, byline, start and stop dates, spend and impression ranges,
     platforms), `ad_delivery_by_state` (ad, state, share), `ad_demographics` (ad, age range, gender, share).
     Never store `ad_snapshot_url`: it contains our access token.

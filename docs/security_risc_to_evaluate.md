@@ -35,8 +35,12 @@ don't deploy until it's fixed.
 6. **No secrets in the repository or in the build folder.** Meta API tokens (Instagram, Ad Library)
    go in environment variables or a secrets manager, used only by the `ingest-*` jobs, never by the site.
    The token also hides inside API responses: `paging.next` URLs (and `ad_snapshot_url`) contain it.
-   `ingest-ads` follows pages with the `after` cursor and never logs, stores or prints those URLs; raw
-   responses are saved without the `paging` block.
+   How `ingest-ads fetch-sample` handles it (`crates/files/src/api.rs`, `crates/ingest-ads/src/ad_library_api.rs`):
+   - read only from `META_ACCESS_TOKEN`; `AccessToken` prints as `AccessToken(<hidden>)`;
+   - sent in the `Authorization: Bearer` header, never in the URL, so error messages can show the URL safely;
+   - `ad_snapshot_url` is never requested; pages are followed with the `after` cursor (percent-encoded),
+     never with `paging.next`; raw answers are saved without the `paging` block;
+   - any answer text containing `access_token` is refused before saving.
 7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
    validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
    In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
@@ -83,6 +87,8 @@ sends no `Digest` header. So we **cannot prove** a file is the TSE's original.
 What we do now:
 - download only from allowed hosts (default port, no redirects), over TLS with rustls. Each crate has exactly one,
   a constant in its `main.rs`: `cdn.tse.jus.br` (`ingest-tse`) and `geoftp.ibge.gov.br` (`ingest-ibge`, approved 2026-11-16);
+  `graph.facebook.com` (`ingest-ads`, `GRAPH_HOST` in `ad_library_api.rs`, 2026-11-21) goes through `files::api::get_json`,
+  with the same checks (HTTPS, that host only, no redirects, timeouts, 50 MB answer limit);
 - check that the body is a valid ZIP before it replaces the previous file. The `zip` crate also checks each entry's CRC32;
 - record the SHA-256 in `<file>.zip.meta.json`. If someone ever questions our numbers,
   we can say exactly which file they came from, and compare it with a copy downloaded elsewhere.

@@ -18,6 +18,12 @@ ingest-ibge:
 ingest-ads:
     cargo run --release -p ingest-ads
 
+# Step 9b: the sample race's ads from the Ad Library API -> data/raw/meta/ads/ (needs ingest-ads first).
+# The token is read only from the environment, never typed in a command:
+#   read -rs META_ACCESS_TOKEN && export META_ACCESS_TOKEN
+fetch-ads-sample:
+    cargo run --release -p ingest-ads -- fetch-sample
+
 # Build data/site/, the only folder ever deployed (needs both ingests first).
 build-site:
     cargo run --release -p build-site

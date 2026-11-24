@@ -1,12 +1,14 @@
 //! `files`: everything that puts bytes on disk, shared by every `ingest-*` crate.
 //!
 //! - [`download`]: fetch one file over HTTPS from an allowed host, only if it changed.
+//! - [`api`]: call a JSON API (Meta's Graph API) with a token that never goes in the URL.
 //! - [`extract`]: unzip it with zip-bomb and path checks.
 //! - [`safe_fs`]: the only place allowed to write, rename or delete (enforced by `clippy.toml`).
 //! - [`data_root`]: where the data folder is.
 //!
 //! Each security measure is tagged `#N` after docs/security_risc_to_evaluate.md.
 
+pub mod api;
 pub mod download;
 pub mod extract;
 pub mod safe_fs;

@@ -612,6 +612,7 @@ dependencies = [
  "csv",
  "files",
  "serde",
+ "serde_json",
  "tables",
 ]
 

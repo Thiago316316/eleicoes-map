@@ -108,7 +108,7 @@ pub fn fetch(
 }
 
 /// #1/#2: only `https://<allowed_host>/...` on the default port.
-fn check_url(allowed_host: &str, url: &str) -> Result<()> {
+pub(crate) fn check_url(allowed_host: &str, url: &str) -> Result<()> {
     let parsed: ureq::http::Uri = url.parse().with_context(|| format!("invalid URL {url:?}"))?;
     ensure!(
         parsed.scheme_str() == Some("https"),
@@ -123,7 +123,7 @@ fn check_url(allowed_host: &str, url: &str) -> Result<()> {
 }
 
 /// HTTP client settings (#2, #4).
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(true)
         // Don't follow redirects at all: the files are served directly, so a
@@ -244,7 +244,7 @@ fn record_path(destination: &Path) -> PathBuf {
     path.into()
 }
 
-fn header(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option<String> {
+pub(crate) fn header(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option<String> {
     response.headers().get(name)?.to_str().ok().map(str::to_owned)
 }
 

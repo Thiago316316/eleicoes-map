@@ -1,21 +1,27 @@
 //! ingest-ads: Meta's political ads, linked to TSE candidates (roadmap step 9).
 //!
-//! For now, from the **Ad Library Report** only (step 9d):
-//! 1. find the newest Report ZIP in `data/raw/ads_report/` and extract it ([`report_files`]);
-//! 2. link each (page, disclaimer) to a candidate by campaign CNPJ or by name
-//!    ([`disclaimer_matching`]), using the TSE tables `ingest-tse` wrote;
-//! 3. write the linked rows, national and per state, under `data/processed/meta/`.
+//! Two commands:
 //!
-//! Nothing here goes online: the Report is downloaded by hand. The Ad Library API
-//! (steps 9b–9c) will come next, fetching ads only for the pages linked here.
-//! Security measures: see docs/security_risc_to_evaluate.md (#11 for privacy).
+//! - `ingest-ads` (`just ingest-ads`), step 9d, offline: from the **Ad Library Report**
+//!   1. find the newest Report ZIP in `data/raw/ads_report/` and extract it ([`report_files`]);
+//!   2. link each (page, disclaimer) to a candidate by campaign CNPJ or by name
+//!      ([`disclaimer_matching`]), using the TSE tables `ingest-tse` wrote;
+//!   3. write the linked rows, national and per state, under `data/processed/meta/`.
+//! - `ingest-ads fetch-sample` (`just fetch-ads-sample`), step 9b, online: the ads of the
+//!   sample race's linked pages from the Ad Library API ([`ad_library_api`]), saved raw
+//!   under `data/raw/meta/ads/`. Needs `META_ACCESS_TOKEN`.
+//!
+//! Security measures: see docs/security_risc_to_evaluate.md (#11 for privacy, rule 6 for the token).
 
+mod ad_library_api;
 mod disclaimer_matching;
 mod report_files;
 
 use std::collections::{BTreeSet, HashMap};
+use std::env;
+use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use tables::ParquetSink;
 use tables::meta::{AdvertiserLinkMethod, CandidateAdvertiser, CandidateAdvertiserSpendByState};
 use tables::tse::{CampaignExpense, Candidate};
@@ -27,6 +33,8 @@ use report_files::{AdvertiserCsvRow, RegionCsvRow};
 const ELECTION_YEAR: u16 = 2026;
 /// How many examples of each problem the summary prints.
 const EXAMPLES: usize = 5;
+/// `office_code` of the president (see `tables::tse::Candidate`).
+const PRESIDENT_OFFICE: u8 = 1;
 
 /// What the summary reports about the national file.
 #[derive(Default)]
@@ -41,6 +49,57 @@ struct LinkCounts {
 
 fn main() -> Result<()> {
     let root = files::data_root()?;
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    match arguments
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => link_report(&root),
+        ["fetch-sample"] => fetch_sample(&root),
+        _ => bail!("usage: ingest-ads [fetch-sample]"),
+    }
+}
+
+/// Step 9b on the sample race (president, 2nd round): the pages linked to its
+/// candidates in `candidate_advertisers`, fetched from the API.
+fn fetch_sample(root: &Path) -> Result<()> {
+    let sample = ad_library_api::PRESIDENT_ROUND_2;
+    let race: BTreeSet<u64> = tables::read_all::<Candidate>(root, ELECTION_YEAR)?
+        .into_iter()
+        .filter(|candidate| candidate.office_code == PRESIDENT_OFFICE && candidate.round_number == 2)
+        .map(|candidate| candidate.candidate_id)
+        .collect();
+    let mut pages: Vec<(u64, String)> = tables::read_all::<CandidateAdvertiser>(root, ELECTION_YEAR)?
+        .into_iter()
+        .filter(|advertiser| race.contains(&advertiser.candidate_id))
+        .map(|advertiser| (advertiser.page_id, advertiser.page_name))
+        .collect();
+    pages.sort();
+    pages.dedup_by_key(|(page_id, _)| *page_id);
+    if pages.is_empty() {
+        bail!("no linked pages for the sample race: run `just ingest-ads` first");
+    }
+    println!(
+        "{}: {} candidates, {} pages, ads delivered {} to {}",
+        sample.name,
+        race.len(),
+        pages.len(),
+        sample.delivery_date_min,
+        sample.delivery_date_max
+    );
+    for (page_id, page_name) in &pages {
+        println!("  {page_id}  {page_name}");
+    }
+    let page_ids: Vec<u64> = pages.iter().map(|(page_id, _)| *page_id).collect();
+    ad_library_api::fetch_sample(root, &sample, &page_ids)?;
+    Ok(())
+}
+
+/// Step 9d: the Report's advertisers linked to candidates.
+fn link_report(root: &Path) -> Result<()> {
+    let root = root.to_owned();
     let report = report_files::latest_report(&root)?;
     println!(
         "Report {} (covers up to {})",
@@ -150,7 +209,7 @@ fn main() -> Result<()> {
 
 /// Every candidate's id, full name and office (from `candidates`), with the campaign
 /// CNPJ when the campaign has filed expenses (from `campaign_expenses`).
-fn campaign_candidates(root: &std::path::Path) -> Result<Vec<CampaignCandidate>> {
+fn campaign_candidates(root: &Path) -> Result<Vec<CampaignCandidate>> {
     let mut cnpj_by_candidate: HashMap<u64, String> = HashMap::new();
     for batch in tables::read_batches::<CampaignExpense>(root, ELECTION_YEAR)? {
         for expense in batch? {
