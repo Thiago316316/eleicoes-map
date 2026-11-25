@@ -77,9 +77,15 @@ Consequences for the model:
       shares add up to 1. Regions: the 27 states, `Unknown`, and **two Uruguayan departments** (`Cerro Largo`,
       `Rivera`: border towns), to map as "abroad".
     - Platforms: facebook, instagram, threads. 15 ads started before 2026-08-16 and ran into the window.
-  - [ ] 9c. Tables: `ads` (one row per ad: advertiser page, byline, start and stop dates, spend and impression ranges,
-    platforms), `ad_delivery_by_state` (ad, state, share), `ad_demographics` (ad, age range, gender, share).
-    Never store `ad_snapshot_url`: it contains our access token.
+  - [x] 9c. Tables (2026-11-24), built by `just ingest-ads` from every sample folder in `data/raw/meta/ads/`, offline:
+    `processed/meta/ads_2026.parquet` (18,653 ads), `ad_delivery_by_region_2026.parquet` (59,310 rows) and
+    `ad_demographics_2026.parquet` (195,846 rows). Each ad is linked to a candidate by its **disclaimer** with the
+    Report's rules: 18,635 linked, 18 not (15 paid by the PT, 3 with the `ELEICAO 2022` typo). Never stored:
+    `ad_snapshot_url`. Checks: `just check report ads` (queries 8–11).
+    - Per page and disclaimer: same ad count as the Report, and the Report's spend inside the API's range.
+    - Per state, the Report's spend falls inside "each ad's spend range × its share of impressions in the state"
+      for both candidates in SP, MG, RJ, BA and RR. So impression shares are a fair stand-in for spend by state.
+    - Regions without a state: `Unknown` (1,097 ads) and two Uruguayan departments (6 ads), kept by name.
   - [x] 9d. The link table from candidate to advertiser (2026-11-21), from the Ad Library Report (no API needed):
     `ingest-ads` (`just ingest-ads`) → `processed/meta/candidate_advertisers_2026.parquet` (5,917 page × disclaimer
     rows, 5,720 candidates, 5,821 pages, R$ 488M) and `candidate_advertiser_spend_by_state_2026.parquet` (58,371 rows).
@@ -95,6 +101,11 @@ Consequences for the model:
       a page or disclaimer that doesn't name them. Still open: page ↔ declared Instagram username (step 10).
 - [ ] **10. Instagram model** (`ingest-ig`)
   - [ ] 10a. Business Discovery for the same candidates; keep the raw JSON responses.
+    Code ready (2026-11-24), not run yet: `just fetch-instagram-sample` (`ingest-ig`) asks for the 15 usernames Lula
+    and Flávio declared to the TSE: the profile (followers, following, post count: today's) and the posts since
+    2026-08-16 (id, date, type, product type, likes, comments; **no captions** yet), 50 per answer, 3 s between calls
+    → `data/raw/meta/instagram/president_2026_round_2/<username>/answer_NNN.json`. A username Meta can't see (not
+    a Business/Creator account, or nonexistent) is an outcome saved as `not_visible.json`, not an error.
   - [ ] 10b. Tables: `instagram_accounts` (username, followers, post count, date fetched) and `instagram_posts`
     (username, post id, date, type, likes, comments). Captions: decide whether we keep them (size, and #11).
 - [ ] **11. Correlation, in DuckDB first** (`tools/sql/`), before any Rust:
@@ -189,7 +200,9 @@ crates/
                read_all/read_batches to read; `TseCsvColumns` maps TSE CSV headers to field names
   ingest-tse/  binary:  the TSE pipeline (CSV reading, Instagram usernames, campaign finance), writes the tse tables
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
-  ingest-ads/  binary:  Meta Ad Library Report (saved by hand) → candidate ↔ page links and spend, the meta tables
+  ingest-ads/  binary:  Meta Ad Library Report (saved by hand) → candidate ↔ page links and spend, the meta tables;
+               `fetch-sample`: ads of linked pages from the Ad Library API
+  ingest-ig/   binary:  declared Instagram usernames → Business Discovery (profiles, posts), raw answers
   build-site/  binary:  data/site/, the only folder ever deployed: page + vendored libraries + tiles + results JSON
 web/           the page's source (index.html, style.css, map.js) and vendor/ (MapLibre, PMTiles)
 tools/
@@ -305,5 +318,20 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
 
 - [x] Register a Meta developer app (`eleicoes-map`, 2026-11-20). Still to do: the Instagram business account
 - [x] Confirm identity and location with Meta to use the Ad Library API (2026-11-20)
+- [x] Our own Instagram professional account for Business Discovery (step 10), done 2026-11-24:
+  - a Facebook Page `Eleicoes-map` with a new Instagram professional account (Creator, not a personal one) linked to it;
+  - a **second Meta app**, `eleicoes-map-itgran`: the Instagram use case can't be added to `eleicoes-map` (Meta
+    allows only use cases of compatible categories in one app). `eleicoes-map` stays for the Ad Library;
+  - in that app: use case "API do Instagram", **setup "com login do Facebook"** (Business Discovery exists only
+    there), plus "Gerenciar tudo na sua Página". The Explorer must be on `graph.facebook.com`, not `graph.instagram.com`;
+  - token permissions: `instagram_basic`, `pages_show_list`, `pages_read_engagement`, `business_management`, and
+    **`instagram_manage_insights`**: without it `business_discovery` answers "(#10) Application does not have
+    permission" (Meta's reference lists it as required). Not `instagram_content_publishing`, though the app has it.
+    Development mode, no app review: the first query (`lulaoficial`) worked on 2026-11-24 (21,055,367 followers,
+    5,632 posts; per post: id, timestamp, media_type, like_count, comments_count);
+  - `me/accounts?fields=name,instagram_business_account` returns our Instagram account id, `17841479914647518`. It is set in
+    `.env` as `META_INSTAGRAM_ACCOUNT_ID` (git-ignored; `just` loads it; `.env.example` shows the line);
+  - ⚠️ Meta marks the "login do Facebook" setup as **obsolete** (new features only go to "login unificado"). To check
+    whether the unified login offers Business Discovery, before step 13 depends on it.
 - [ ] Test Business Discovery on 50 handles; measure how far back posts page and the real hourly quota
 - [ ] Query the Ad Library for one governor race to see the state-reach data

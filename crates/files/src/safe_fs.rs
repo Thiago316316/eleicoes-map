@@ -108,6 +108,27 @@ pub fn remove_dir_all(root: &Path, folder: &Path) -> Result<()> {
     fs::remove_dir_all(folder).with_context(|| format!("removing {}", folder.display()))
 }
 
+/// Starts filling a folder that replaces `folder` only once complete: returns an empty
+/// `<folder>.part` to write into (a leftover from a failed run is deleted first).
+/// Finish with [`replace_folder`]. Until then `folder` keeps its previous contents, so a
+/// run that fails half way (expired token, network) never loses the last good copy.
+pub fn start_folder_replacement(root: &Path, folder: &Path) -> Result<std::path::PathBuf> {
+    let part = part_path(folder);
+    if part.exists() {
+        remove_dir_all(root, &part)?;
+    }
+    create_dir_all(root, &part)?;
+    Ok(part)
+}
+
+/// Puts the complete `<folder>.part` from [`start_folder_replacement`] in place of `folder`.
+pub fn replace_folder(root: &Path, part: &Path, folder: &Path) -> Result<()> {
+    if folder.exists() {
+        remove_dir_all(root, folder)?;
+    }
+    rename(root, part, folder)
+}
+
 /// Prepares `path` for an **external program** (e.g. tippecanoe) that will
 /// create the file itself: no symlinks on the way, and nothing at `path`.
 /// The program must be told not to overwrite (tippecanoe does that by default),
@@ -131,6 +152,28 @@ pub fn part_path(path: &Path) -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_is_replaced_only_when_the_new_one_is_complete() {
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let folder = root.join("raw/sample");
+        create_dir_all(&root, &folder).unwrap();
+        write_atomic(&root, &folder.join("old.json"), b"old").unwrap();
+
+        // A run that fails half way: the old folder is untouched.
+        let part = start_folder_replacement(&root, &folder).unwrap();
+        write_atomic(&root, &part.join("new.json"), b"half").unwrap();
+        assert!(folder.join("old.json").exists());
+
+        // The next run starts from an empty .part and, once done, takes the old one's place.
+        let part = start_folder_replacement(&root, &folder).unwrap();
+        assert!(!part.join("new.json").exists());
+        write_atomic(&root, &part.join("new.json"), b"new").unwrap();
+        replace_folder(&root, &part, &folder).unwrap();
+        assert!(folder.join("new.json").exists() && !folder.join("old.json").exists());
+        assert!(!part.exists());
+    }
 
     #[test]
     fn refuses_symlinked_folder_below_root() {

@@ -90,6 +90,60 @@ pub fn get_json(allowed_host: &'static str, url: &str, token: &AccessToken) -> R
     Ok(ApiResponse { status, body, usage })
 }
 
+/// An error answer from the Graph API: `{"error": {"code": 10, "error_subcode": ..., "message": ...}}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphError {
+    pub code: i64,
+    pub subcode: i64,
+    pub message: String,
+}
+
+impl GraphError {
+    /// The error in an answer, if it is one.
+    pub fn in_answer(body: &serde_json::Value) -> Option<Self> {
+        let error = body.get("error")?;
+        let number = |name: &str| {
+            error
+                .get(name)
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or_default()
+        };
+        Some(Self {
+            code: number("code"),
+            subcode: number("error_subcode"),
+            message: error
+                .get("message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        })
+    }
+
+    /// A rate limit (codes 4, 17, 32, 613): wait and run again.
+    pub fn is_rate_limit(&self) -> bool {
+        matches!(self.code, 4 | 17 | 32 | 613)
+    }
+}
+
+impl fmt::Display for GraphError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "Graph API error code {}, subcode {}: {}",
+            self.code, self.subcode, self.message
+        )
+    }
+}
+
+/// The last check before saving an answer: no text that looks like it carries a token
+/// (a `paging.next` or `ad_snapshot_url` URL). Deployment rule 6.
+pub fn refuse_tokens(text: &str) -> Result<()> {
+    if text.contains("access_token") {
+        bail!("an answer contains `access_token` (a URL with our token?); nothing saved");
+    }
+    Ok(())
+}
+
 /// Percent-encodes a query parameter value: every byte except `A–Z a–z 0–9 - . _ ~`.
 /// Used for everything we put in a URL, including the paging cursor that comes back
 /// from the API, so no value can add a parameter or change the path.
@@ -113,6 +167,17 @@ mod tests {
     fn the_token_never_shows_when_printed() {
         let token = AccessToken("EAAsecret123".into());
         assert_eq!(format!("{token:?}"), "AccessToken(<hidden>)");
+    }
+
+    #[test]
+    fn graph_errors_are_read_and_tokens_refused() {
+        let body =
+            serde_json::json!({"error": {"message": "(#10) no", "code": 10, "type": "OAuthException"}});
+        let error = GraphError::in_answer(&body).unwrap();
+        assert_eq!((error.code, error.subcode, error.is_rate_limit()), (10, 0, false));
+        assert!(GraphError::in_answer(&serde_json::json!({"data": []})).is_none());
+        assert!(refuse_tokens("https://x/?access_token=EAA").is_err());
+        assert!(refuse_tokens(r#"{"data": []}"#).is_ok());
     }
 
     #[test]

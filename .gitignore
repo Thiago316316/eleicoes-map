@@ -1,3 +1,5 @@
 /target
 # Downloaded and generated data never goes into git
 /data
+# Local settings (our account ids). Only `.env.example` is committed.
+/.env

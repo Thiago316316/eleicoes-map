@@ -628,6 +628,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ingest-ig"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "files",
+ "serde_json",
+ "tables",
+]
+
+[[package]]
 name = "ingest-tse"
 version = "0.1.0"
 dependencies = [

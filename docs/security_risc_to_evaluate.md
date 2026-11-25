@@ -36,11 +36,19 @@ don't deploy until it's fixed.
    go in environment variables or a secrets manager, used only by the `ingest-*` jobs, never by the site.
    The token also hides inside API responses: `paging.next` URLs (and `ad_snapshot_url`) contain it.
    How `ingest-ads fetch-sample` handles it (`crates/files/src/api.rs`, `crates/ingest-ads/src/ad_library_api.rs`):
-   - read only from `META_ACCESS_TOKEN`; `AccessToken` prints as `AccessToken(<hidden>)`;
+   - read only from `META_ACCESS_TOKEN`; `AccessToken` prints as `AccessToken(<hidden>)`. `just fetch-ads-sample`
+     and `just fetch-instagram-sample` ask for it with a hidden prompt (`read -rsp`) inside the recipe, so it
+     exists only while the recipe runs: never in a command, the shell history or the terminal afterwards;
    - sent in the `Authorization: Bearer` header, never in the URL, so error messages can show the URL safely;
    - `ad_snapshot_url` is never requested; pages are followed with the `after` cursor (percent-encoded),
      never with `paging.next`; raw answers are saved without the `paging` block;
-   - any answer text containing `access_token` is refused before saving.
+   - any answer text containing `access_token` is refused before saving (`files::api::refuse_tokens`);
+   - a fetch is written to `<sample>.part/` and replaces the previous one only when complete
+     (`safe_fs::start_folder_replacement` / `replace_folder`), so a wrong or expired token never deletes data.
+   `ingest-ig` follows the same rules with its own token, `META_INSTAGRAM_TOKEN`, from the second app
+   (`eleicoes-map-itgran`). Our Instagram account id is not a secret but identifies the project's account, so
+   it lives in `.env` (git-ignored, loaded by `just`), not in the repository. **No token goes in `.env`**:
+   a file on disk outlives the run; the recipes ask for tokens instead.
 7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
    validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
    In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
@@ -87,8 +95,11 @@ sends no `Digest` header. So we **cannot prove** a file is the TSE's original.
 What we do now:
 - download only from allowed hosts (default port, no redirects), over TLS with rustls. Each crate has exactly one,
   a constant in its `main.rs`: `cdn.tse.jus.br` (`ingest-tse`) and `geoftp.ibge.gov.br` (`ingest-ibge`, approved 2026-11-16);
-  `graph.facebook.com` (`ingest-ads`, `GRAPH_HOST` in `ad_library_api.rs`, 2026-11-21) goes through `files::api::get_json`,
-  with the same checks (HTTPS, that host only, no redirects, timeouts, 50 MB answer limit);
+  `graph.facebook.com` (`ingest-ads`, `GRAPH_HOST` in `ad_library_api.rs`, 2026-11-21; `ingest-ig`, in
+  `business_discovery.rs`, 2026-11-24) goes through `files::api::get_json`, with the same checks (HTTPS, that host
+  only, no redirects, timeouts, 50 MB answer limit). In `ingest-ig` the username, which comes from what candidates
+  typed for the TSE, goes inside the `fields` text, so it must match Instagram's rule (1–30 of `a–z 0–9 . _`)
+  and the paging cursor `A–Z a–z 0–9 - _ =` before use: no `(){},` can change the request;
 - check that the body is a valid ZIP before it replaces the previous file. The `zip` crate also checks each entry's CRC32;
 - record the SHA-256 in `<file>.zip.meta.json`. If someone ever questions our numbers,
   we can say exactly which file they came from, and compare it with a copy downloaded elsewhere.

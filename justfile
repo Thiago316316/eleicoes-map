@@ -1,5 +1,10 @@
 # Project commands. `just` alone lists them; `just check` holds the data checks.
 
+# Loads `.env` (git-ignored) into every recipe's environment, if it exists. It holds settings
+# that identify our accounts but aren't secrets (see `.env.example`). Tokens never go there:
+# the fetch recipes ask for them (security rule 6).
+set dotenv-load
+
 # DuckDB checks on the Parquet tables (tools/check.just).
 mod check 'tools/check.just'
 
@@ -19,10 +24,31 @@ ingest-ads:
     cargo run --release -p ingest-ads
 
 # Step 9b: the sample race's ads from the Ad Library API -> data/raw/meta/ads/ (needs ingest-ads first).
-# The token is read only from the environment, never typed in a command:
-#   read -rs META_ACCESS_TOKEN && export META_ACCESS_TOKEN
+# Asks for the token (app eleicoes-map) and starts: paste it at the prompt, nothing shows.
 fetch-ads-sample:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The token lives only in this recipe's process: not in the shell history, the screen,
+    # a file, or the terminal after it ends. A token already exported is used as is.
+    if [[ -z "${META_ACCESS_TOKEN:-}" ]]; then
+        read -rsp "Paste the Ad Library token (app eleicoes-map), then Enter: " META_ACCESS_TOKEN
+        echo
+        export META_ACCESS_TOKEN
+    fi
     cargo run --release -p ingest-ads -- fetch-sample
+
+# Step 10a: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/.
+# Asks for the token (app eleicoes-map-itgran) and starts: paste it at the prompt, nothing shows.
+fetch-instagram-sample:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same as fetch-ads-sample: the token exists only while this recipe runs.
+    if [[ -z "${META_INSTAGRAM_TOKEN:-}" ]]; then
+        read -rsp "Paste the Instagram token (app eleicoes-map-itgran), then Enter: " META_INSTAGRAM_TOKEN
+        echo
+        export META_INSTAGRAM_TOKEN
+    fi
+    cargo run --release -p ingest-ig
 
 # Build data/site/, the only folder ever deployed (needs both ingests first).
 build-site:

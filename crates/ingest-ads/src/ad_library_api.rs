@@ -17,7 +17,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use files::api::{self, AccessToken};
+use files::api::{self, AccessToken, GraphError};
 use files::safe_fs;
 use serde_json::{Value, json};
 
@@ -82,15 +82,14 @@ struct AnswerPage {
 }
 
 /// Fetches every ad of `page_ids` in the sample's dates and saves the answers.
-/// The sample's folder is emptied first, so it always holds one complete fetch.
+/// The sample's folder is replaced only when every answer has been saved.
 /// Returns the number of ads saved.
 pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<usize> {
     let token = AccessToken::from_environment(TOKEN_VARIABLE)?;
     let folder = root.join("raw/meta/ads").join(sample.name);
-    if folder.exists() {
-        safe_fs::remove_dir_all(root, &folder)?;
-    }
-    safe_fs::create_dir_all(root, &folder)?;
+    // Written to `<sample>.part/` and swapped in at the end: a failed run (wrong or
+    // expired token, rate limit) keeps the previous fetch.
+    let part = safe_fs::start_folder_replacement(root, &folder)?;
 
     let mut ads_saved = 0;
     for (request_index, request_pages) in page_ids.chunks(PAGES_PER_REQUEST).enumerate() {
@@ -101,7 +100,7 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
             }
             let url = ads_archive_url(request_pages, sample, cursor.as_deref());
             let response = api::get_json(GRAPH_HOST, &url, &token)?;
-            let page = read_answer(response.status, &response.body)?;
+            let page: AnswerPage = read_answer(response.status, &response.body)?;
             let saved = json!({
                 "request": {
                     "search_page_ids": request_pages,
@@ -113,8 +112,8 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
                 "data": page.ads,
             });
             let text = serde_json::to_string_pretty(&saved)?;
-            refuse_tokens(&text)?;
-            let path = folder.join(format!(
+            api::refuse_tokens(&text)?;
+            let path = part.join(format!(
                 "request_{:02}_answer_{:03}.json",
                 request_index + 1,
                 answer_index + 1
@@ -144,6 +143,7 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
             }
         }
     }
+    safe_fs::replace_folder(root, &part, &folder)?;
     println!("saved {ads_saved} ads in {}", folder.display());
     Ok(ads_saved)
 }
@@ -179,23 +179,15 @@ fn ads_archive_url(page_ids: &[u64], sample: &Sample, after: Option<&str>) -> St
 /// Checks an answer and takes out the ads and the next cursor. The `paging` block
 /// (whose `next` URL holds the token) is read for the cursor and then dropped.
 fn read_answer(status: u16, body: &Value) -> Result<AnswerPage> {
-    if let Some(error) = body.get("error") {
-        let code = error.get("code").and_then(Value::as_i64).unwrap_or_default();
-        let subcode = error
-            .get("error_subcode")
-            .and_then(Value::as_i64)
-            .unwrap_or_default();
-        let message = error.get("message").and_then(Value::as_str).unwrap_or_default();
-        let hint = match code {
+    if let Some(error) = GraphError::in_answer(body) {
+        let hint = match error.code {
             190 => "the token expired or is invalid: make a new one in the Graph API Explorer",
-            4 | 17 | 32 | 613 => "rate limit: wait (an hour is usually enough) and run again",
-            10 if subcode == 2_332_002 => "identity confirmation at facebook.com/ads/library/api",
             1 => "Meta asked for less data per answer: lower ADS_PER_RESPONSE",
+            10 if error.subcode == 2_332_002 => "identity confirmation at facebook.com/ads/library/api",
+            _ if error.is_rate_limit() => "rate limit: wait (an hour is usually enough) and run again",
             _ => "see Meta's error code list",
         };
-        bail!(
-            "Ad Library API error (HTTP {status}) code {code}, subcode {subcode}: {message}\n  hint: {hint}"
-        );
+        bail!("Ad Library API (HTTP {status}): {error}\n  hint: {hint}");
     }
     let ads = body
         .get("data")
@@ -210,14 +202,6 @@ fn read_answer(status: u16, body: &Value) -> Result<AnswerPage> {
         .filter(|cursor| !cursor.is_empty() && !ads.is_empty())
         .map(str::to_owned);
     Ok(AnswerPage { ads, next_cursor })
-}
-
-/// The last check before saving: no text that looks like it carries a token.
-fn refuse_tokens(text: &str) -> Result<()> {
-    if text.contains("access_token") {
-        bail!("an answer contains `access_token` (a URL with our token?); nothing saved");
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -276,11 +260,5 @@ mod tests {
         let error = read_answer(400, &body).unwrap_err().to_string();
         assert!(error.contains("code 190") && error.contains("expired"), "{error}");
         assert!(read_answer(200, &json!({"something": 1})).is_err());
-    }
-
-    #[test]
-    fn text_with_a_token_is_never_saved() {
-        assert!(refuse_tokens(r#"{"ad_snapshot_url": "https://www.facebook.com/ads/archive/render_ad/?id=1&access_token=EAA"}"#).is_err());
-        assert!(refuse_tokens(r#"{"data": []}"#).is_ok());
     }
 }

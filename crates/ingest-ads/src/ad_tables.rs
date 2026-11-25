@@ -93,7 +93,9 @@ pub fn sample_folders(root: &Path) -> Result<Vec<PathBuf>> {
     let mut samples = Vec::new();
     for entry in fs::read_dir(&folder).with_context(|| format!("reading {}", folder.display()))? {
         let path = entry?.path();
-        if path.is_dir() {
+        // `<sample>.part` is a fetch still running or one that failed: not read.
+        let unfinished = path.extension().is_some_and(|extension| extension == "part");
+        if path.is_dir() && !unfinished {
             samples.push(path);
         }
     }
