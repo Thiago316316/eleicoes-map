@@ -339,6 +339,79 @@ mod tests {
         );
     }
 
+    /// The API ad tables: `None` bounds (top bucket), `None` candidate, and float shares.
+    #[test]
+    fn political_ads_read_back_equal() {
+        use crate::meta::{AdDeliveryByRegion, AdDemographic, AdvertiserLinkMethod, PoliticalAd};
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let linked = PoliticalAd {
+            ad_id: 860_512_573_792_126,
+            sample: "president_2026_round_2".into(),
+            page_id: 156_951_837_773_645,
+            page_name: "Flavio Bolsonaro".into(),
+            disclaimer: Some("ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into()),
+            candidate_id: Some(280_002_551_544),
+            link_method: Some(AdvertiserLinkMethod::CandidateName),
+            creation_date: "2026-10-22".into(),
+            delivery_start_date: "2026-10-22".into(),
+            delivery_stop_date: Some("2026-10-24".into()),
+            spend_lower_reais: Some(150_000),
+            spend_upper_reais: Some(174_999),
+            impressions_lower: Some(1_000_000),
+            impressions_upper: None,
+            audience_size_lower: Some(1_000_001),
+            audience_size_upper: None,
+            platforms: "facebook,instagram".into(),
+            languages: "pt".into(),
+        };
+        let party = PoliticalAd {
+            ad_id: 1,
+            disclaimer: Some("Partido dos Trabalhadores".into()),
+            candidate_id: None,
+            link_method: None,
+            delivery_stop_date: None,
+            spend_lower_reais: None,
+            spend_upper_reais: None,
+            languages: String::new(),
+            ..linked.clone()
+        };
+        let region = AdDeliveryByRegion {
+            ad_id: 1,
+            region_name: "Rivera Department".into(),
+            state_abbreviation: None,
+            impression_share: 0.000_001,
+        };
+        let demographic = AdDemographic {
+            ad_id: 1,
+            age_range: "65+".into(),
+            gender: "unknown".into(),
+            impression_share: 0.25,
+        };
+        let mut sink = ParquetSink::<PoliticalAd>::for_table(&root, 2026).unwrap();
+        sink.push(&linked).unwrap();
+        sink.push(&party).unwrap();
+        sink.finish().unwrap();
+        let mut sink = ParquetSink::<AdDeliveryByRegion>::for_table(&root, 2026).unwrap();
+        sink.push(&region).unwrap();
+        sink.finish().unwrap();
+        let mut sink = ParquetSink::<AdDemographic>::for_table(&root, 2026).unwrap();
+        sink.push(&demographic).unwrap();
+        sink.finish().unwrap();
+        assert_eq!(
+            crate::read_all::<PoliticalAd>(&root, 2026).unwrap(),
+            vec![linked, party]
+        );
+        assert_eq!(
+            crate::read_all::<AdDeliveryByRegion>(&root, 2026).unwrap(),
+            vec![region]
+        );
+        assert_eq!(
+            crate::read_all::<AdDemographic>(&root, 2026).unwrap(),
+            vec![demographic]
+        );
+    }
+
     /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
     #[test]
     fn candidate_reads_back_with_nulls() {

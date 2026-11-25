@@ -167,6 +167,45 @@ Built by `ingest-ads` from `FacebookAdLibraryReport_<date>_BR_lifelong.zip`, dow
 | `state_abbreviation` | (file name) | `São Paulo (state)` → `SP`...; null for `Unknown` |
 | `spend_lower_reais`, `spend_upper_reais` | `Amount spent (BRL)` | Among people in that state |
 
+### `ads_<year>` (view `ads`), from the Ad Library API answers in `data/raw/meta/ads/<sample>/`
+
+Built by `ingest-ads` (step 9c) from the answers `just fetch-ads-sample` saved. Every number is a range; an upper
+bound is null for Meta's top bucket (1,000,000+), and spend/impressions are null on the few ads published without them.
+
+| Column | API field | Meaning |
+|---|---|---|
+| `ad_id` | `id` | Meta's ad id ("Library ID") |
+| `sample` | (folder name) | Which fetch it came from, e.g. `president_2026_round_2` |
+| `page_id`, `page_name` | `page_id`, `page_name` | The page that ran it |
+| `disclaimer` | `bylines` | "Paid for by" text; joins with `candidate_advertisers.disclaimer` |
+| `candidate_id`, `link_method` | (computed) | Candidate named by the disclaimer, same rules as the Report; null for a party or other payer |
+| `creation_date`, `delivery_start_date`, `delivery_stop_date` | `ad_creation_time`, `ad_delivery_start_time`, `ad_delivery_stop_time` | ISO dates |
+| `spend_lower_reais`, `spend_upper_reais` | `spend` | Whole reais (`currency` checked to be BRL) |
+| `impressions_lower`, `impressions_upper` | `impressions` | |
+| `audience_size_lower`, `audience_size_upper` | `estimated_audience_size` | People the targeting could reach |
+| `platforms` | `publisher_platforms` | Comma-separated: `facebook,instagram,threads` |
+| `languages` | `languages` | Comma-separated: `pt` |
+
+Not requested: `ad_snapshot_url` (contains the access token, security rule 6) and the ad texts (decision for step 12).
+
+### `ad_delivery_by_region_<year>` (view `ad_delivery_by_region`), from `delivery_by_region`
+
+| Column | API field | Meaning |
+|---|---|---|
+| `ad_id` | | Joins with `ads` |
+| `region_name` | `region` | As published: `São Paulo (state)`, `Unknown`, `Rivera Department` (Uruguay) |
+| `state_abbreviation` | (computed) | `SP`...; null for `Unknown` and regions abroad |
+| `impression_share` | `percentage` | 0–1, adds up to 1 per ad |
+
+### `ad_demographics_<year>` (view `ad_demographics`), from `demographic_distribution`
+
+| Column | API field | Meaning |
+|---|---|---|
+| `ad_id` | | Joins with `ads` |
+| `age_range` | `age` | `18-24` … `65+`, `Unknown` |
+| `gender` | `gender` | `female`, `male`, `unknown` |
+| `impression_share` | `percentage` | 0–1, adds up to 1 per ad |
+
 ## IBGE table (`data/processed/ibge/`)
 
 ### `municipalities_<mesh year>` (view `municipalities`), from `BR_Municipios_<year>.dbf`

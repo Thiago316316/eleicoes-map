@@ -30,3 +30,11 @@ CREATE OR REPLACE VIEW candidate_advertisers AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/candidate_advertisers_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW candidate_advertiser_spend_by_state AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/candidate_advertiser_spend_by_state_' || getenv('YEAR') || '.parquet');
+-- Ads from the Ad Library API (ingest-ads, step 9c), one row per ad; ranges as lower/upper.
+-- ad_delivery_by_region and ad_demographics join on ad_id; ads join candidates on candidate_id.
+CREATE OR REPLACE VIEW ads AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/ads_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW ad_delivery_by_region AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/ad_delivery_by_region_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW ad_demographics AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/ad_demographics_' || getenv('YEAR') || '.parquet');

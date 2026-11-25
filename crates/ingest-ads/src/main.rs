@@ -14,6 +14,7 @@
 //! Security measures: see docs/security_risc_to_evaluate.md (#11 for privacy, rule 6 for the token).
 
 mod ad_library_api;
+mod ad_tables;
 mod disclaimer_matching;
 mod report_files;
 
@@ -23,7 +24,10 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 use tables::ParquetSink;
-use tables::meta::{AdvertiserLinkMethod, CandidateAdvertiser, CandidateAdvertiserSpendByState};
+use tables::meta::{
+    AdDeliveryByRegion, AdDemographic, AdvertiserLinkMethod, CandidateAdvertiser,
+    CandidateAdvertiserSpendByState, PoliticalAd,
+};
 use tables::tse::{CampaignExpense, Candidate};
 
 use disclaimer_matching::{CampaignCandidate, DisclaimerMatch, DisclaimerMatcher};
@@ -204,6 +208,52 @@ fn link_report(root: &Path) -> Result<()> {
     sink.finish()?;
 
     print_summary(&counts, &advertisers, &candidates_by_page);
+
+    // Step 9c: the ads fetched so far (step 9b), linked by the same rules.
+    write_ad_tables(&root, &matcher)?;
+    Ok(())
+}
+
+/// The raw API answers of every sample → `ads`, `ad_delivery_by_region`, `ad_demographics`.
+/// Skipped (with a note) when nothing has been fetched yet.
+fn write_ad_tables(root: &Path, matcher: &DisclaimerMatcher) -> Result<()> {
+    let samples = ad_tables::sample_folders(root)?;
+    if samples.is_empty() {
+        println!("no API answers in data/raw/meta/ads/ yet (just fetch-ads-sample): ad tables not written");
+        return Ok(());
+    }
+    let rows = ad_tables::read_samples(&samples, matcher)?;
+    let mut sink = ParquetSink::<PoliticalAd>::for_table(root, ELECTION_YEAR)?;
+    for political_ad in &rows.ads {
+        sink.push(political_ad)?;
+    }
+    sink.finish()?;
+    let mut sink = ParquetSink::<AdDeliveryByRegion>::for_table(root, ELECTION_YEAR)?;
+    for region in &rows.regions {
+        sink.push(region)?;
+    }
+    sink.finish()?;
+    let mut sink = ParquetSink::<AdDemographic>::for_table(root, ELECTION_YEAR)?;
+    for demographic in &rows.demographics {
+        sink.push(demographic)?;
+    }
+    sink.finish()?;
+
+    let linked = rows
+        .ads
+        .iter()
+        .filter(|political_ad| political_ad.candidate_id.is_some())
+        .count();
+    println!(
+        "{} ads from {} samples: {linked} linked to a candidate by their disclaimer, {} not; {} repeated ads skipped",
+        rows.ads.len(),
+        samples.len(),
+        rows.ads.len() - linked,
+        rows.repeated_ads
+    );
+    for (region, ads) in &rows.regions_without_state {
+        println!("  region without a state: {region:?} ({ads} ads)");
+    }
     Ok(())
 }
 

@@ -85,3 +85,48 @@ LEFT JOIN declared_meta_spend USING (candidate_id)
 JOIN (SELECT DISTINCT candidate_id, ballot_name, office_name, state_abbreviation FROM candidates) AS candidates
     USING (candidate_id)
 ORDER BY report_reais DESC LIMIT 15;
+
+-- API ads (step 9c). They cover only the sample pages fetched so far.
+
+-- 8. Size, and links by disclaimer. Unlinked ads are other advertisers on a candidate's
+--    page (a party) or a disclaimer the rules can't read.
+SELECT sample, count(*) AS ads, count(*) FILTER (WHERE candidate_id IS NOT NULL) AS linked_ads,
+       count(DISTINCT page_id) AS pages, sum(spend_lower_reais) AS spend_lower_reais,
+       sum(spend_upper_reais) AS spend_upper_reais,
+       count(*) FILTER (WHERE spend_lower_reais IS NULL) AS ads_without_spend,
+       count(*) FILTER (WHERE ad_id NOT IN (SELECT ad_id FROM ad_delivery_by_region)) AS ads_without_regions
+FROM ads GROUP BY ALL ORDER BY sample;
+
+-- 9. Shares add up to 1 per ad. Expect 0 in both columns (allowing rounding).
+SELECT
+    (SELECT count(*) FROM (SELECT ad_id FROM ad_delivery_by_region GROUP BY ad_id
+        HAVING abs(sum(impression_share) - 1) > 0.001)) AS region_shares_not_1,
+    (SELECT count(*) FROM (SELECT ad_id FROM ad_demographics GROUP BY ad_id
+        HAVING abs(sum(impression_share) - 1) > 0.001)) AS demographic_shares_not_1;
+
+-- 10. API against the Report, per page and disclaimer. Expect the same ad count, and the
+--     Report's spend within the sum of the API's ranges (true for every row on 2026-11-21).
+SELECT ads.page_name, ads.disclaimer, count(*) AS api_ads, any_value(report.ad_count) AS report_ads,
+       sum(ads.spend_lower_reais) AS api_lower_reais, any_value(report.spend_lower_reais) AS report_reais,
+       sum(ads.spend_upper_reais) AS api_upper_reais,
+       any_value(report.spend_lower_reais) BETWEEN sum(ads.spend_lower_reais) AND sum(ads.spend_upper_reais)
+           AS report_within_range
+FROM ads
+LEFT JOIN candidate_advertisers AS report USING (page_id, disclaimer)
+GROUP BY ALL ORDER BY api_ads DESC;
+
+-- 11. Spend per state, two ways, for the linked API ads: each ad's spend range times its
+--     share of impressions in the state, against the Report's spend in that state. They are
+--     different measures (a share of impressions is not a share of spend), so this shows how
+--     close they come, not an equality.
+SELECT ads.candidate_id, regions.state_abbreviation,
+       round(sum(ads.spend_lower_reais * regions.impression_share)) AS api_lower_reais,
+       round(sum(ads.spend_upper_reais * regions.impression_share)) AS api_upper_reais,
+       any_value(report.report_reais) AS report_reais
+FROM ads
+JOIN ad_delivery_by_region AS regions USING (ad_id)
+LEFT JOIN (SELECT candidate_id, state_abbreviation, sum(spend_lower_reais) AS report_reais
+           FROM candidate_advertiser_spend_by_state GROUP BY ALL) AS report
+    USING (candidate_id, state_abbreviation)
+WHERE ads.candidate_id IS NOT NULL AND regions.state_abbreviation IN ('SP', 'MG', 'RJ', 'BA', 'RR')
+GROUP BY ALL ORDER BY ads.candidate_id, report_reais DESC;

@@ -29,7 +29,8 @@ const REGIONS_FOLDER: &str = "regions";
 
 /// The Report's region names (from the file names in `regions/`) and our state
 /// abbreviations. `Unknown` is people Meta couldn't place: stored as no state.
-const REGION_STATES: &[(&str, Option<&str>)] = &[
+/// The API's `delivery_by_region` uses the same names.
+pub(crate) const REGION_STATES: &[(&str, Option<&str>)] = &[
     ("Acre (state)", Some("AC")),
     ("Alagoas", Some("AL")),
     ("Amapá", Some("AP")),
