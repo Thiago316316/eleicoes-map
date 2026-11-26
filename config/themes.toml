@@ -1,6 +1,15 @@
-# Themes: the words that count as each theme (docs/CORRELATIONS.md §2.1).
-# Hand-written: edit freely. A post or ad "has" a theme when its caption or ad text contains at
-# least one of the theme's terms. The site shows each list, so anyone can check what was counted.
+# Themes and bubbles: the words the engine counts (docs/CORRELATIONS.md §2.1). Hand-written: edit freely.
+#
+# Every term has two labels:
+# - its THEME (what it is about: religion, democracy, workers...): the table it sits in;
+# - its BUBBLE (which political public it engages): the list it sits in, inside that table.
+#   `bolsonarist`, `leftist`, `populist` are the bubbles (defined in [bubbles] below);
+#   `unlabeled` is "not classified yet" (not "neutral": a judgment nobody has made);
+#   `ambiguous` is for double-meaning words ("graças a deus" is often just an expression, "mercado" is also a
+#   shop). They're counted separately, so a chart can show a theme with and without them before we decide.
+#
+# A post or ad "has" a theme or a bubble when its caption or ad text contains one of its terms. A post can have
+# several of each. The site shows every list, so anyone can check what was counted, and under which label.
 #
 # How the engine reads a term (step 12):
 # - Case and accents don't matter: "Fé", "fe" and "FÉ" are the same term.
@@ -9,20 +18,47 @@
 # - A term with spaces is a phrase: matched word by word, in order ("salário mínimo").
 #   Phrases are matched before single words.
 # - "#tag" matches that hashtag only; an emoji matches that emoji.
-# - A post can have several themes, and a term can be in several themes ("creche": women and education).
+# - A term can be in several themes ("creche": women and education), but it has ONE bubble in the whole
+#   file. The engine stops if the same term gets two bubbles.
 #
-# Watch out for words with two meanings ("graças a deus" is often just an expression, "mercado" is also a
-# shop). Ambiguous terms go in `ambiguous`: they're counted separately, so a chart can show the theme with
-# and without them before we decide.
+# `label` and `description` are what the site shows, so they're in Portuguese; keys stay in English (code
+# names).
 
-version = 1
+version = 2
+
+# ── Why the bubbles (the author's justification) ────────────────────────────────────────────────────
+# I defined them from the social impression only. Despite things being similar, like "bolsa família" and
+# "minha casa minha vida", "bolsa família" has populist returns (people see it as bad if someone says they will
+# remove it, even if it's 100% fake and that person never talked about it); "minha casa minha vida" doesn't.
+# Same for the leftist and bolsonarist ones: the central guiding line is the returns a term brings.
+# "Anistia para o Bolsonaro" brings more bolsonarist returns than "combate à corrupção"; LGBTQIA brings more
+# leftist returns than women's right to their own bathroom. Returns = engagement of the public of those
+# political bubbles. My feel is the source of truth.
+#
+# So a bubble label is a HYPOTHESIS about engagement, and the engine can test it (CORRELATIONS.md §2.1): do posts
+# with a bubble's terms get more engagement on the accounts of that bubble?
+
+[bubbles.bolsonarist]
+label = "Bolsonarista"
+description = """Em geral à direita, mas mais bolsonarista do que político em si. Inclui termos menos positivos para a direita como um todo, mas positivos para o bolsonarismo ("anistia" para Bolsonaro)."""
+
+[bubbles.leftist]
+label = "Esquerda"
+description = "Alinhado à esquerda histórica e ao progressismo de estilo americano."
+
+[bubbles.populist]
+label = "Populista"
+description = """Ser contra o que pareceria ruim para o povo no momento, de qualquer lado político. A "escala 6x1" começou como pauta de esquerda e terminou como puro populismo: até políticos de esquerda (Flávio Dino) agiram contra, porque o objetivo era só parecer bem para o povo na eleição."""
+
+# There's no "apolitical" bubble (removed 2026-11-26): it isn't a real discourse, and the "I'm a common person"
+# or "I solve problems" talk fits under populism.
 
 # ── Religion ─────────────────────────────────────────────────────────────────────────────────────────
 # One general theme plus three narrower ones, so "religion" can be split by tradition.
 
 [themes.religion]
 label = "Religião"
-terms = [
+unlabeled = [
     "deus", "jesus", "cristo", "senhor jesus", "espírito santo", "fé", "oração", "orar", "rezar", "bíblia",
     "igreja", "cristão", "amém", "aleluia", "abençoar", "bênção", "glória a deus", "milagre", "salmo",
     "versículo", "louvor", "culto", "pastor", "padre", "bispo", "#deusacimadetodos", "🙏", "✝️", "⛪",
@@ -31,23 +67,26 @@ ambiguous = ["graças a deus", "se deus quiser", "deus abençoe", "fiel"]
 
 [themes.evangelical]
 label = "Evangélicos"
-terms = [
-    "evangélico", "evangelho", "crente", "assembleia de deus", "universal", "batista", "presbiteriano",
-    "pentecostal", "neopentecostal", "marcha para jesus", "gospel", "missionário",
+# All bolsonarist: more because it's the only political group that embraces them than anything else.
+bolsonarist = [
+    "evangélico", "evangelho", "crente", "assembleia de deus", "batista", "presbiteriano",
+    "pentecostal", "neopentecostal", "marcha para jesus", "gospel",
 ]
 # "universal" is also an adjective; "ministério" is also a government ministry.
 ambiguous = ["universal", "ministério"]
 
 [themes.catholic]
 label = "Católicos"
-terms = [
+# Almost apolitical in engagement terms: no bubble.
+unlabeled = [
     "católico", "missa", "papa", "nossa senhora", "aparecida", "santuário", "terço", "rosário",
     "cnbb", "paróquia", "romaria", "círio de nazaré",
 ]
 
 [themes.afro_brazilian_religion]
 label = "Religiões de matriz africana"
-terms = [
+# All leftist.
+leftist = [
     "candomblé", "umbanda", "terreiro", "orixá", "iemanjá", "matriz africana", "intolerância religiosa",
 ]
 
@@ -55,140 +94,165 @@ terms = [
 
 [themes.democracy]
 label = "Democracia e instituições"
-terms = [
-    "democracia", "democrático", "estado de direito", "constituição", "golpe", "ditadura", "8 de janeiro",
-    "stf", "supremo", "tse", "urna eletrônica", "voto impresso", "fraude eleitoral", "instituições",
-    "anistia", "#semanistia",
+# Brazilian specifics: "voto impresso" is about democracy, but in Brazil today it's a weapon to question
+# democracy (bolsonarist); "ditadura" is a weapon to ostracize right-wing politicians (leftist).
+bolsonarist = [
+    "voto impresso", "anistia",
+    "fraude eleitoral", # 
+]
+leftist = [
+    "ditadura",
+    "golpe", "8 de janeiro", "#semanistia", # 
+]
+unlabeled = [
+    "democracia", "democrático", "estado de direito", "constituição", "stf", "supremo", "tse",
+    "urna eletrônica", "instituições",
 ]
 ambiguous = ["liberdade", "justiça"]
 
 [themes.free_speech]
 label = "Liberdade de expressão e censura"
-terms = [
-    "liberdade de expressão", "censura", "censurado", "regulação das redes", "fake news", "desinformação",
-    "big techs", "pl das fake news", "moraes",
+bolsonarist = [
+    "liberdade de expressão", "moraes",
+    "censura", "censurado", 
 ]
+leftist = ["regulação das redes", "fake news", "desinformação"]
+unlabeled = ["big techs", "pl das fake news"]
 
 [themes.corruption]
 label = "Corrupção"
-terms = [
-    "corrupção", "corrupto", "ladrão", "propina", "lava jato", "mensalão", "petrolão", "rachadinha",
-    "desvio", "roubo", "cpi", "investigação", "polícia federal",
-]
+# TO CONFIRM (the direction of the label): here the scandals sit in the bubble they BELONG to ("mensalão",
+# "petrolão" were PT's; "rachadinha" was Flávio's). By the "returns" rule they'd swap: "mensalão" engages the
+# bolsonarist public, which uses it against the left. See the open question in CORRELATIONS.md §2.1.
+leftist = ["ladrão", "propina", "lava jato", "mensalão", "petrolão"]
+bolsonarist = ["rachadinha", "desvio", "roubo"]
+unlabeled = ["corrupção", "corrupto", "cpi", "investigação", "polícia federal"]
 
 [themes.patriotism]
 label = "Pátria e nação"
-terms = [
-    "pátria", "patriota", "brasil acima de tudo", "nação", "soberania", "bandeira do brasil",
-    "verde e amarelo", "🇧🇷", "#brasilacimadetudo",
+bolsonarist = [
+    "patriota", "brasil acima de tudo", "bandeira do brasil", "verde e amarelo", "🇧🇷", "#brasilacimadetudo",
 ]
+leftist = ["nação", "soberania"]
+unlabeled = ["pátria"]
 
 [themes.foreign_policy]
 label = "Política externa"
-terms = [
-    "estados unidos", "trump", "china", "venezuela", "maduro", "argentina", "milei", "brics", "tarifa",
-    "tarifaço", "itamaraty", "mercosul", "israel", "palestina", "gaza", "ucrânia", "rússia",
-]
+bolsonarist = ["estados unidos", "trump", "venezuela", "maduro", "argentina", "milei", "israel"]
+leftist = ["china", "brics", "tarifa", "tarifaço", "itamaraty", "mercosul", "palestina", "gaza"]
+unlabeled = ["ucrânia", "rússia"]
 
 # ── Economy and work ────────────────────────────────────────────────────────────────────────────────
 
 [themes.workers]
 label = "Trabalhadores e direitos trabalhistas"
-terms = [
-    "trabalhador", "trabalhadora", "direitos dos trabalhadores", "direitos trabalhistas", "clt",
-    "carteira assinada", "salário mínimo", "aumento real", "sindicato", "greve", "aposentadoria",
-    "aposentado", "inss", "escala 6x1", "fim da escala 6x1", "jornada de trabalho", "emprego",
-    "desemprego", "uber", "entregador", "aplicativo",
+leftist = [
+    "trabalhador", "trabalhadora", "direitos dos trabalhadores", "direitos trabalhistas", "clt", "sindicato",
+    "greve",
 ]
+populist = [
+    "salário mínimo", "aposentadoria", "aposentado", "inss", "escala 6x1", "fim da escala 6x1",
+    "jornada de trabalho", "emprego", "desemprego",
+]
+unlabeled = ["carteira assinada", "aumento real", "uber", "entregador", "aplicativo"]
 
 [themes.social_programs]
 label = "Programas sociais"
-terms = [
-    "bolsa família", "auxílio", "auxílio brasil", "pé-de-meia", "minha casa minha vida", "farmácia popular",
-    "gás do povo", "luz para todos", "desenrola", "fome", "mapa da fome", "cesta básica", "programa social",
+populist = [
+    "bolsa família", "auxílio", "auxílio brasil", "gás do povo", "luz para todos", "desenrola",
+    "cesta básica",
+]
+leftist = [
+    "pé-de-meia", "mapa da fome", "programa social",
+    "farmácia popular", "fome", "minha casa minha vida",
 ]
 
 [themes.economy]
 label = "Economia, impostos e preços"
-terms = [
-    "economia", "inflação", "preço", "custo de vida", "imposto", "isenção do imposto de renda",
-    "imposto de renda", "reforma tributária", "juros", "taxa selic", "banco central", "dólar", "pib",
-    "dívida pública", "gastos públicos", "arcabouço fiscal", "empreendedor", "empresário",
-    "pequeno empresário", "mei", "pix",
-]
+bolsonarist = ["imposto", "gastos públicos", "dívida pública", "empreendedor", "pequeno empresário", "mei", "pix"]
+# Leftist: the government's fight with the Central Bank over interest rates, and its tax reform.
+leftist = ["juros", "taxa selic", "banco central", "reforma tributária"]
+# Populist: what people feel in their pocket, said by any side.
+populist = ["custo de vida", "preço", "inflação", "isenção do imposto de renda", "imposto de renda"]
+unlabeled = ["economia", "dólar", "pib", "arcabouço fiscal", "empresário"]
 ambiguous = ["mercado", "gasolina", "picanha"]
 
 [themes.agribusiness]
 label = "Agronegócio e campo"
-terms = [
-    "agro", "agronegócio", "produtor rural", "fazendeiro", "agricultor", "agricultura familiar", "safra",
-    "pecuária", "invasão de terra", "mst", "reforma agrária", "marco temporal", "plano safra", "🌾", "🚜",
+bolsonarist = [
+    "agro", "agronegócio", "produtor rural", "fazendeiro", "pecuária", "invasão de terra", "marco temporal", "🚜",
 ]
-
+leftist = ["agricultura familiar", "mst", "reforma agrária"]
+unlabeled = ["agricultor", "safra", "plano safra", "🌾"]
 # ── Security and moral values ───────────────────────────────────────────────────────────────────────
 
 [themes.security]
 label = "Segurança pública"
-terms = [
-    "segurança pública", "violência", "crime", "criminoso", "bandido", "facção", "crime organizado",
-    "pcc", "comando vermelho", "milícia", "tráfico", "drogas", "polícia", "policial", "arma",
-    "porte de arma", "posse de arma", "cpac", "pena de morte", "maioridade penal", "prisão",
+bolsonarist = [
+    "bandido", "arma", "porte de arma", "posse de arma", "cpac", "pena de morte", "maioridade penal",
+]
+leftist = ["milícia"]
+unlabeled = [
+    "segurança pública", "violência", "crime", "criminoso", "facção", "crime organizado", "pcc",
+    "comando vermelho", "tráfico", "drogas", "polícia", "policial", "prisão",
 ]
 
 [themes.family_values]
 label = "Família e costumes"
-terms = [
-    "família", "valores", "conservador", "tradicional", "ideologia de gênero", "doutrinação",
-    "escola sem partido", "crianças", "aborto", "pró-vida", "defesa da vida", "drogas não", "maconha",
+bolsonarist = [
+    "valores", "conservador", "tradicional", "ideologia de gênero", "doutrinação", "escola sem partido",
+    "aborto", "pró-vida", "defesa da vida", "drogas não",
 ]
+unlabeled = ["família", "crianças", "maconha"]
 
 [themes.women]
 label = "Mulheres"
-terms = [
-    "mulher", "mulheres", "feminicídio", "violência contra a mulher", "lei maria da penha",
-    "igualdade salarial", "mães", "maternidade", "creche",
-]
+leftist = ["feminicídio", "violência contra a mulher", "lei maria da penha", "igualdade salarial"]
+bolsonarist = [ "mães", "maternidade", "creche"]
 
 [themes.lgbt]
 label = "LGBTQIA+"
-terms = [
+# Leftist, from the author's justification above ("LGBTQIA brings more leftist returns").
+leftist = [
     "lgbt", "lgbtqia", "homofobia", "transfobia", "casamento igualitário", "pessoa trans", "🏳️‍🌈",
 ]
 ambiguous = ["orgulho"]
 
 [themes.race]
 label = "Raça e racismo"
-terms = [
-    "racismo", "antirracista", "negro", "negra", "povo negro", "consciência negra", "cotas",
-    "quilombola", "indígena", "povos indígenas", "demarcação",
+leftist = [
+    "racismo", "antirracista", "povo negro", "consciência negra", "cotas", "quilombola", "povos indígenas",
+    "demarcação",
 ]
-
+unlabeled = ["negro", "negra", "indígena"]
 # ── Public services ─────────────────────────────────────────────────────────────────────────────────
 
 [themes.health]
 label = "Saúde"
-terms = [
-    "saúde", "sus", "hospital", "médico", "mais médicos", "vacina", "fila do sus", "remédio", "upa",
-    "posto de saúde", "cirurgia", "agora tem especialistas",
-]
+leftist = ["mais médicos", "agora tem especialistas", "sus"]
+populist = ["fila do sus", "remédio", "hospital", "posto de saúde", "upa", "cirurgia"]
+unlabeled = ["saúde", "médico"]
+ambiguous = ["vacina"]
 
 [themes.education]
 label = "Educação"
-terms = [
-    "educação", "escola", "professor", "professora", "universidade", "enem", "prouni", "fies",
-    "instituto federal", "creche", "alfabetização", "ensino médio", "estudante",
+bolsonarist = ["creche"] # same bubble as in women (one bubble per term)
+leftist = ["universidade", "prouni", "fies", "instituto federal"]
+unlabeled = [
+    "educação", "escola", "professor", "professora", "enem", "alfabetização", "ensino médio",
+    "estudante",
 ]
 
 [themes.environment]
 label = "Meio ambiente"
-terms = [
+leftist = [
     "meio ambiente", "amazônia", "desmatamento", "queimada", "clima", "mudança climática", "cop30",
-    "sustentável", "energia limpa", "petróleo", "foz do amazonas", "enchente", "🌳",
+    "sustentável", "energia limpa",
 ]
+unlabeled = ["petróleo", "foz do amazonas", "enchente", "🌳"]
 
 [themes.housing_infrastructure]
 label = "Moradia e infraestrutura"
-terms = [
-    "moradia", "casa própria", "habitação", "obra", "estrada", "rodovia", "ferrovia", "saneamento",
-    "água", "transporte", "metrô", "ônibus", "pac", "transposição",
-]
+leftist = ["pac"]
+populist = ["obra", "estrada", "rodovia", "saneamento", "água", "ônibus"]
+unlabeled = ["moradia", "casa própria", "habitação", "ferrovia", "transporte", "metrô", "transposição"]

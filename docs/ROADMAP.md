@@ -130,8 +130,10 @@ Consequences for the model:
   - [ ] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
   - [ ] 11e. IBGE Censo 2022 per municipality: religion (Catholic, evangelical, none...), urban/rural, income,
     literacy. Check first that religion is published per municipality.
-  - [ ] 11f. Hand-written lists in `config/`: `themes.toml` (the words that count as each theme; first draft
-    2026-11-26: 22 themes, 307 terms, to be reviewed by hand) and `events.toml` (dated events, each with a source
+  - [ ] 11f. Hand-written lists in `config/`: `themes.toml` (the words that count as each theme, and each term's
+    bubble: bolsonarist, leftist, populist, or unlabeled; version 2, 2026-11-26: 22 themes, 317 terms,
+    114 still unlabeled; open: the direction of
+    the corruption labels) and `events.toml` (dated events, each with a source
     link).
   - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
     as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across

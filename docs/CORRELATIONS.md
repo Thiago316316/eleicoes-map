@@ -62,7 +62,8 @@ every post and ad into a list of elements, then counts them per candidate, day, 
 | Ad text | Ad Library fields `ad_creative_bodies`, `ad_creative_link_titles`, `..._descriptions` | can fetch |
 | Words | Normalize like the disclaimers: lowercase, fold accents (`católico` = `catolico`), split on non-letters | can derive |
 | Word roots | Portuguese stemming, so `evangélico`, `evangélicos` and `evangelização` share a root. Decided: a Portuguese stemmer crate (`rust-stemmers`, vendoring rules apply), not our own rules | can derive |
-| Themes | Each theme is a curated word list (`config/themes.toml`, by hand, versioned). For example: *religion* = deus, jesus, cristo, igreja, fé, oração, bíblia, evangélico, católico, culto, missa, pastor...; *democracy* = democracia, golpe, urna, stf, liberdade, ditadura...; *workers* = trabalhador, salário mínimo, clt, direitos trabalhistas, aposentadoria, sindicato...; *security*, *economy*, *corruption*, *family*, *agribusiness*, *health*, *education*, *environment* | by hand |
+| Themes | What a term is about: 22 curated word lists in `config/themes.toml` (religion, evangelical, democracy, workers, social programs, security...) | by hand |
+| Bubbles | Which political public a term engages: `bolsonarist`, `leftist`, `populist`, or `unlabeled` (same file, below) | by hand |
 | Multi-word terms | `direitos dos trabalhadores`, `salário mínimo`, `bolsa família`: matched as phrases, before single words | can derive |
 | Hashtags | `#...` in captions | can derive (needs captions) |
 | Mentions | `@...` in captions: tagged accounts | can derive (needs captions) |
@@ -73,6 +74,39 @@ every post and ad into a list of elements, then counts them per candidate, day, 
 
 Theme lists are the most subjective part of the project. They live in one file. The site shows the list behind
 every theme ("religion = these 40 words"), so anyone can check what was counted.
+
+**Two axes: theme and bubble.** Every term has a theme (what it's about) and a bubble (whose public it engages).
+The same theme splits across bubbles. In *democracy*, `voto impresso` and `anistia` are bolsonarist and `ditadura`
+is leftist. In *social programs*, `bolsa família` is populist, `pé-de-meia` leftist, and `minha casa minha vida`
+neither. The author's rule: a term belongs to the bubble whose public **engages** with it most ("returns"), not to
+the side it seems to come from. The definitions are in the file's `[bubbles]` table.
+
+- `populist`: against whatever looks bad to the people at the moment, from any side (`escala 6x1` ended there).
+  It also takes the "I'm a common person" and "I solve problems, not politics" talk (local works, hospitals). An
+  `apolitical` bubble was considered and dropped (2026-11-26): it isn't a real discourse, and it fits here.
+- `unlabeled`: not classified yet. It isn't "neutral": nobody has judged it. Its share is reported, so the chart
+  says how much of a candidate's text the labels cover.
+
+What the engine computes with bubbles:
+
+1. **Mix per candidate and week.** The share of posts (and of ads, and of ad spend) with terms of each bubble.
+   "Flávio's posts: 40% bolsonarist terms, 12% populist", and how it moves toward the 2nd round. This is the
+   headline the bubbles exist for: a candidate's *register*, separate from their topics. For example, a leftist
+   candidate drifting populist in the last weeks.
+2. **Testing the labels.** A bubble label is a hypothesis about engagement, so it can be checked: do posts with
+   bubble *X* terms get more likes/comments than the account's median, on accounts of bubble *X*? Labels that fail
+   the test are shown as such (or re-labeled), not hidden. With two candidates this is weak. It gets meaningful with
+   the governor sample (roadmap 11g) and later all candidates.
+3. **Theme × bubble.** The heatmap of which bubble each theme is spoken in, per candidate. It answers "both talk
+   about corruption, but in whose vocabulary?".
+
+On the site, a bubble is always shown as **the project's classification**, with its definition and term list one
+click away. It is never presented as a fact about the candidate or about voters.
+
+**Open (corruption):** in the author's draft, scandal names sit in the bubble they *belong to* (`mensalão`,
+`petrolão` → leftist; `rachadinha` → bolsonarist). By the "returns" rule they would swap: `mensalão` engages the
+bolsonarist public, who use it against the left. One rule for the whole file is needed. If both meanings are useful,
+the file can give a term a second label, `about = "leftist"` (the side it targets), separate from its bubble.
 
 ### 2.2 Formats
 
