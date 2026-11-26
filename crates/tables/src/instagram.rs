@@ -3,7 +3,7 @@
 //!
 //! Only accounts candidates declared to the TSE are asked about, and only public
 //! Business/Creator profiles answer. No captions or media URLs are fetched (risk #11:
-//! captions can name or show private people; a decision for step 12).
+//! captions can name or show private people; a decision for step 13).
 
 use serde::{Deserialize, Serialize};
 

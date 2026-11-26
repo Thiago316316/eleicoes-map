@@ -19,7 +19,7 @@ still be there next month. We go slowly and understand each step before the next
 
 **Goal:** take one race all the way through (ads and Instagram → tables → correlation → map) before fetching data
 for every candidate. Tables, links and correlation rules get fixed on a small sample, where a change is cheap.
-After step 12 the schema is frozen, and step 13 only adds rows.
+After step 13 the schema is frozen, and step 14 only adds rows.
 
 **What the sources give.** This comes from Meta's documentation and must be confirmed against the first real responses (9b, 10a):
 
@@ -50,7 +50,7 @@ Consequences for the model:
     descriptions name only Facebook, Meta or Instagram. Kwai (Joyo Tecnologia, R$ 5.8M) is a distant second.
     No Google at all.
   - President: Flávio Bolsonaro R$ 20.9M of boosting (R$ 18.45M to Meta directly), Lula R$ 20.0M (R$ 17.6M).
-  - This is the **money** side of step 11: exact R$, per candidate, by date. Meta's API will add where, when and to whom.
+  - This is the **money** side of step 12: exact R$, per candidate, by date. Meta's API will add where, when and to whom.
 - [ ] **9. Ads model** (`ingest-ads`)
   - [x] 9a. Meta access (2026-11-20): app `eleicoes-map` (no use case + Facebook Login), identity confirmed,
     `ads_archive` answers with a Graph API Explorer token (v27.0, `public_profile` only; no `ads_read` needed).
@@ -117,20 +117,44 @@ Consequences for the model:
   - [x] 10b. Tables `instagram/accounts` and `instagram/posts` (`ingest-ig` with no argument, offline;
     `just ingest-instagram`; the fetch recipe also runs it). Columns in `docs/columns.md`; views
     `instagram_accounts`, `instagram_posts`; checks 7–12 in `just check report instagram` (joins, repeats and
-    counts all 0). 15 accounts, 4,679 posts; likes hidden on 13. Captions: still not kept (decision for step 12, #11).
-- [ ] **11. Correlation, in DuckDB first** (`tools/sql/`), before any Rust:
+    counts all 0). 15 accounts, 4,679 posts; likes hidden on 13. Captions: fetched in step 11a; shown on the site or not: step 13 (#11).
+- [ ] **11. Fetch what the correlations need** (the inputs listed in `docs/CORRELATIONS.md`). Each fetch saves raw
+  answers and a table, like steps 9 and 10. Texts are kept in `data/raw/` and `data/processed/`, which are never
+  deployed; what the site may show of them is decided in step 13.
+  - [ ] 11a. Instagram: add `caption`, `permalink` and `children{media_type}` (carousel parts) to the posts. Test
+    once in the Explorer whether `view_count`, `collaborators` and `category` work on other accounts.
+  - [ ] 11b. Ad Library: add the ad texts (`ad_creative_bodies`, `ad_creative_link_titles`,
+    `ad_creative_link_descriptions`).
+  - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
+    see the pages around them (party, supporters).
+  - [ ] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
+  - [ ] 11e. IBGE Censo 2022 per municipality: religion (Catholic, evangelical, none...), urban/rural, income,
+    literacy. Check first that religion is published per municipality.
+  - [ ] 11f. Hand-written lists in `config/`: `themes.toml` (the words that count as each theme; first draft
+    2026-11-26: 22 themes, 307 terms, to be reviewed by hand) and `events.toml` (dated events, each with a source
+    link).
+  - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
+    as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across
+    candidates start to mean something.
+  - [ ] 11h. Look by hand at `geracaolula` and `tvcelular.com.br` (step 10a, open).
+- [ ] **12. Correlation engine** (crate `correlation-engine`; model in `docs/CORRELATIONS.md`; DuckDB first in
+  `tools/sql/`):
   - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;
   - time windows: the campaign (from 2026-08-16), up to the 1st round (2026-10-04), between rounds (to 2026-10-25);
   - cross-check: Meta spend against the "impulsionamento" (paid boosting) spending declared to the TSE
     (campaign finance dataset);
   - Instagram: posts and engagement per week, against the result.
-- [ ] **12. Show it:** `build-site` writes the correlation JSON. The map gets a state layer for ads, and the
+- [ ] **13. Show it:** `build-site` writes the correlation JSON. The map gets a state layer for ads, and the
   panel shows ads and posts per candidate. Then freeze the schema: list every column in `columns.md`, and add the new risks to the security file.
-- [ ] **13. Fetch everything:** all candidates with a username, in batches within the API rate limits,
+- [ ] **14. Fetch everything:** all candidates with a username, in batches within the API rate limits,
   fetching only what changed (like the ETag check for TSE files).
 
-**Decisions to make along the way:** which sample race; the rule for shared accounts; how to show ranges on the
-page; whether we keep captions and ad texts.
+**Decisions to make along the way:** the rule for shared accounts; how to show ranges on the page; the exact cut of
+captions and ad texts (step 13).
+
+**Decided (2026-11-26):** captions and ad texts are shown cut, with `@mentions` removed (full text only in `data/`);
+word roots through a stemmer library (`rust-stemmers`, step 12); a full chart library (ECharts or similar), with its
+weight measured, falling back to charts drawn at build time as SVG (`docs/CORRELATIONS.md` §4).
 
 ## To look at later
 
@@ -342,6 +366,6 @@ Security: [security_risc_to_evaluate.md](security_risc_to_evaluate.md). Risks 2�
   - `me/accounts?fields=name,instagram_business_account` returns our Instagram account id, `17841479914647518`. It is set in
     `.env` as `META_INSTAGRAM_ACCOUNT_ID` (git-ignored; `just` loads it; `.env.example` shows the line);
   - ⚠️ Meta marks the "login do Facebook" setup as **obsolete** (new features only go to "login unificado"). To check
-    whether the unified login offers Business Discovery, before step 13 depends on it.
+    whether the unified login offers Business Discovery, before step 14 depends on it.
 - [ ] Test Business Discovery on 50 handles; measure how far back posts page and the real hourly quota
 - [ ] Query the Ad Library for one governor race to see the state-reach data

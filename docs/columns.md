@@ -186,7 +186,7 @@ bound is null for Meta's top bucket (1,000,000+), and spend/impressions are null
 | `platforms` | `publisher_platforms` | Comma-separated: `facebook,instagram,threads` |
 | `languages` | `languages` | Comma-separated: `pt` |
 
-Not requested: `ad_snapshot_url` (contains the access token, security rule 6) and the ad texts (decision for step 12).
+Not requested: `ad_snapshot_url` (contains the access token, security rule 6) and the ad texts (decision for step 13).
 
 ### `ad_delivery_by_region_<year>` (view `ad_delivery_by_region`), from `delivery_by_region`
 

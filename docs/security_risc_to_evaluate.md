@@ -200,7 +200,7 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   candidate** (`crates/tables/src/meta.rs`); everything else stays in `data/raw/ads_report/` (git-ignored).
   `just check report ads` (query 2) checks that every row has a candidate. A page linked to a candidate can still
   be someone else's (a supporter boosting the campaign): the page name is kept for auditing, and showing it on
-  the site is a decision for step 12. The Report is downloaded by hand, so no new host or token is involved.
+  the site is a decision for step 13. The Report is downloaded by hand, so no new host or token is involved.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

@@ -1,0 +1,194 @@
+# Themes: the words that count as each theme (docs/CORRELATIONS.md §2.1).
+# Hand-written: edit freely. A post or ad "has" a theme when its caption or ad text contains at
+# least one of the theme's terms. The site shows each list, so anyone can check what was counted.
+#
+# How the engine reads a term (step 12):
+# - Case and accents don't matter: "Fé", "fe" and "FÉ" are the same term.
+# - One word is reduced to its root with the Portuguese stemmer, so write it once, in any form:
+#   "evangélico" also matches "evangélicos", "evangélica", "evangélicas".
+# - A term with spaces is a phrase: matched word by word, in order ("salário mínimo").
+#   Phrases are matched before single words.
+# - "#tag" matches that hashtag only; an emoji matches that emoji.
+# - A post can have several themes, and a term can be in several themes ("creche": women and education).
+#
+# Watch out for words with two meanings ("graças a deus" is often just an expression, "mercado" is also a
+# shop). Ambiguous terms go in `ambiguous`: they're counted separately, so a chart can show the theme with
+# and without them before we decide.
+
+version = 1
+
+# ── Religion ─────────────────────────────────────────────────────────────────────────────────────────
+# One general theme plus three narrower ones, so "religion" can be split by tradition.
+
+[themes.religion]
+label = "Religião"
+terms = [
+    "deus", "jesus", "cristo", "senhor jesus", "espírito santo", "fé", "oração", "orar", "rezar", "bíblia",
+    "igreja", "cristão", "amém", "aleluia", "abençoar", "bênção", "glória a deus", "milagre", "salmo",
+    "versículo", "louvor", "culto", "pastor", "padre", "bispo", "#deusacimadetodos", "🙏", "✝️", "⛪",
+]
+ambiguous = ["graças a deus", "se deus quiser", "deus abençoe", "fiel"]
+
+[themes.evangelical]
+label = "Evangélicos"
+terms = [
+    "evangélico", "evangelho", "crente", "assembleia de deus", "universal", "batista", "presbiteriano",
+    "pentecostal", "neopentecostal", "marcha para jesus", "gospel", "missionário",
+]
+# "universal" is also an adjective; "ministério" is also a government ministry.
+ambiguous = ["universal", "ministério"]
+
+[themes.catholic]
+label = "Católicos"
+terms = [
+    "católico", "missa", "papa", "nossa senhora", "aparecida", "santuário", "terço", "rosário",
+    "cnbb", "paróquia", "romaria", "círio de nazaré",
+]
+
+[themes.afro_brazilian_religion]
+label = "Religiões de matriz africana"
+terms = [
+    "candomblé", "umbanda", "terreiro", "orixá", "iemanjá", "matriz africana", "intolerância religiosa",
+]
+
+# ── Institutions and politics ───────────────────────────────────────────────────────────────────────
+
+[themes.democracy]
+label = "Democracia e instituições"
+terms = [
+    "democracia", "democrático", "estado de direito", "constituição", "golpe", "ditadura", "8 de janeiro",
+    "stf", "supremo", "tse", "urna eletrônica", "voto impresso", "fraude eleitoral", "instituições",
+    "anistia", "#semanistia",
+]
+ambiguous = ["liberdade", "justiça"]
+
+[themes.free_speech]
+label = "Liberdade de expressão e censura"
+terms = [
+    "liberdade de expressão", "censura", "censurado", "regulação das redes", "fake news", "desinformação",
+    "big techs", "pl das fake news", "moraes",
+]
+
+[themes.corruption]
+label = "Corrupção"
+terms = [
+    "corrupção", "corrupto", "ladrão", "propina", "lava jato", "mensalão", "petrolão", "rachadinha",
+    "desvio", "roubo", "cpi", "investigação", "polícia federal",
+]
+
+[themes.patriotism]
+label = "Pátria e nação"
+terms = [
+    "pátria", "patriota", "brasil acima de tudo", "nação", "soberania", "bandeira do brasil",
+    "verde e amarelo", "🇧🇷", "#brasilacimadetudo",
+]
+
+[themes.foreign_policy]
+label = "Política externa"
+terms = [
+    "estados unidos", "trump", "china", "venezuela", "maduro", "argentina", "milei", "brics", "tarifa",
+    "tarifaço", "itamaraty", "mercosul", "israel", "palestina", "gaza", "ucrânia", "rússia",
+]
+
+# ── Economy and work ────────────────────────────────────────────────────────────────────────────────
+
+[themes.workers]
+label = "Trabalhadores e direitos trabalhistas"
+terms = [
+    "trabalhador", "trabalhadora", "direitos dos trabalhadores", "direitos trabalhistas", "clt",
+    "carteira assinada", "salário mínimo", "aumento real", "sindicato", "greve", "aposentadoria",
+    "aposentado", "inss", "escala 6x1", "fim da escala 6x1", "jornada de trabalho", "emprego",
+    "desemprego", "uber", "entregador", "aplicativo",
+]
+
+[themes.social_programs]
+label = "Programas sociais"
+terms = [
+    "bolsa família", "auxílio", "auxílio brasil", "pé-de-meia", "minha casa minha vida", "farmácia popular",
+    "gás do povo", "luz para todos", "desenrola", "fome", "mapa da fome", "cesta básica", "programa social",
+]
+
+[themes.economy]
+label = "Economia, impostos e preços"
+terms = [
+    "economia", "inflação", "preço", "custo de vida", "imposto", "isenção do imposto de renda",
+    "imposto de renda", "reforma tributária", "juros", "taxa selic", "banco central", "dólar", "pib",
+    "dívida pública", "gastos públicos", "arcabouço fiscal", "empreendedor", "empresário",
+    "pequeno empresário", "mei", "pix",
+]
+ambiguous = ["mercado", "gasolina", "picanha"]
+
+[themes.agribusiness]
+label = "Agronegócio e campo"
+terms = [
+    "agro", "agronegócio", "produtor rural", "fazendeiro", "agricultor", "agricultura familiar", "safra",
+    "pecuária", "invasão de terra", "mst", "reforma agrária", "marco temporal", "plano safra", "🌾", "🚜",
+]
+
+# ── Security and moral values ───────────────────────────────────────────────────────────────────────
+
+[themes.security]
+label = "Segurança pública"
+terms = [
+    "segurança pública", "violência", "crime", "criminoso", "bandido", "facção", "crime organizado",
+    "pcc", "comando vermelho", "milícia", "tráfico", "drogas", "polícia", "policial", "arma",
+    "porte de arma", "posse de arma", "cpac", "pena de morte", "maioridade penal", "prisão",
+]
+
+[themes.family_values]
+label = "Família e costumes"
+terms = [
+    "família", "valores", "conservador", "tradicional", "ideologia de gênero", "doutrinação",
+    "escola sem partido", "crianças", "aborto", "pró-vida", "defesa da vida", "drogas não", "maconha",
+]
+
+[themes.women]
+label = "Mulheres"
+terms = [
+    "mulher", "mulheres", "feminicídio", "violência contra a mulher", "lei maria da penha",
+    "igualdade salarial", "mães", "maternidade", "creche",
+]
+
+[themes.lgbt]
+label = "LGBTQIA+"
+terms = [
+    "lgbt", "lgbtqia", "homofobia", "transfobia", "casamento igualitário", "pessoa trans", "🏳️‍🌈",
+]
+ambiguous = ["orgulho"]
+
+[themes.race]
+label = "Raça e racismo"
+terms = [
+    "racismo", "antirracista", "negro", "negra", "povo negro", "consciência negra", "cotas",
+    "quilombola", "indígena", "povos indígenas", "demarcação",
+]
+
+# ── Public services ─────────────────────────────────────────────────────────────────────────────────
+
+[themes.health]
+label = "Saúde"
+terms = [
+    "saúde", "sus", "hospital", "médico", "mais médicos", "vacina", "fila do sus", "remédio", "upa",
+    "posto de saúde", "cirurgia", "agora tem especialistas",
+]
+
+[themes.education]
+label = "Educação"
+terms = [
+    "educação", "escola", "professor", "professora", "universidade", "enem", "prouni", "fies",
+    "instituto federal", "creche", "alfabetização", "ensino médio", "estudante",
+]
+
+[themes.environment]
+label = "Meio ambiente"
+terms = [
+    "meio ambiente", "amazônia", "desmatamento", "queimada", "clima", "mudança climática", "cop30",
+    "sustentável", "energia limpa", "petróleo", "foz do amazonas", "enchente", "🌳",
+]
+
+[themes.housing_infrastructure]
+label = "Moradia e infraestrutura"
+terms = [
+    "moradia", "casa própria", "habitação", "obra", "estrada", "rodovia", "ferrovia", "saneamento",
+    "água", "transporte", "metrô", "ônibus", "pac", "transposição",
+]
