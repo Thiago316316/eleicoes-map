@@ -38,3 +38,10 @@ CREATE OR REPLACE VIEW ad_delivery_by_region AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/ad_delivery_by_region_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW ad_demographics AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/ad_demographics_' || getenv('YEAR') || '.parquet');
+-- Business Discovery (ingest-ig, step 10b): one row per declared username asked, and the posts
+-- fetched. Followers are a snapshot of fetched_date. Join instagram_usernames on username.
+-- The posts file only exists once something was fetched; the views fail until then.
+CREATE OR REPLACE VIEW instagram_accounts AS
+    FROM read_parquet(getenv('DATA') || '/processed/instagram/accounts_' || getenv('YEAR') || '.parquet');
+CREATE OR REPLACE VIEW instagram_posts AS
+    FROM read_parquet(getenv('DATA') || '/processed/instagram/posts_' || getenv('YEAR') || '.parquet');

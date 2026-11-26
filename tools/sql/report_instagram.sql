@@ -37,3 +37,52 @@ ORDER BY candidates DESC LIMIT 20;
 SELECT instagram_outcome, declared_url FROM social_links
 WHERE instagram_outcome IN ('invalid', 'no_handle')
 ORDER BY instagram_outcome, declared_url LIMIT 40;
+
+-- Step 10b: Business Discovery tables (instagram_accounts, instagram_posts).
+
+-- 7. Each username asked: outcome, the snapshot counts, and what was fetched.
+--    posts_fetched < media_count is expected: only posts since the sample's start (plus one page).
+SELECT username, outcome, profile_name, followers_count, media_count, posts_fetched, fetched_date
+FROM instagram_accounts ORDER BY followers_count DESC NULLS LAST;
+
+-- 8. Joins and duplicates. Expect 0, 0, 0, 0.
+SELECT
+    (SELECT count(*) FROM instagram_accounts
+      WHERE username NOT IN (SELECT username FROM instagram_usernames)) AS accounts_nobody_declared,
+    (SELECT count(*) FROM instagram_posts
+      WHERE username NOT IN (SELECT username FROM instagram_accounts WHERE outcome = 'fetched')) AS posts_without_account,
+    (SELECT count(*) - count(DISTINCT (post_id, sample)) FROM instagram_posts) AS repeated_posts,
+    (SELECT count(*) FROM instagram_accounts a
+      WHERE posts_fetched <> (SELECT count(*) FROM instagram_posts p
+                              WHERE p.username = a.username AND p.sample = a.sample)) AS posts_fetched_mismatch;
+
+-- 9. Did each account's fetch reach the sample's start (2026-08-16 for president_2026_round_2)?
+--    oldest_post after the start with posts_fetched < media_count would mean a fetch stopped early.
+SELECT username, min(published_date) AS oldest_post, max(published_date) AS newest_post,
+       count(*) AS posts, any_value(media_count) AS media_count
+FROM instagram_posts JOIN instagram_accounts USING (username, sample)
+GROUP BY ALL ORDER BY oldest_post DESC;
+
+-- 10. Hidden counts and formats: posts with likes hidden, per media type and product.
+SELECT media_type, media_product_type, count(*) AS posts,
+       count(*) FILTER (WHERE like_count IS NULL) AS likes_hidden,
+       count(*) FILTER (WHERE comments_count IS NULL) AS comments_hidden
+FROM instagram_posts GROUP BY ALL ORDER BY posts DESC;
+
+-- 11. Posts, likes and comments per week, from the sample's start to the 2nd round (2026-10-25),
+--     all accounts together (likes and comments as of fetched_date, not of that week).
+SELECT date_trunc('week', published_date::DATE) AS week, count(*) AS posts,
+       sum(like_count) AS likes, sum(comments_count) AS comments
+FROM instagram_posts WHERE published_date BETWEEN '2026-08-16' AND '2026-10-25'
+GROUP BY ALL ORDER BY week;
+
+-- 12. Which candidate declared each fetched account (an account can be declared by several).
+SELECT instagram_accounts.username, candidates.ballot_name, candidates.party_abbreviation,
+       instagram_accounts.followers_count,
+       count(instagram_posts.post_id) FILTER (WHERE instagram_posts.published_date BETWEEN '2026-08-16' AND '2026-10-25') AS campaign_posts
+FROM instagram_accounts
+JOIN instagram_usernames USING (username)
+JOIN (SELECT DISTINCT candidate_id, ballot_name, party_abbreviation FROM candidates WHERE office_code = 1) candidates
+    USING (candidate_id)
+LEFT JOIN instagram_posts USING (username, sample)
+GROUP BY ALL ORDER BY candidates.ballot_name, campaign_posts DESC;

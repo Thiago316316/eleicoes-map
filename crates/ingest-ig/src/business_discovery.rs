@@ -16,11 +16,13 @@
 
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
 use files::api::{self, AccessToken, GraphError};
 use files::safe_fs;
+
+use crate::calendar;
 use serde_json::{Value, json};
 
 const GRAPH_HOST: &str = "graph.facebook.com";
@@ -135,6 +137,8 @@ pub fn fetch_account(
     credentials: &Credentials,
     username: &str,
 ) -> Result<AccountOutcome> {
+    // The day of the fetch, saved in every answer: followers are a snapshot of that day.
+    let fetched_date = calendar::utc_day(SystemTime::now())?;
     if !is_valid_username(username) {
         return Ok(AccountOutcome::InvalidUsername);
     }
@@ -151,7 +155,11 @@ pub fn fetch_account(
                 save(
                     root,
                     &folder.join("not_visible.json"),
-                    &json!({"username": username, "error": error.message}),
+                    &json!({
+                        "request": {"username": username, "fetched_date": fetched_date},
+                        "username": username,
+                        "error": error.message,
+                    }),
                 )?;
                 return Ok(AccountOutcome::NotVisible);
             }
@@ -162,7 +170,12 @@ pub fn fetch_account(
             root,
             &folder.join(format!("answer_{:03}.json", answer_index + 1)),
             &json!({
-                "request": {"username": username, "after": cursor, "posts_since": sample.posts_since},
+                "request": {
+                    "username": username,
+                    "after": cursor,
+                    "posts_since": sample.posts_since,
+                    "fetched_date": fetched_date,
+                },
                 "profile": answer.profile,
                 "posts": answer.posts,
             }),

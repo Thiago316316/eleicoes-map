@@ -99,15 +99,25 @@ Consequences for the model:
       name and office; some are one person with two registrations, others are in two states).
     - 3,991 candidates declared Meta spending to the TSE with no Report link (R$ 127M, median R$ 6,900): ads under
       a page or disclaimer that doesn't name them. Still open: page ↔ declared Instagram username (step 10).
-- [ ] **10. Instagram model** (`ingest-ig`)
-  - [ ] 10a. Business Discovery for the same candidates; keep the raw JSON responses.
-    Code ready (2026-11-24), not run yet: `just fetch-instagram-sample` (`ingest-ig`) asks for the 15 usernames Lula
-    and Flávio declared to the TSE: the profile (followers, following, post count: today's) and the posts since
-    2026-08-16 (id, date, type, product type, likes, comments; **no captions** yet), 50 per answer, 3 s between calls
-    → `data/raw/meta/instagram/president_2026_round_2/<username>/answer_NNN.json`. A username Meta can't see (not
-    a Business/Creator account, or nonexistent) is an outcome saved as `not_visible.json`, not an error.
-  - [ ] 10b. Tables: `instagram_accounts` (username, followers, post count, date fetched) and `instagram_posts`
-    (username, post id, date, type, likes, comments). Captions: decide whether we keep them (size, and #11).
+- [x] **10. Instagram model** (`ingest-ig`)
+  - [x] 10a. Business Discovery for the same candidates; keep the raw JSON responses.
+    `just fetch-instagram-sample` (`ingest-ig fetch-sample`) asks for the 15 usernames Lula and Flávio declared to
+    the TSE: the profile (followers, following, post count: today's) and the posts since 2026-08-16 (id, date, type,
+    product type, likes, comments; **no captions**), 50 per answer, 3 s between calls →
+    `data/raw/meta/instagram/president_2026_round_2/<username>/answer_NNN.json`. A username Meta can't see is an
+    outcome saved as `not_visible.json`, not an error. Each answer saves `request.fetched_date` (since 2026-11-25).
+    Results (run 2026-11-25): 13 of 15 visible, 4,679 posts, no answer with a token in it.
+    - Not visible: `comitepopularoficial`, and `lulaoficialbluesky.bsky.social` (a Bluesky handle the TSE
+      declaration put in the Instagram field; step 4 accepted it because dots are valid in usernames).
+    - `flaviocomaverdade` (52k followers) and the two `denunciabr_reserva*` accounts have 0 posts.
+    - **Open:** `geracaolula` (247 fetched of `media_count` 357, oldest 2026-08-28) and `tvcelular.com.br` (110 of
+      142, oldest 2026-09-06): Meta sent a last page that wasn't full, so the fetch ended before 2026-08-16.
+      `media_count` seems to count posts Business Discovery doesn't list (archived? collaborations?). Check by
+      hand on the profile before trusting "posts per week" for those two.
+  - [x] 10b. Tables `instagram/accounts` and `instagram/posts` (`ingest-ig` with no argument, offline;
+    `just ingest-instagram`; the fetch recipe also runs it). Columns in `docs/columns.md`; views
+    `instagram_accounts`, `instagram_posts`; checks 7–12 in `just check report instagram` (joins, repeats and
+    counts all 0). 15 accounts, 4,679 posts; likes hidden on 13. Captions: still not kept (decision for step 12, #11).
 - [ ] **11. Correlation, in DuckDB first** (`tools/sql/`), before any Rust:
   - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;
   - time windows: the campaign (from 2026-08-16), up to the 1st round (2026-10-04), between rounds (to 2026-10-25);
@@ -202,7 +212,7 @@ crates/
   ingest-ibge/ binary:  IBGE mesh → ibge table, GeoJSON, PMTiles (runs tippecanoe)
   ingest-ads/  binary:  Meta Ad Library Report (saved by hand) → candidate ↔ page links and spend, the meta tables;
                `fetch-sample`: ads of linked pages from the Ad Library API
-  ingest-ig/   binary:  declared Instagram usernames → Business Discovery (profiles, posts), raw answers
+  ingest-ig/   binary:  declared Instagram usernames → Business Discovery (profiles, posts), raw answers → tables
   build-site/  binary:  data/site/, the only folder ever deployed: page + vendored libraries + tiles + results JSON
 web/           the page's source (index.html, style.css, map.js) and vendor/ (MapLibre, PMTiles)
 tools/

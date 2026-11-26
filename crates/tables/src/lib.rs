@@ -13,6 +13,7 @@
 //! ```
 
 pub mod ibge;
+pub mod instagram;
 pub mod meta;
 pub mod read;
 pub mod sink;

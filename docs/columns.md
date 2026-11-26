@@ -206,6 +206,42 @@ Not requested: `ad_snapshot_url` (contains the access token, security rule 6) an
 | `gender` | `gender` | `female`, `male`, `unknown` |
 | `impression_share` | `percentage` | 0–1, adds up to 1 per ad |
 
+## Instagram tables (`data/processed/instagram/`), from Business Discovery
+
+Built by `ingest-ig` (step 10b, `just ingest-instagram`) from the answers `just fetch-instagram-sample` saved in
+`data/raw/meta/instagram/<sample>/<username>/`. Only usernames candidates declared (`instagram_usernames`) are
+asked about. Counts are a **snapshot of `fetched_date`**, not of the campaign. No captions or media URLs.
+
+### `accounts_<year>` (view `instagram_accounts`), one row per declared username asked
+
+| Column | API field | Meaning |
+|---|---|---|
+| `username` | (asked) | Lowercase; joins with `instagram_usernames.username` (several candidates can share one) |
+| `sample` | (folder name) | Which fetch it came from, e.g. `president_2026_round_2` |
+| `outcome` | (computed) | `fetched`, or `not_visible`: no Business/Creator account by that name (missing, personal or age-restricted: Meta doesn't say which) |
+| `instagram_user_id` | `id` | Instagram's id for the account; null when not visible |
+| `profile_name` | `name` | The name on the profile; null if empty |
+| `followers_count`, `follows_count` | `followers_count`, `follows_count` | On `fetched_date` |
+| `media_count` | `media_count` | All posts on the account, not only the ones fetched |
+| `posts_fetched` | (computed) | Posts in `instagram_posts` for this account and sample |
+| `fetched_date` | (saved with the answer) | ISO, UTC day; for fetches before 2026-11-25, the file's date |
+
+### `posts_<year>` (view `instagram_posts`), one row per post fetched
+
+Posts from the newest back to the sample's start (`2026-08-16` for `president_2026_round_2`), plus the rest of the
+last page (up to 49 older ones): filter on `published_date`.
+
+| Column | API field | Meaning |
+|---|---|---|
+| `post_id` | `id` | Instagram's id for the post |
+| `username`, `sample` | | Join with `instagram_accounts` on both |
+| `published_at` | `timestamp` | As sent, always UTC: `2026-11-24T18:55:36+0000` |
+| `published_date` | (computed) | The UTC day of `published_at` (ISO). Brasília is UTC−3: a post at 22:00 there is the next UTC day |
+| `media_type` | `media_type` | `IMAGE`, `VIDEO`, `CAROUSEL_ALBUM` |
+| `media_product_type` | `media_product_type` | `FEED`, `REELS` |
+| `like_count` | `like_count` | Null when the account hides likes on that post |
+| `comments_count` | `comments_count` | |
+
 ## IBGE table (`data/processed/ibge/`)
 
 ### `municipalities_<mesh year>` (view `municipalities`), from `BR_Municipios_<year>.dbf`

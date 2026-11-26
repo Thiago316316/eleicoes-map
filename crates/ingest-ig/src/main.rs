@@ -1,18 +1,26 @@
 //! ingest-ig: candidates' Instagram accounts (roadmap step 10).
 //!
-//! For now step 10a on the sample race (president, 2nd round), like the ads:
-//! the usernames candidates declared to the TSE (`instagram_usernames`, written by
-//! `ingest-tse`) → Business Discovery ([`business_discovery`]) → raw answers under
-//! `data/raw/meta/instagram/<sample>/<username>/`. Tables come in 10b.
+//! Two commands, like `ingest-ads`, on the sample race (president, 2nd round) for now:
 //!
-//! Needs `META_INSTAGRAM_TOKEN` (a token of the app `eleicoes-map-itgran`, not the Ad
-//! Library one); `just fetch-instagram-sample` asks for it. See the roadmap.
+//! - `ingest-ig fetch-sample` (step 10a, online): the usernames candidates declared to the
+//!   TSE (`instagram_usernames`, written by `ingest-tse`) → Business Discovery
+//!   ([`business_discovery`]) → raw answers under `data/raw/meta/instagram/<sample>/<username>/`.
+//!   Needs `META_INSTAGRAM_TOKEN` (app `eleicoes-map-itgran`) and `META_INSTAGRAM_ACCOUNT_ID`
+//!   (`.env`); `just fetch-instagram-sample` asks for the token, then also builds the tables.
+//! - `ingest-ig` (step 10b, offline): those raw answers → the tables `instagram/accounts` and
+//!   `instagram/posts` ([`account_tables`]).
 
+mod account_tables;
 mod business_discovery;
+mod calendar;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
+use tables::ParquetSink;
+use tables::instagram::{InstagramAccount, InstagramPost};
 use tables::tse::{Candidate, InstagramUsername};
 
 use business_discovery::{AccountOutcome, Credentials};
@@ -23,6 +31,55 @@ const PRESIDENT_OFFICE: u8 = 1;
 
 fn main() -> Result<()> {
     let root = files::data_root()?;
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    match arguments
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => write_tables(&root),
+        ["fetch-sample"] => fetch_sample(&root),
+        _ => bail!("usage: ingest-ig [fetch-sample]"),
+    }
+}
+
+/// Step 10b: raw answers → `instagram/accounts` and `instagram/posts`.
+fn write_tables(root: &Path) -> Result<()> {
+    let samples = account_tables::sample_folders(root)?;
+    if samples.is_empty() {
+        println!("no answers in data/raw/meta/instagram/ yet (just fetch-instagram-sample): nothing written");
+        return Ok(());
+    }
+    let rows = account_tables::read_samples(&samples)?;
+    let mut accounts = ParquetSink::<InstagramAccount>::for_table(root, ELECTION_YEAR)?;
+    for account in &rows.accounts {
+        accounts.push(account)?;
+    }
+    accounts.finish()?;
+    let mut posts = ParquetSink::<InstagramPost>::for_table(root, ELECTION_YEAR)?;
+    for post in &rows.posts {
+        posts.push(post)?;
+    }
+    posts.finish()?;
+    let visible = rows
+        .accounts
+        .iter()
+        .filter(|account| account.instagram_user_id.is_some())
+        .count();
+    println!(
+        "instagram: {} samples, {} accounts ({visible} visible), {} posts ({} repeated, kept once)",
+        samples.len(),
+        rows.accounts.len(),
+        rows.posts.len(),
+        rows.repeated_posts
+    );
+    Ok(())
+}
+
+/// Step 10a: Business Discovery → raw answers.
+fn fetch_sample(root: &Path) -> Result<()> {
+    let root = root.to_path_buf();
     let sample = business_discovery::PRESIDENT_ROUND_2;
     // Checked first, so a missing token stops the run before anything is deleted.
     let credentials = Credentials::from_environment()?;

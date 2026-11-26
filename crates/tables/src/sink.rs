@@ -412,6 +412,60 @@ mod tests {
         );
     }
 
+    /// The Instagram tables: an enum outcome, a not-visible account (all `None`), hidden likes.
+    #[test]
+    fn instagram_tables_read_back_equal() {
+        use crate::instagram::{InstagramAccount, InstagramAccountOutcome, InstagramPost};
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let fetched = InstagramAccount {
+            username: "lulaoficial".into(),
+            sample: "president_2026_round_2".into(),
+            outcome: InstagramAccountOutcome::Fetched,
+            instagram_user_id: Some(17_841_405_984_892_919),
+            profile_name: Some("Luiz Inácio Lula da Silva".into()),
+            followers_count: Some(21_055_375),
+            follows_count: Some(734),
+            media_count: Some(5632),
+            posts_fetched: 1,
+            fetched_date: "2026-11-25".into(),
+        };
+        let not_visible = InstagramAccount {
+            username: "comitepopularoficial".into(),
+            outcome: InstagramAccountOutcome::NotVisible,
+            instagram_user_id: None,
+            profile_name: None,
+            followers_count: None,
+            follows_count: None,
+            media_count: None,
+            posts_fetched: 0,
+            ..fetched.clone()
+        };
+        let post = InstagramPost {
+            post_id: 18_026_193_797_707_802,
+            username: "lulaoficial".into(),
+            sample: "president_2026_round_2".into(),
+            published_at: "2026-11-24T18:55:36+0000".into(),
+            published_date: "2026-11-24".into(),
+            media_type: "CAROUSEL_ALBUM".into(),
+            media_product_type: Some("FEED".into()),
+            like_count: None,
+            comments_count: Some(1833),
+        };
+        let mut sink = ParquetSink::<InstagramAccount>::for_table(&root, 2026).unwrap();
+        sink.push(&fetched).unwrap();
+        sink.push(&not_visible).unwrap();
+        sink.finish().unwrap();
+        let mut sink = ParquetSink::<InstagramPost>::for_table(&root, 2026).unwrap();
+        sink.push(&post).unwrap();
+        sink.finish().unwrap();
+        assert_eq!(
+            crate::read_all::<InstagramAccount>(&root, 2026).unwrap(),
+            vec![fetched, not_visible]
+        );
+        assert_eq!(crate::read_all::<InstagramPost>(&root, 2026).unwrap(), vec![post]);
+    }
+
     /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
     #[test]
     fn candidate_reads_back_with_nulls() {

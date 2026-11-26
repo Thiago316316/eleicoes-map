@@ -23,6 +23,10 @@ ingest-ibge:
 ingest-ads:
     cargo run --release -p ingest-ads
 
+# Step 10b: the saved Instagram answers (data/raw/meta/instagram/) -> tables. Offline.
+ingest-instagram:
+    cargo run --release -p ingest-ig
+
 # Step 9b: the sample race's ads from the Ad Library API -> data/raw/meta/ads/ (needs ingest-ads first).
 # Asks for the token (app eleicoes-map) and starts: paste it at the prompt, nothing shows.
 fetch-ads-sample:
@@ -37,7 +41,7 @@ fetch-ads-sample:
     fi
     cargo run --release -p ingest-ads -- fetch-sample
 
-# Step 10a: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/.
+# Step 10a+b: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/, then the tables.
 # Asks for the token (app eleicoes-map-itgran) and starts: paste it at the prompt, nothing shows.
 fetch-instagram-sample:
     #!/usr/bin/env bash
@@ -48,6 +52,7 @@ fetch-instagram-sample:
         echo
         export META_INSTAGRAM_TOKEN
     fi
+    cargo run --release -p ingest-ig -- fetch-sample
     cargo run --release -p ingest-ig
 
 # Build data/site/, the only folder ever deployed (needs both ingests first).
