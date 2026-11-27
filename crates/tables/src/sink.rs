@@ -451,6 +451,11 @@ mod tests {
             media_product_type: Some("FEED".into()),
             like_count: None,
             comments_count: Some(1833),
+            view_count: Some(7_567_232),
+            caption: Some("Obrigado! 🇧🇷 #lula13 @alguem".into()),
+            permalink: Some("https://www.instagram.com/p/DQx_1-a/".into()),
+            carousel_item_count: Some(2),
+            carousel_media_types: Some("IMAGE,VIDEO".into()),
         };
         let mut sink = ParquetSink::<InstagramAccount>::for_table(&root, 2026).unwrap();
         sink.push(&fetched).unwrap();

@@ -2,8 +2,9 @@
 //! `data/processed/instagram/`, from the raw answers in `data/raw/meta/instagram/<sample>/`.
 //!
 //! Only accounts candidates declared to the TSE are asked about, and only public
-//! Business/Creator profiles answer. No captions or media URLs are fetched (risk #11:
-//! captions can name or show private people; a decision for step 13).
+//! Business/Creator profiles answer. Captions are kept here (risk #11: they can name private
+//! people; this folder is never deployed, and the site shows them cut, with `@mentions`
+//! removed: step 13). No media URLs and no media.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +63,16 @@ pub struct InstagramPost {
     /// `None` when the account hides like counts on that post.
     pub like_count: Option<u64>,
     pub comments_count: Option<u64>,
+    /// Plays. Meta sends it only for some posts (videos and reels); `None` otherwise, and before step 11a.
+    pub view_count: Option<u64>,
+    /// The text under the post, as published. `None` when it has none, or when it was fetched
+    /// before step 11a.
+    pub caption: Option<String>,
+    /// The post on Instagram (`https://www.instagram.com/p/...` or `/reel/...`). `None` before step 11a.
+    pub permalink: Option<String>,
+    /// Carousels only: how many parts, and each part's type in order (`IMAGE,VIDEO,IMAGE`).
+    pub carousel_item_count: Option<u32>,
+    pub carousel_media_types: Option<String>,
 }
 
 impl Table for InstagramAccount {

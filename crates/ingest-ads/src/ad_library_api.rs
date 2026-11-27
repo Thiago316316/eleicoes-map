@@ -66,12 +66,13 @@ pub struct Sample {
     pub delivery_date_max: &'static str,
 }
 
-/// The first sample race: president, 2nd round. From the start of the campaign
-/// (2026-08-16) to the 2nd round (2026-10-25), so 1st-round ads are included.
+/// The first sample race: president, 2nd round. From the start of the year, so the months
+/// before the campaign (2026-08-16) can be compared with it, to a month after the 2nd round
+/// (2026-10-25), to catch thank-you and post-election ads.
 pub const PRESIDENT_ROUND_2: Sample = Sample {
     name: "president_2026_round_2",
-    delivery_date_min: "2026-08-16",
-    delivery_date_max: "2026-10-25",
+    delivery_date_min: "2026-01-01",
+    delivery_date_max: "2026-11-25",
 };
 
 /// One answer, once checked: its ads, and the cursor of the next answer, if any.
@@ -217,7 +218,7 @@ mod tests {
         );
         assert!(url.starts_with("https://graph.facebook.com/v27.0/ads_archive?"));
         assert!(url.contains("search_page_ids=%5B267949976607343%2C1176267865563271%5D"));
-        assert!(url.contains("ad_delivery_date_min=2026-08-16&ad_delivery_date_max=2026-10-25"));
+        assert!(url.contains("ad_delivery_date_min=2026-01-01&ad_delivery_date_max=2026-11-25"));
         assert!(url.contains("ad_reached_countries=%5B%27BR%27%5D"));
         assert!(!url.contains("access_token"));
         assert!(!url.contains("ad_snapshot_url"));

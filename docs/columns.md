@@ -210,7 +210,8 @@ Not requested: `ad_snapshot_url` (contains the access token, security rule 6) an
 
 Built by `ingest-ig` (step 10b, `just ingest-instagram`) from the answers `just fetch-instagram-sample` saved in
 `data/raw/meta/instagram/<sample>/<username>/`. Only usernames candidates declared (`instagram_usernames`) are
-asked about. Counts are a **snapshot of `fetched_date`**, not of the campaign. No captions or media URLs.
+asked about. Counts are a **snapshot of `fetched_date`**, not of the campaign. Captions since step 11a (never
+deployed as is: the site shows them cut, `@mentions` removed). No media URLs, no media.
 
 ### `accounts_<year>` (view `instagram_accounts`), one row per declared username asked
 
@@ -228,7 +229,8 @@ asked about. Counts are a **snapshot of `fetched_date`**, not of the campaign. N
 
 ### `posts_<year>` (view `instagram_posts`), one row per post fetched
 
-Posts from the newest back to the sample's start (`2026-08-16` for `president_2026_round_2`), plus the rest of the
+Posts from the newest back to the sample's start (`2026-01-01` for `president_2026_round_2` since step 11; it was
+`2026-08-16` before), plus the rest of the
 last page (up to 49 older ones): filter on `published_date`.
 
 | Column | API field | Meaning |
@@ -241,6 +243,11 @@ last page (up to 49 older ones): filter on `published_date`.
 | `media_product_type` | `media_product_type` | `FEED`, `REELS` |
 | `like_count` | `like_count` | Null when the account hides likes on that post |
 | `comments_count` | `comments_count` | |
+| `view_count` | `view_count` | Plays; Meta sends it only for some posts (videos, reels); null otherwise and before step 11a |
+| `caption` | `caption` | The text as published (hashtags, mentions, emojis included); null if none, or fetched before step 11a |
+| `permalink` | `permalink` | The post on Instagram, checked to start with `https://www.instagram.com/`; null before step 11a |
+| `carousel_item_count` | `children` | Carousels only: number of parts |
+| `carousel_media_types` | `children{media_type}` | Carousels only: each part's type in order, `IMAGE,VIDEO,IMAGE` |
 
 ## IBGE table (`data/processed/ibge/`)
 

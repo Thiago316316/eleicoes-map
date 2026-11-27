@@ -122,6 +122,7 @@ fn read_post(post: &Value, username: &str, sample: &str) -> Result<InstagramPost
         .and_then(|time| time.get(..10))
         .filter(|day| is_iso_date(day))
         .with_context(|| format!("not a UTC timestamp: {published_at:?}"))?;
+    let (carousel_item_count, carousel_media_types) = carousel_parts(post)?;
     Ok(InstagramPost {
         post_id: id_text(post, "id")?.context("no `id`")?,
         username: username.to_owned(),
@@ -139,7 +140,44 @@ fn read_post(post: &Value, username: &str, sample: &str) -> Result<InstagramPost
             .map(str::to_owned),
         like_count: count(post, "like_count")?,
         comments_count: count(post, "comments_count")?,
+        view_count: count(post, "view_count")?,
+        caption: post.get("caption").and_then(Value::as_str).map(str::to_owned),
+        permalink: permalink(post)?,
+        carousel_item_count,
+        carousel_media_types,
     })
+}
+
+/// The site will link to it, so only an `https://www.instagram.com/` address is accepted.
+fn permalink(post: &Value) -> Result<Option<String>> {
+    let Some(link) = post.get("permalink").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    ensure!(
+        link.starts_with("https://www.instagram.com/")
+            && link
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"/:._-?=&".contains(&byte)),
+        "not an Instagram link: {link:?}"
+    );
+    Ok(Some(link.to_owned()))
+}
+
+/// `children.data[].media_type` of a carousel → (count, `IMAGE,VIDEO,...`).
+fn carousel_parts(post: &Value) -> Result<(Option<u32>, Option<String>)> {
+    let Some(children) = post.pointer("/children/data").and_then(Value::as_array) else {
+        return Ok((None, None));
+    };
+    let types: Vec<&str> = children
+        .iter()
+        .map(|child| {
+            child
+                .get("media_type")
+                .and_then(Value::as_str)
+                .context("a carousel part has no `media_type`")
+        })
+        .collect::<Result<_>>()?;
+    Ok((Some(u32::try_from(types.len())?), Some(types.join(","))))
 }
 
 /// The day the answer was fetched: `request.fetched_date` (saved since 2026-11-25), or for
@@ -221,6 +259,38 @@ mod tests {
         assert_eq!(row.published_date, "2026-11-24");
         // Likes hidden on this post.
         assert_eq!((row.like_count, row.comments_count), (None, Some(1833)));
+        // Fetched before step 11a: no caption, link or parts.
+        assert_eq!(
+            (row.caption, row.permalink, row.carousel_item_count),
+            (None, None, None)
+        );
+    }
+
+    #[test]
+    fn captions_links_and_carousel_parts() {
+        let post = json!({"id": "1", "timestamp": "2026-10-20T12:00:00+0000", "media_type": "CAROUSEL_ALBUM",
+            "view_count": 7_567_232, "caption": "Obrigado, Brasil! 🇧🇷 #lula13", "permalink": "https://www.instagram.com/p/DQx_1-a/",
+            "children": {"data": [{"media_type": "IMAGE", "id": "2"}, {"media_type": "VIDEO", "id": "3"}]}});
+        let row = read_post(&post, "lulaoficial", "sample").unwrap();
+        assert_eq!(row.view_count, Some(7_567_232));
+        assert_eq!(row.caption.as_deref(), Some("Obrigado, Brasil! 🇧🇷 #lula13"));
+        assert_eq!(
+            row.permalink.as_deref(),
+            Some("https://www.instagram.com/p/DQx_1-a/")
+        );
+        assert_eq!(
+            (row.carousel_item_count, row.carousel_media_types.as_deref()),
+            (Some(2), Some("IMAGE,VIDEO"))
+        );
+        for link in [
+            "javascript:alert(1)",
+            "https://evil.example/p/1",
+            "https://www.instagram.com/p/<x>",
+        ] {
+            let mut bad = post.clone();
+            bad["permalink"] = json!(link);
+            assert!(read_post(&bad, "user", "sample").is_err(), "{link}");
+        }
     }
 
     #[test]

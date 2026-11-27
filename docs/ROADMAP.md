@@ -123,6 +123,15 @@ Consequences for the model:
   deployed; what the site may show of them is decided in step 13.
   - [ ] 11a. Instagram: add `caption`, `permalink` and `children{media_type}` (carousel parts) to the posts. Test
     once in the Explorer whether `view_count`, `collaborators` and `category` work on other accounts.
+    Code ready (2026-11-26): the fields are asked, and `instagram_posts` has `caption`, `permalink` (only
+    `https://www.instagram.com/` links accepted), `carousel_item_count`, `carousel_media_types`, `view_count`. Explorer test (2026-11-26):
+    `view_count` works (only on some posts: videos, reels); `category` and `collaborators` are refused (#100).
+    **Whole year (decided 2026-11-26):** every fetch goes back to 2026-01-01, to compare the accounts before and
+    during the campaign. Instagram posts since 2026-01-01; ads delivered 2026-01-01 .. 2026-11-25. About 3× more
+    Instagram calls, so a rate-limit error now waits 15 minutes and asks again (up to 8 times) instead of stopping.
+    Followers before the campaign can't be recovered (a snapshot of the fetch day); posts and their dates can.
+    Pre-campaign ads may carry a disclaimer without "2026": they're fetched (by page), but may not link to a
+    candidate (`candidate_id` null). To do: re-run `just fetch-instagram-sample` and `just fetch-ads-sample`.
   - [ ] 11b. Ad Library: add the ad texts (`ad_creative_bodies`, `ad_creative_link_titles`,
     `ad_creative_link_descriptions`).
   - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
@@ -142,7 +151,8 @@ Consequences for the model:
 - [ ] **12. Correlation engine** (crate `correlation-engine`; model in `docs/CORRELATIONS.md`; DuckDB first in
   `tools/sql/`):
   - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;
-  - time windows: the campaign (from 2026-08-16), up to the 1st round (2026-10-04), between rounds (to 2026-10-25);
+  - time windows: before the campaign (from 2026-01-01), the campaign (from 2026-08-16), up to the 1st round
+    (2026-10-04), between rounds (to 2026-10-25), after;
   - cross-check: Meta spend against the "impulsionamento" (paid boosting) spending declared to the TSE
     (campaign finance dataset);
   - Instagram: posts and engagement per week, against the result.

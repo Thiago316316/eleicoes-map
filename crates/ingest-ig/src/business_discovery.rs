@@ -42,6 +42,9 @@ const MOST_ANSWERS_PER_ACCOUNT: usize = 400;
 /// Time between calls. Business Discovery allows about 200 calls an hour per account.
 const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(3);
 const LONGEST_USERNAME: usize = 30;
+/// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a run.
+const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
+const MOST_RATE_LIMIT_WAITS: u32 = 8;
 
 /// The profile: counts are **today's**, not the campaign's (roadmap, "Followers are a snapshot").
 const PROFILE_FIELDS: &[&str] = &[
@@ -52,7 +55,9 @@ const PROFILE_FIELDS: &[&str] = &[
     "follows_count",
     "media_count",
 ];
-/// Each post. Not the caption or the media URL: keeping texts is a decision for 10b.
+/// Each post. Since step 11a also the caption (kept in `data/`, never deployed; the site shows it cut, with
+/// `@mentions` removed: step 13), the link to the post, and the type of each carousel part.
+/// Not `media_url`: it points at Meta's servers and expires, and we don't store media.
 const POST_FIELDS: &[&str] = &[
     "id",
     "timestamp",
@@ -60,6 +65,12 @@ const POST_FIELDS: &[&str] = &[
     "media_product_type",
     "like_count",
     "comments_count",
+    // Plays; sent only for some posts (videos and reels). Tested 2026-11-26 in the Explorer,
+    // with `category` (profile) and `collaborators` (post), which Business Discovery refuses.
+    "view_count",
+    "caption",
+    "permalink",
+    "children{media_type}",
 ];
 
 /// One race to fetch: its folder name and how far back to go.
@@ -69,10 +80,11 @@ pub struct Sample {
     pub posts_since: &'static str,
 }
 
-/// The president's 2nd round, like the ads sample. Posts back to the start of the campaign.
+/// The president's 2nd round, like the ads sample. Posts back to the start of the year, so the
+/// campaign (from 2026-08-16) can be compared with the months before it.
 pub const PRESIDENT_ROUND_2: Sample = Sample {
     name: "president_2026_round_2",
-    posts_since: "2026-08-16",
+    posts_since: "2026-01-01",
 };
 
 /// What happened to one username.
@@ -146,24 +158,41 @@ pub fn fetch_account(
     safe_fs::create_dir_all(root, &folder)?;
     let mut cursor: Option<String> = None;
     let mut posts_saved = 0;
+    let mut rate_limit_waits = 0;
     for answer_index in 0..MOST_ANSWERS_PER_ACCOUNT {
-        thread::sleep(PAUSE_BETWEEN_CALLS);
         let url = discovery_url(&credentials.account_id, username, cursor.as_deref())?;
-        let response = api::get_json(GRAPH_HOST, &url, &credentials.token)?;
-        let answer = match read_answer(&response.body)? {
-            Answer::NotVisible(error) => {
-                save(
-                    root,
-                    &folder.join("not_visible.json"),
-                    &json!({
-                        "request": {"username": username, "fetched_date": fetched_date},
-                        "username": username,
-                        "error": error.message,
-                    }),
-                )?;
-                return Ok(AccountOutcome::NotVisible);
+        // The same call again after a rate-limit wait; everything saved so far stays in the `.part` folder.
+        let answer = loop {
+            thread::sleep(PAUSE_BETWEEN_CALLS);
+            let response = api::get_json(GRAPH_HOST, &url, &credentials.token)?;
+            match read_answer(&response.body)? {
+                Answer::RateLimited(error) => {
+                    rate_limit_waits += 1;
+                    ensure!(
+                        rate_limit_waits <= MOST_RATE_LIMIT_WAITS,
+                        "Business Discovery: still rate-limited after {MOST_RATE_LIMIT_WAITS} waits: {error}\n  \
+                         hint: run again later; nothing was replaced"
+                    );
+                    println!(
+                        "  rate limit ({error}): waiting {} minutes ({rate_limit_waits} of {MOST_RATE_LIMIT_WAITS})",
+                        RATE_LIMIT_WAIT.as_secs() / 60
+                    );
+                    thread::sleep(RATE_LIMIT_WAIT);
+                }
+                Answer::NotVisible(error) => {
+                    save(
+                        root,
+                        &folder.join("not_visible.json"),
+                        &json!({
+                            "request": {"username": username, "fetched_date": fetched_date},
+                            "username": username,
+                            "error": error.message,
+                        }),
+                    )?;
+                    return Ok(AccountOutcome::NotVisible);
+                }
+                Answer::Page(page) => break page,
             }
-            Answer::Page(page) => page,
         };
         posts_saved += answer.posts.len();
         save(
@@ -238,6 +267,8 @@ fn discovery_url(account_id: &str, username: &str, after: Option<&str>) -> Resul
 enum Answer {
     Page(AccountPage),
     NotVisible(GraphError),
+    /// Too many calls: wait and ask again.
+    RateLimited(GraphError),
 }
 
 #[derive(Debug, PartialEq)]
@@ -256,10 +287,12 @@ fn read_answer(body: &Value) -> Result<Answer> {
         if error.code == 110 || (error.code == 100 && error.subcode == 2_207_013) {
             return Ok(Answer::NotVisible(error));
         }
+        if error.is_rate_limit() {
+            return Ok(Answer::RateLimited(error));
+        }
         let hint = match error.code {
             190 => "the token expired or is invalid: make a new one in the Graph API Explorer",
             10 => "a permission is missing: the token needs instagram_manage_insights too (roadmap)",
-            _ if error.is_rate_limit() => "rate limit: wait (an hour is usually enough) and run again",
             _ => "see Meta's error code list",
         };
         bail!("Business Discovery: {error}\n  hint: {hint}");
@@ -319,7 +352,8 @@ mod tests {
         let url = discovery_url("17841479914647518", "lulaoficial", None).unwrap();
         assert!(url.starts_with("https://graph.facebook.com/v27.0/17841479914647518?fields=business_discovery.username%28lulaoficial%29"));
         assert!(url.contains("media.limit%2850%29%7Bid%2Ctimestamp"));
-        assert!(!url.contains("access_token") && !url.contains("caption"));
+        assert!(url.contains("view_count%2Ccaption%2Cpermalink%2Cchildren%7Bmedia_type%7D%7D"));
+        assert!(!url.contains("access_token") && !url.contains("media_url"));
         let next = discovery_url("1", "lulaoficial", Some("QVFIUm-x_y=")).unwrap();
         assert!(next.contains("media.limit%2850%29.after%28QVFIUm-x_y%3D%29"));
         assert!(discovery_url("1", "lulaoficial", Some("abc){id}")).is_err());
@@ -365,5 +399,8 @@ mod tests {
             json!({"error": {"message": "(#10) Application does not have permission", "code": 10}});
         let error = read_answer(&permission).unwrap_err().to_string();
         assert!(error.contains("instagram_manage_insights"), "{error}");
+        // A rate limit is waited out, not an error.
+        let busy = json!({"error": {"message": "(#4) Application request limit reached", "code": 4}});
+        assert!(matches!(read_answer(&busy).unwrap(), Answer::RateLimited(_)));
     }
 }

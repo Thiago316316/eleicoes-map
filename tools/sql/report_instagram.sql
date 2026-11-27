@@ -56,7 +56,7 @@ SELECT
       WHERE posts_fetched <> (SELECT count(*) FROM instagram_posts p
                               WHERE p.username = a.username AND p.sample = a.sample)) AS posts_fetched_mismatch;
 
--- 9. Did each account's fetch reach the sample's start (2026-08-16 for president_2026_round_2)?
+-- 9. Did each account's fetch reach the sample's start (2026-01-01 for president_2026_round_2; 2026-08-16 before step 11)?
 --    oldest_post after the start with posts_fetched < media_count would mean a fetch stopped early.
 SELECT username, min(published_date) AS oldest_post, max(published_date) AS newest_post,
        count(*) AS posts, any_value(media_count) AS media_count
@@ -69,11 +69,11 @@ SELECT media_type, media_product_type, count(*) AS posts,
        count(*) FILTER (WHERE comments_count IS NULL) AS comments_hidden
 FROM instagram_posts GROUP BY ALL ORDER BY posts DESC;
 
--- 11. Posts, likes and comments per week, from the sample's start to the 2nd round (2026-10-25),
+-- 11. Posts, likes and comments per week, from the start of the year to the 2nd round (2026-10-25),
 --     all accounts together (likes and comments as of fetched_date, not of that week).
 SELECT date_trunc('week', published_date::DATE) AS week, count(*) AS posts,
        sum(like_count) AS likes, sum(comments_count) AS comments
-FROM instagram_posts WHERE published_date BETWEEN '2026-08-16' AND '2026-10-25'
+FROM instagram_posts WHERE published_date BETWEEN '2026-01-01' AND '2026-10-25'
 GROUP BY ALL ORDER BY week;
 
 -- 12. Which candidate declared each fetched account (an account can be declared by several).

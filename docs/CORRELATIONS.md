@@ -115,12 +115,12 @@ the file can give a term a second label, `about = "leftist"` (the side it target
 | Video / image / carousel | `media_type` | have |
 | Reel vs feed | `media_product_type` | have |
 | Carousel size and mix (3 images, 1 video...) | `children{media_type}` | can fetch |
-| Plays / views of a reel | `view_count` on other accounts' media | to test (may only exist for one's own media) |
+| Plays / views of a reel | `view_count`: works on other accounts' media (tested 2026-11-26), sent only for some posts (videos, reels) | can fetch (step 11a) |
 | Video duration | Not a field in the Graph API; only by downloading the video | not possible (without storing media) |
 | Text-only posts | Instagram has no text-only post. Threads does; the Threads API has profile lookup and keyword search with their own permissions | not possible on IG; Threads is a possible later source |
 | Stories | Disappear after 24 h; only the owner can read them through the API | not possible |
 | Lives | Not available for other accounts | not possible |
-| Collaboration posts (two accounts co-author) | `collaborators` field | to test (likely owner-only) |
+| Collaboration posts (two accounts co-author) | `collaborators`: refused by Business Discovery (tested 2026-11-26, error #100) | not possible |
 | Ad format (image, video, carousel) | No field in the Ad Library API; `ad_snapshot_url` is excluded (it carries the token) | not possible |
 | Ad platforms | `publisher_platforms` | have |
 
@@ -134,6 +134,7 @@ the file can give a term a second label, `about = "leftist"` (the side it target
 | Comment texts | Business Discovery doesn't list comments on other accounts' posts | not possible |
 | Shares, saves, reach | Insights exist only for one's own account | not possible |
 | Followers over time | Today's snapshot only. Daily fetches from now on would build a series, but the campaign is over | not possible for 2026 |
+| Periods | Before the campaign (2026-01-01 .. 2026-08-15), campaign to the 1st round (.. 2026-10-04), between rounds (.. 2026-10-25), after (.. today). Every count can be cut by period: "how did the account change once the campaign started?" | can derive |
 | Events | A dated list: debates, 1st round (2026-10-04), 2nd round (2026-10-25), major news, endorsements, court decisions. Each with a source link (`config/events.toml`) | by hand |
 
 ### 2.4 Bubbles: related accounts and pages
@@ -145,7 +146,7 @@ the file can give a term a second label, `about = "leftist"` (the side it target
 | Tagged / mentioned accounts | `@` in captions; the tagged accounts' own profiles (followers, category) through Business Discovery | can derive / can fetch |
 | Who follows the candidate (the hip-hop pages example) | No API lists another account's followers, or the accounts it follows | not possible |
 | Follower demographics (age, city, religion) | Insights, owner-only; religion is never measured anywhere | not possible |
-| Account category (artist, church, news...) | `category` is not listed for Business Discovery profiles | to test |
+| Account category (artist, church, news...) | `category`: "nonexisting field" on Business Discovery (tested 2026-11-26) | not possible |
 | Facebook pages related to a page | No longer in the Graph API | not possible |
 | Co-occurrence | Two elements (themes, hashtags, mentions) in the same post: edges of a graph | can derive |
 
@@ -199,7 +200,8 @@ in any source we use: **not possible** now, recorded as a gap.
 1. Page opens      → map of Brazil, no data.
 2. Pick candidate  → map fills (votes per municipality; ad spend per state as a layer)
                    → cards appear: the strongest patterns for that candidate (Q1, Q3, Q7, Q8 headlines).
-3. Timeline box    → at the bottom: a slider over the campaign (2026-08-16 .. 2026-10-25), events marked.
+3. Timeline box    → at the bottom: a slider over the year (2026-01-01 .. today), the campaign
+                     (2026-08-16 .. 2026-10-25) shaded, events marked.
    (bottom)          Filters: most paid (ads), most comments, most likes, a format, a theme.
                      As the slider moves, a card shows the post (or ad) that best matches the filter
                      on that date, and changes as days pass.
