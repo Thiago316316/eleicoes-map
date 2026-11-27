@@ -134,6 +134,9 @@ Consequences for the model:
     candidate (`candidate_id` null). To do: re-run `just fetch-instagram-sample` and `just fetch-ads-sample`.
   - [ ] 11b. Ad Library: add the ad texts (`ad_creative_bodies`, `ad_creative_link_titles`,
     `ad_creative_link_descriptions`).
+    Code ready (2026-11-26): the four `ad_creative_*` text fields are asked, into the new table `meta/ad_texts`
+    (one row per text and version; view `ad_texts`). The ads fetch also waits on rate limits now, like Instagram.
+    To do: run `just fetch-ads-sample`.
   - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
     see the pages around them (party, supporters).
   - [ ] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.

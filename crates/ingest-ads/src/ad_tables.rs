@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
-use tables::meta::{AdDeliveryByRegion, AdDemographic, PoliticalAd};
+use tables::meta::{AdDeliveryByRegion, AdDemographic, AdText, AdTextKind, PoliticalAd};
 
 use crate::disclaimer_matching::{DisclaimerMatch, DisclaimerMatcher};
 use crate::report_files::REGION_STATES;
@@ -51,6 +51,15 @@ struct RawAd {
     delivery_by_region: Vec<RawRegionShare>,
     #[serde(default)]
     demographic_distribution: Vec<RawDemographicShare>,
+    /// The texts (step 11b); missing in answers fetched before.
+    #[serde(default)]
+    ad_creative_bodies: Vec<String>,
+    #[serde(default)]
+    ad_creative_link_titles: Vec<String>,
+    #[serde(default)]
+    ad_creative_link_descriptions: Vec<String>,
+    #[serde(default)]
+    ad_creative_link_captions: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +87,7 @@ pub struct AdRows {
     pub ads: Vec<PoliticalAd>,
     pub regions: Vec<AdDeliveryByRegion>,
     pub demographics: Vec<AdDemographic>,
+    pub texts: Vec<AdText>,
     /// Ads found in more than one answer (kept once).
     pub repeated_ads: usize,
     /// Regions with no state, and how many ads reached each: `Unknown` and abroad.
@@ -178,6 +188,21 @@ fn add_ad(
             impression_share: parse_share(&share.percentage)?,
             region_name: share.region,
         });
+    }
+    for (text_kind, texts) in [
+        (AdTextKind::Body, raw.ad_creative_bodies),
+        (AdTextKind::LinkTitle, raw.ad_creative_link_titles),
+        (AdTextKind::LinkDescription, raw.ad_creative_link_descriptions),
+        (AdTextKind::LinkCaption, raw.ad_creative_link_captions),
+    ] {
+        for (position, text) in texts.into_iter().enumerate() {
+            rows.texts.push(AdText {
+                ad_id,
+                text_kind,
+                position: u32::try_from(position)?,
+                text,
+            });
+        }
     }
     for share in raw.demographic_distribution {
         rows.demographics.push(AdDemographic {
@@ -283,7 +308,8 @@ mod tests {
         "publisher_platforms": ["facebook", "instagram"], "languages": ["pt"],
         "delivery_by_region": [{"percentage": "0.9", "region": "São Paulo (state)"},
                                {"percentage": "0.1", "region": "Rivera Department"}],
-        "demographic_distribution": [{"age": "18-24", "gender": "female", "percentage": "1.0E-6"}]
+        "demographic_distribution": [{"age": "18-24", "gender": "female", "percentage": "1.0E-6"}],
+        "ad_creative_bodies": ["Vote 22!", "Vote 22 no domingo!"], "ad_creative_link_titles": ["Flávio 22"]
     }"#;
 
     fn rows_from(ads_json: &[&str]) -> Result<AdRows> {
@@ -322,6 +348,20 @@ mod tests {
         assert_eq!(rows.regions[1].state_abbreviation, None);
         assert_eq!(rows.regions_without_state.get("Rivera Department"), Some(&1));
         assert!((rows.demographics[0].impression_share - 0.000_001).abs() < 1e-12);
+
+        let texts: Vec<(AdTextKind, u32, &str)> = rows
+            .texts
+            .iter()
+            .map(|ad_text| (ad_text.text_kind, ad_text.position, ad_text.text.as_str()))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                (AdTextKind::Body, 0, "Vote 22!"),
+                (AdTextKind::Body, 1, "Vote 22 no domingo!"),
+                (AdTextKind::LinkTitle, 0, "Flávio 22"),
+            ]
+        );
     }
 
     #[test]

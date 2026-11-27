@@ -186,7 +186,7 @@ bound is null for Meta's top bucket (1,000,000+), and spend/impressions are null
 | `platforms` | `publisher_platforms` | Comma-separated: `facebook,instagram,threads` |
 | `languages` | `languages` | Comma-separated: `pt` |
 
-Not requested: `ad_snapshot_url` (contains the access token, security rule 6) and the ad texts (decision for step 13).
+Not requested: `ad_snapshot_url` (contains the access token, security rule 6). The texts are in `ad_texts` (step 11b).
 
 ### `ad_delivery_by_region_<year>` (view `ad_delivery_by_region`), from `delivery_by_region`
 
@@ -248,6 +248,17 @@ last page (up to 49 older ones): filter on `published_date`.
 | `permalink` | `permalink` | The post on Instagram, checked to start with `https://www.instagram.com/`; null before step 11a |
 | `carousel_item_count` | `children` | Carousels only: number of parts |
 | `carousel_media_types` | `children{media_type}` | Carousels only: each part's type in order, `IMAGE,VIDEO,IMAGE` |
+
+### `ad_texts_<year>` (view `ad_texts`), from `ad_creative_*` (step 11b)
+
+Kept in `data/` only; the site shows texts cut, with `@mentions` removed (step 13). Empty for ads fetched before 11b.
+
+| Column | API field | Meaning |
+|---|---|---|
+| `ad_id` | | Joins with `ads` |
+| `text_kind` | (which field) | `body` (`ad_creative_bodies`), `link_title`, `link_description`, `link_caption` (`ad_creative_link_*`) |
+| `position` | (place in the list) | An ad with several versions of its creative has one row per version, from 0 |
+| `text` | | As published |
 
 ## IBGE table (`data/processed/ibge/`)
 

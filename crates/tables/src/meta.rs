@@ -163,3 +163,34 @@ impl Table for AdDeliveryByRegion {
 impl Table for AdDemographic {
     const NAME: &'static str = "meta/ad_demographics";
 }
+
+/// Which text of an ad's creative a row is (`ad_creative_*` fields of the Ad Library API).
+/// Stored as `body`, `link_title`, `link_description` or `link_caption`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdTextKind {
+    /// The main text (`ad_creative_bodies`).
+    Body,
+    /// The headline of the link card (`ad_creative_link_titles`).
+    LinkTitle,
+    /// The line under the headline (`ad_creative_link_descriptions`).
+    LinkDescription,
+    /// The small text on the link card, often the site's address (`ad_creative_link_captions`).
+    LinkCaption,
+}
+
+/// One row of `ad_texts_<year>.parquet` (step 11b): one text of one ad. An ad with several
+/// versions of its creative has one row per version (`position` 0, 1, ...). Kept in `data/` only:
+/// the site shows texts cut, with `@mentions` removed (step 13, risk #11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdText {
+    pub ad_id: u64,
+    pub text_kind: AdTextKind,
+    /// The version's place in Meta's list, from 0.
+    pub position: u32,
+    pub text: String,
+}
+
+impl Table for AdText {
+    const NAME: &'static str = "meta/ad_texts";
+}

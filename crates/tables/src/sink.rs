@@ -471,6 +471,34 @@ mod tests {
         assert_eq!(crate::read_all::<InstagramPost>(&root, 2026).unwrap(), vec![post]);
     }
 
+    /// The ad texts: an enum kind and texts with accents and emojis.
+    #[test]
+    fn ad_texts_read_back_equal() {
+        use crate::meta::{AdText, AdTextKind};
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let rows = vec![
+            AdText {
+                ad_id: 860_512_573_792_126,
+                text_kind: AdTextKind::Body,
+                position: 0,
+                text: "Vote 22 no domingo! 🇧🇷".into(),
+            },
+            AdText {
+                ad_id: 860_512_573_792_126,
+                text_kind: AdTextKind::LinkCaption,
+                position: 1,
+                text: "flaviobolsonaro.com.br".into(),
+            },
+        ];
+        let mut sink = ParquetSink::<AdText>::for_table(&root, 2026).unwrap();
+        for row in &rows {
+            sink.push(row).unwrap();
+        }
+        sink.finish().unwrap();
+        assert_eq!(crate::read_all::<AdText>(&root, 2026).unwrap(), rows);
+    }
+
     /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
     #[test]
     fn candidate_reads_back_with_nulls() {

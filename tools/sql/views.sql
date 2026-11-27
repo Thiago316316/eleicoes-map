@@ -45,3 +45,7 @@ CREATE OR REPLACE VIEW instagram_accounts AS
     FROM read_parquet(getenv('DATA') || '/processed/instagram/accounts_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW instagram_posts AS
     FROM read_parquet(getenv('DATA') || '/processed/instagram/posts_' || getenv('YEAR') || '.parquet');
+-- Ad texts (ingest-ads, step 11b): one row per text of an ad (body, link title...); join ads on ad_id.
+-- Empty until an ads fetch made after step 11b.
+CREATE OR REPLACE VIEW ad_texts AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/ad_texts_' || getenv('YEAR') || '.parquet');

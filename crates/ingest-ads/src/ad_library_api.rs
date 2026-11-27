@@ -16,7 +16,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use files::api::{self, AccessToken, GraphError};
 use files::safe_fs;
 use serde_json::{Value, json};
@@ -35,9 +35,12 @@ const ADS_PER_RESPONSE: u32 = 50;
 const MOST_RESPONSES_PER_REQUEST: usize = 1000;
 /// Time between calls, to stay far from the rate limit.
 const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(2);
+/// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a run.
+const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
+const MOST_RATE_LIMIT_WAITS: u32 = 8;
 
-/// What we ask for each ad. Not `ad_snapshot_url` (it contains our token), and not the
-/// ad texts yet (`ad_creative_bodies`: a decision for 9c, see the roadmap).
+/// What we ask for each ad. Not `ad_snapshot_url` (it contains our token). The texts since
+/// step 11b (kept in `data/`; the site shows them cut, with `@mentions` removed: step 13).
 const FIELDS: &[&str] = &[
     "id",
     "page_id",
@@ -54,6 +57,10 @@ const FIELDS: &[&str] = &[
     "languages",
     "delivery_by_region",
     "demographic_distribution",
+    "ad_creative_bodies",
+    "ad_creative_link_titles",
+    "ad_creative_link_descriptions",
+    "ad_creative_link_captions",
 ];
 
 /// One race to fetch: its folder name and the dates the ads must have run in.
@@ -93,6 +100,7 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
     let part = safe_fs::start_folder_replacement(root, &folder)?;
 
     let mut ads_saved = 0;
+    let mut rate_limit_waits = 0;
     for (request_index, request_pages) in page_ids.chunks(PAGES_PER_REQUEST).enumerate() {
         let mut cursor: Option<String> = None;
         for answer_index in 0..MOST_RESPONSES_PER_REQUEST {
@@ -100,7 +108,27 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
                 thread::sleep(PAUSE_BETWEEN_CALLS);
             }
             let url = ads_archive_url(request_pages, sample, cursor.as_deref());
-            let response = api::get_json(GRAPH_HOST, &url, &token)?;
+            // The same call again after a rate-limit wait; what was saved stays in the `.part` folder.
+            let response = loop {
+                let response = api::get_json(GRAPH_HOST, &url, &token)?;
+                if let Some(error) = GraphError::in_answer(&response.body)
+                    && error.is_rate_limit()
+                {
+                    rate_limit_waits += 1;
+                    ensure!(
+                        rate_limit_waits <= MOST_RATE_LIMIT_WAITS,
+                        "Ad Library API: still rate-limited after {MOST_RATE_LIMIT_WAITS} waits: {error}\n  \
+                         hint: run again later; nothing was replaced"
+                    );
+                    println!(
+                        "  rate limit ({error}): waiting {} minutes ({rate_limit_waits} of {MOST_RATE_LIMIT_WAITS})",
+                        RATE_LIMIT_WAIT.as_secs() / 60
+                    );
+                    thread::sleep(RATE_LIMIT_WAIT);
+                    continue;
+                }
+                break response;
+            };
             let page: AnswerPage = read_answer(response.status, &response.body)?;
             let saved = json!({
                 "request": {
@@ -185,7 +213,6 @@ fn read_answer(status: u16, body: &Value) -> Result<AnswerPage> {
             190 => "the token expired or is invalid: make a new one in the Graph API Explorer",
             1 => "Meta asked for less data per answer: lower ADS_PER_RESPONSE",
             10 if error.subcode == 2_332_002 => "identity confirmation at facebook.com/ads/library/api",
-            _ if error.is_rate_limit() => "rate limit: wait (an hour is usually enough) and run again",
             _ => "see Meta's error code list",
         };
         bail!("Ad Library API (HTTP {status}): {error}\n  hint: {hint}");

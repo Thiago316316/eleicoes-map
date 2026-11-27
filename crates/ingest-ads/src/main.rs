@@ -25,7 +25,7 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use tables::ParquetSink;
 use tables::meta::{
-    AdDeliveryByRegion, AdDemographic, AdvertiserLinkMethod, CandidateAdvertiser,
+    AdDeliveryByRegion, AdDemographic, AdText, AdvertiserLinkMethod, CandidateAdvertiser,
     CandidateAdvertiserSpendByState, PoliticalAd,
 };
 use tables::tse::{CampaignExpense, Candidate};
@@ -231,6 +231,11 @@ fn write_ad_tables(root: &Path, matcher: &DisclaimerMatcher) -> Result<()> {
     let mut sink = ParquetSink::<AdDeliveryByRegion>::for_table(root, ELECTION_YEAR)?;
     for region in &rows.regions {
         sink.push(region)?;
+    }
+    sink.finish()?;
+    let mut sink = ParquetSink::<AdText>::for_table(root, ELECTION_YEAR)?;
+    for ad_text in &rows.texts {
+        sink.push(ad_text)?;
     }
     sink.finish()?;
     let mut sink = ParquetSink::<AdDemographic>::for_table(root, ELECTION_YEAR)?;
