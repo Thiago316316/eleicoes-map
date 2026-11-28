@@ -614,6 +614,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tables",
+ "tempfile",
 ]
 
 [[package]]
@@ -635,6 +636,7 @@ dependencies = [
  "files",
  "serde_json",
  "tables",
+ "tempfile",
 ]
 
 [[package]]

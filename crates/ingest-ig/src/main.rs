@@ -107,14 +107,27 @@ fn fetch_sample(root: &Path) -> Result<()> {
         sample.posts_since
     );
 
-    let sample_part = business_discovery::start_sample(&root, &sample)?;
+    let (sample_part, continued) = business_discovery::start_sample(&root, &sample)?;
+    if continued {
+        println!(
+            "continuing the unfinished fetch in {} (delete it to start over)",
+            sample_part.display()
+        );
+    }
     let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
     for username in usernames.keys() {
         let outcome =
             business_discovery::fetch_account(&root, &sample, &sample_part, &credentials, username)?;
         let label = match outcome {
-            AccountOutcome::Fetched { posts } => {
-                println!("  {username:<32} {posts} posts");
+            AccountOutcome::Fetched {
+                posts,
+                from_earlier_run,
+            } => {
+                if from_earlier_run == 0 {
+                    println!("  {username:<32} {posts} posts");
+                } else {
+                    println!("  {username:<32} {posts} posts ({from_earlier_run} saved by an earlier run)");
+                }
                 "fetched"
             }
             AccountOutcome::NotVisible => {

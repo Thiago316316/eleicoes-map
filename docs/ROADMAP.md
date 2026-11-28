@@ -129,6 +129,10 @@ Consequences for the model:
     **Whole year (decided 2026-11-26):** every fetch goes back to 2026-01-01, to compare the accounts before and
     during the campaign. Instagram posts since 2026-01-01; ads delivered 2026-01-01 .. 2026-11-25. About 3× more
     Instagram calls, so a rate-limit error now waits 15 minutes and asks again (up to 8 times) instead of stopping.
+    **Continue after a stop (2026-11-26):** both fetches (Instagram and ads) keep what a stopped run saved in
+    `<sample>.part/` and continue from there (finished accounts or requests are skipped, the unfinished one is asked
+    from its saved `next_after` cursor). A rate limit or an expired token costs a rerun, not the progress.
+    Delete the `.part` folder to start over.
     Followers before the campaign can't be recovered (a snapshot of the fetch day); posts and their dates can.
     Pre-campaign ads may carry a disclaimer without "2026": they're fetched (by page), but may not link to a
     candidate (`candidate_id` null). To do: re-run `just fetch-instagram-sample` and `just fetch-ads-sample`.

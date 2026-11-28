@@ -121,7 +121,20 @@ pub fn start_folder_replacement(root: &Path, folder: &Path) -> Result<std::path:
     Ok(part)
 }
 
-/// Puts the complete `<folder>.part` from [`start_folder_replacement`] in place of `folder`.
+/// Like [`start_folder_replacement`], but an unfinished `<folder>.part` from an earlier run is
+/// **kept**, so a long fetch (rate limits, tokens that expire in an hour or two) continues where it
+/// stopped instead of starting over. Returns the `.part` folder and whether it was kept.
+/// Once [`replace_folder`] has run there's no `.part`, so the next run starts fresh.
+pub fn continue_folder_replacement(root: &Path, folder: &Path) -> Result<(std::path::PathBuf, bool)> {
+    let part = part_path(folder);
+    ensure_no_symlinks(root, &part)?;
+    let kept = part.is_dir();
+    create_dir_all(root, &part)?;
+    Ok((part, kept))
+}
+
+/// Puts the complete `<folder>.part` from [`start_folder_replacement`] or
+/// [`continue_folder_replacement`] in place of `folder`.
 pub fn replace_folder(root: &Path, part: &Path, folder: &Path) -> Result<()> {
     if folder.exists() {
         remove_dir_all(root, folder)?;
@@ -173,6 +186,24 @@ mod tests {
         replace_folder(&root, &part, &folder).unwrap();
         assert!(folder.join("new.json").exists() && !folder.join("old.json").exists());
         assert!(!part.exists());
+    }
+
+    #[test]
+    fn an_unfinished_folder_is_kept_to_continue() {
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let folder = root.join("raw/sample");
+
+        let (part, kept) = continue_folder_replacement(&root, &folder).unwrap();
+        assert!(!kept);
+        write_atomic(&root, &part.join("answer_001.json"), b"half").unwrap();
+        // The run stopped; the next one finds what it saved.
+        let (part, kept) = continue_folder_replacement(&root, &folder).unwrap();
+        assert!(kept && part.join("answer_001.json").exists());
+        replace_folder(&root, &part, &folder).unwrap();
+        // Finished: the run after that starts from nothing.
+        let (_, kept) = continue_folder_replacement(&root, &folder).unwrap();
+        assert!(!kept);
     }
 
     #[test]

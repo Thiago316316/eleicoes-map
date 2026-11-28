@@ -44,7 +44,10 @@ don't deploy until it's fixed.
      never with `paging.next`; raw answers are saved without the `paging` block;
    - any answer text containing `access_token` is refused before saving (`files::api::refuse_tokens`);
    - a fetch is written to `<sample>.part/` and replaces the previous one only when complete
-     (`safe_fs::start_folder_replacement` / `replace_folder`), so a wrong or expired token never deletes data.
+     (`safe_fs::continue_folder_replacement` / `replace_folder`), so a wrong or expired token never deletes data.
+     A stopped fetch continues on the next run from the saved `next_after` paging cursor (a cursor, not a
+     token: the saved text still goes through `refuse_tokens`, and the Instagram cursor is checked again
+     before it goes into `fields`). Delete the `.part` folder to start over.
    `ingest-ig` follows the same rules with its own token, `META_INSTAGRAM_TOKEN`, from the second app
    (`eleicoes-map-itgran`). Our Instagram account id is not a secret but identifies the project's account, so
    it lives in `.env` (git-ignored, loaded by `just`), not in the repository. **No token goes in `.env`**:
