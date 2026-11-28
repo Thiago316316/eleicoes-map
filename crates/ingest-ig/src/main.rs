@@ -39,8 +39,12 @@ fn main() -> Result<()> {
         .as_slice()
     {
         [] => write_tables(&root),
-        ["fetch-sample"] => fetch_sample(&root),
-        _ => bail!("usage: ingest-ig [fetch-sample]"),
+        ["fetch-sample"] => fetch_sample(&root, &[]),
+        ["fetch-sample", "--again", usernames @ ..] if !usernames.is_empty() => {
+            let usernames: Vec<String> = usernames.iter().map(|name| name.to_lowercase()).collect();
+            fetch_sample(&root, &usernames)
+        }
+        _ => bail!("usage: ingest-ig [fetch-sample [--again <username>...]]"),
     }
 }
 
@@ -77,8 +81,9 @@ fn write_tables(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Step 10a: Business Discovery → raw answers.
-fn fetch_sample(root: &Path) -> Result<()> {
+/// Step 10a: Business Discovery → raw answers. With `again` usernames, only those accounts are
+/// asked again (from their first post); the others are kept from the finished fetch.
+fn fetch_sample(root: &Path, again: &[String]) -> Result<()> {
     let root = root.to_path_buf();
     let sample = business_discovery::PRESIDENT_ROUND_2;
     // Checked first, so a missing token stops the run before anything is deleted.
@@ -107,7 +112,20 @@ fn fetch_sample(root: &Path) -> Result<()> {
         sample.posts_since
     );
 
-    let (sample_part, continued) = business_discovery::start_sample(&root, &sample)?;
+    for username in again {
+        if !usernames.contains_key(username) {
+            bail!("{username} is not a username declared in {}", sample.name);
+        }
+    }
+    let (sample_part, continued) = if again.is_empty() {
+        business_discovery::start_sample(&root, &sample)?
+    } else {
+        println!("asking again: {}", again.join(", "));
+        (
+            business_discovery::start_sample_again(&root, &sample, again)?,
+            false,
+        )
+    };
     if continued {
         println!(
             "continuing the unfinished fetch in {} (delete it to start over)",

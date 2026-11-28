@@ -43,7 +43,10 @@ fetch-ads-sample:
 
 # Step 10a+b: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/, then the tables.
 # Asks for the token (app eleicoes-map-itgran) and starts: paste it at the prompt, nothing shows.
-fetch-instagram-sample:
+# A stopped run continues where it stopped. With usernames, only those accounts are asked again
+# (from their first post) and the rest is kept: `just fetch-instagram-sample geracaolula tvcelular.com.br`.
+[positional-arguments]
+fetch-instagram-sample *usernames:
     #!/usr/bin/env bash
     set -euo pipefail
     # Same as fetch-ads-sample: the token exists only while this recipe runs.
@@ -52,7 +55,11 @@ fetch-instagram-sample:
         echo
         export META_INSTAGRAM_TOKEN
     fi
-    cargo run --release -p ingest-ig -- fetch-sample
+    if [[ $# -gt 0 ]]; then
+        cargo run --release -p ingest-ig -- fetch-sample --again "$@"
+    else
+        cargo run --release -p ingest-ig -- fetch-sample
+    fi
     cargo run --release -p ingest-ig
 
 # Build data/site/, the only folder ever deployed (needs both ingests first).

@@ -154,7 +154,12 @@ Consequences for the model:
   - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
     as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across
     candidates start to mean something.
-  - [ ] 11h. Look by hand at `geracaolula` and `tvcelular.com.br` (step 10a, open).
+  - [ ] 11h. Accounts that stopped early. After the whole-year fetch (2026-11-27), four accounts stopped on a page
+    shorter than 50 posts, with posts left on the profile: `brasilcomlula` 2,365 of 2,743 (oldest 2026-06-11),
+    `brasilquermais` 529 of 798 (2026-04-30), `geracaolula` 247 of 357 (2026-08-28), `tvcelular.com.br` 110 of 142
+    (2026-09-06). The fetch took a short page as the last one. Now it follows the cursor until an empty page, and
+    `just fetch-instagram-sample <username>...` asks only those accounts again (the rest is kept). If they still
+    stop there, the profile count includes posts Business Discovery doesn't show (archived, hidden), and that's the end.
 - [ ] **12. Correlation engine** (crate `correlation-engine`; model in `docs/CORRELATIONS.md`; DuckDB first in
   `tools/sql/`):
   - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;

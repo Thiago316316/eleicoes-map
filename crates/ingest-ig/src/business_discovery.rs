@@ -140,6 +140,55 @@ pub fn start_sample(root: &Path, sample: &Sample) -> Result<(PathBuf, bool)> {
     safe_fs::continue_folder_replacement(root, &sample_folder(root, sample))
 }
 
+/// Starts a fetch that asks only `usernames` again: the finished sample is copied to
+/// `<sample>.part/` without their folders, so [`fetch_account`] skips every other account and
+/// asks these from their first post. [`finish_sample`] then swaps it in as usual.
+/// Refused while an unfinished fetch is in `.part` (finish it first, or delete it).
+pub fn start_sample_again(root: &Path, sample: &Sample, usernames: &[String]) -> Result<PathBuf> {
+    let finished = sample_folder(root, sample);
+    ensure!(
+        finished.is_dir(),
+        "no finished fetch in {} to ask accounts again: run the whole fetch first",
+        finished.display()
+    );
+    let part = safe_fs::part_path(&finished);
+    ensure!(
+        !part.exists(),
+        "an unfinished fetch is in {}: run `just fetch-instagram-sample` to finish it first, or delete it",
+        part.display()
+    );
+    let part = safe_fs::start_folder_replacement(root, &finished)?;
+    for account in sorted_entries(&finished)? {
+        let username = account
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if !account.is_dir() || usernames.iter().any(|again| again == username) {
+            continue;
+        }
+        let copy = part.join(username);
+        safe_fs::create_dir_all(root, &copy)?;
+        for file in sorted_entries(&account)? {
+            let bytes = fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+            safe_fs::write_atomic(
+                root,
+                &copy.join(file.file_name().context("a file with no name")?),
+                &bytes,
+            )?;
+        }
+    }
+    Ok(part)
+}
+
+fn sorted_entries(folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(folder)
+        .with_context(|| format!("reading {}", folder.display()))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<_, _>>()?;
+    entries.sort();
+    Ok(entries)
+}
+
 /// Replaces the previous fetch with the complete new one.
 pub fn finish_sample(root: &Path, sample: &Sample, part: &Path) -> Result<()> {
     safe_fs::replace_folder(root, part, &sample_folder(root, sample))
@@ -297,16 +346,12 @@ fn saved_progress(folder: &Path, sample: &Sample) -> Result<SavedProgress> {
     if folder.join(NOT_VISIBLE_FILE).exists() {
         return Ok(SavedProgress::NotVisible);
     }
-    let mut answers: Vec<PathBuf> = fs::read_dir(folder)
-        .with_context(|| format!("reading {}", folder.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<_, _>>()?;
+    let mut answers = sorted_entries(folder)?;
     answers.retain(|path| {
         path.file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("answer_") && name.ends_with(".json"))
     });
-    answers.sort();
     let Some(last_path) = answers.last() else {
         return Ok(SavedProgress::Nothing);
     };
@@ -344,7 +389,8 @@ fn saved_progress(folder: &Path, sample: &Sample) -> Result<SavedProgress> {
             cursor: cursor.clone(),
         },
         Some(other) => bail!("{}: `next_after` is not a cursor: {other}", last_path.display()),
-        // Saved before `next_after` existed: finished if the last page says so, else ask again.
+        // Saved before `next_after` existed: finished if the last page looked like the end (the
+        // rule then: a short page; see `read_answer`), else ask again.
         None if last_posts.len() < POSTS_PER_ANSWER as usize || reached_the_start(last_posts, sample) => {
             SavedProgress::Finished { posts }
         }
@@ -440,12 +486,14 @@ fn read_answer(body: &Value) -> Result<Answer> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    // Business Discovery gives cursors but no `next` URL: an `after` on a full page means more.
+    // Business Discovery gives cursors but no `next` URL. A page shorter than asked is **not** the
+    // end: four accounts stopped on one with hundreds of posts left on the profile (2026-11-27).
+    // So the cursor is followed until a page comes back empty (or without a cursor).
     let next_cursor = media
         .as_ref()
         .and_then(|media| media.pointer("/paging/cursors/after"))
         .and_then(Value::as_str)
-        .filter(|_| posts.len() == POSTS_PER_ANSWER as usize)
+        .filter(|cursor| !cursor.is_empty() && !posts.is_empty())
         .map(str::to_owned);
     Ok(Answer::Page(AccountPage {
         profile,
@@ -512,11 +560,18 @@ mod tests {
             (page.posts.len(), page.next_cursor.as_deref()),
             (50, Some("QVFI"))
         );
-        // A short page is the last one, even with a cursor.
-        let Answer::Page(last) = read_answer(&page_body(3, Some("QVFI"))).unwrap() else {
+        // A short page may not be the last one: its cursor is followed...
+        let Answer::Page(short) = read_answer(&page_body(3, Some("QVFJ"))).unwrap() else {
             panic!("expected a page");
         };
-        assert_eq!(last.next_cursor, None);
+        assert_eq!(short.next_cursor.as_deref(), Some("QVFJ"));
+        // ...until an empty page, or one without a cursor.
+        for body in [page_body(0, Some("QVFK")), page_body(3, None)] {
+            let Answer::Page(last) = read_answer(&body).unwrap() else {
+                panic!("expected a page");
+            };
+            assert_eq!(last.next_cursor, None);
+        }
     }
 
     #[test]
@@ -583,6 +638,26 @@ mod tests {
             json!({"request": {"posts_since": "2026-08-16"}, "posts": [], "next_after": null}),
         );
         assert!(saved_progress(account, &PRESIDENT_ROUND_2).is_err());
+    }
+
+    #[test]
+    fn asking_accounts_again_keeps_the_others() {
+        let temporary_folder = tempfile::tempdir().unwrap();
+        let root = temporary_folder.path().canonicalize().unwrap();
+        let finished = sample_folder(&root, &PRESIDENT_ROUND_2);
+        for username in ["lulaoficial", "geracaolula"] {
+            let path = finished.join(username).join(answer_file_name(1));
+            safe_fs::create_dir_all(&root, path.parent().unwrap()).unwrap();
+            safe_fs::write_atomic(&root, &path, b"{}").unwrap();
+        }
+        let again = ["geracaolula".to_owned()];
+        let part = start_sample_again(&root, &PRESIDENT_ROUND_2, &again).unwrap();
+        assert!(part.join("lulaoficial").join(answer_file_name(1)).exists());
+        assert!(!part.join("geracaolula").exists());
+        // The finished fetch is untouched until the new one is swapped in.
+        assert!(finished.join("geracaolula").join(answer_file_name(1)).exists());
+        // Not over an unfinished fetch.
+        assert!(start_sample_again(&root, &PRESIDENT_ROUND_2, &again).is_err());
     }
 
     #[test]
