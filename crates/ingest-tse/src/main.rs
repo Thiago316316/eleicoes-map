@@ -9,6 +9,7 @@
 //! Security measures: see docs/security_risc_to_evaluate.md.
 
 mod campaign_finance_csv;
+mod electorate_profile_csv;
 mod instagram;
 mod instagram_tables;
 mod social_network_csv;
@@ -24,11 +25,12 @@ use files::download::{self, Outcome};
 use files::extract;
 use tables::ParquetSink;
 use tables::tse::{
-    CampaignExpense, CampaignExpensePayment, Candidate, InstagramUsername, MunicipalityCodes,
-    VotesByMunicipalityZone,
+    CampaignExpense, CampaignExpensePayment, Candidate, ElectorateProfile, InstagramUsername,
+    MunicipalityCodes, VotesByMunicipalityZone,
 };
 
 use campaign_finance_csv::{ExpenseCsvRow, PaymentCsvRow};
+use electorate_profile_csv::{ProfileCsvRow, ProfileSums};
 
 use instagram::Extraction;
 use social_network_csv::SocialNetworkCsvRow;
@@ -53,6 +55,10 @@ const MUNICIPALITY_CODES_ZIP: &str = "municipio_tse_ibge/municipio_tse_ibge.zip"
 const CAMPAIGN_FINANCE_ZIP: &str = "prestacao_contas/prestacao_de_contas_eleitorais_candidatos_2026.zip";
 const CONTRACTED_EXPENSES_CSV: &str = "despesas_contratadas_candidatos_2026_BRASIL";
 const PAID_EXPENSES_CSV: &str = "despesas_pagas_candidatos_2026_BRASIL";
+/// Registered voters by municipality, zone, gender, age, schooling... (step 11d). ~408 MB, about
+/// 6 GB once extracted, with **one CSV per state** (`perfil_eleitorado_2026_SP.csv`) and no `_BRASIL`.
+const ELECTORATE_PROFILE_ZIP: &str = "perfil_eleitorado/perfil_eleitorado_2026.zip";
+const ELECTORATE_PROFILE_STEM: &str = "perfil_eleitorado_2026_";
 /// The CSV to extract from most ZIPs: `<name>_BRASIL.csv` (every state plus `_BR`).
 const WHOLE_COUNTRY_SUFFIX: &str = "_BRASIL";
 
@@ -119,6 +125,37 @@ fn main() -> Result<()> {
         sink.push(&CampaignExpensePayment::from(row?))?;
     }
     sink.finish()?;
+
+    // Step 11d: the electorate profile, summed a state at a time.
+    let state_csvs = fetch_matching_csvs(&root, ELECTORATE_PROFILE_ZIP, |stem| {
+        stem.strip_prefix(ELECTORATE_PROFILE_STEM)
+            .is_some_and(|state| state.len() == 2)
+    })?;
+    if state_csvs.len() < 27 {
+        bail!(
+            "{ELECTORATE_PROFILE_ZIP}: expected a CSV per state (27, plus ZZ abroad), found {}",
+            state_csvs.len()
+        );
+    }
+    let mut sink = ParquetSink::<ElectorateProfile>::for_table(&root, ELECTION_YEAR)?;
+    let (mut rows_read, mut groups, mut voters) = (0, 0, 0);
+    for state_csv in &state_csvs {
+        let mut sums = ProfileSums::default();
+        for row in tse_csv::rows::<ProfileCsvRow>(state_csv)? {
+            sums.add(row?);
+        }
+        rows_read += sums.rows_read;
+        for group in sums.into_groups() {
+            groups += 1;
+            voters += group.voter_count;
+            sink.push(&group)?;
+        }
+    }
+    sink.finish()?;
+    println!(
+        "electorate profile: {} states, {rows_read} rows summed into {groups} groups, {voters} voters",
+        state_csvs.len()
+    );
     Ok(())
 }
 
@@ -140,30 +177,13 @@ fn fetch_csvs<const COUNT: usize>(
     file: &str,
     stems_end_with: [&str; COUNT],
 ) -> Result<[PathBuf; COUNT]> {
-    let url = format!("{TSE_CDN_BASE_URL}/{file}");
-    let zip_path = root.join("raw/tse").join(file);
-    let extract_folder = zip_path.with_extension("");
-
-    let (outcome, _download_record) = download::fetch(root, TSE_HOST, &url, &zip_path)?;
-    let freshly_downloaded = outcome == Outcome::Downloaded;
     let stem_matches = |path: &Path, stem_end: &str| {
         path.file_stem()
             .is_some_and(|stem| stem.to_string_lossy().ends_with(stem_end))
     };
-    // `extension() == "csv"` also skips the `leiame.pdf` that every TSE ZIP has.
-    let wanted = |path: &Path| {
-        path.extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"))
-            && stems_end_with.iter().any(|stem_end| stem_matches(path, stem_end))
-    };
-    let extracted = extract::extract(
-        root,
-        &zip_path,
-        &extract_folder,
-        freshly_downloaded,
-        extract::DEFAULT_LIMITS,
-        wanted,
-    )?;
+    let extracted = fetch_matching_csvs(root, file, |stem| {
+        stems_end_with.iter().any(|stem_end| stem.ends_with(stem_end))
+    })?;
     let mut found = Vec::with_capacity(COUNT);
     for stem_end in stems_end_with {
         match extracted
@@ -173,16 +193,41 @@ fn fetch_csvs<const COUNT: usize>(
             .as_slice()
         {
             [only_csv] => found.push((*only_csv).clone()),
-            matches => bail!(
-                "expected one *{stem_end}.csv in {}, found {}",
-                zip_path.display(),
-                matches.len()
-            ),
+            matches => bail!("expected one *{stem_end}.csv in {file}, found {}", matches.len()),
         }
     }
     found
         .try_into()
         .map_err(|_| anyhow::anyhow!("one CSV per name was checked above"))
+}
+
+/// Downloads a TSE ZIP if it changed and extracts every CSV whose name (without `.csv`)
+/// `wanted_stem` accepts. Returns their paths, sorted.
+fn fetch_matching_csvs(root: &Path, file: &str, wanted_stem: impl Fn(&str) -> bool) -> Result<Vec<PathBuf>> {
+    let url = format!("{TSE_CDN_BASE_URL}/{file}");
+    let zip_path = root.join("raw/tse").join(file);
+    let extract_folder = zip_path.with_extension("");
+
+    let (outcome, _download_record) = download::fetch(root, TSE_HOST, &url, &zip_path)?;
+    let freshly_downloaded = outcome == Outcome::Downloaded;
+    // `extension() == "csv"` also skips the `leiame.pdf` that every TSE ZIP has.
+    let wanted = |path: &Path| {
+        path.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"))
+            && path
+                .file_stem()
+                .is_some_and(|stem| wanted_stem(&stem.to_string_lossy()))
+    };
+    let mut extracted = extract::extract(
+        root,
+        &zip_path,
+        &extract_folder,
+        freshly_downloaded,
+        extract::DEFAULT_LIMITS,
+        wanted,
+    )?;
+    extracted.sort();
+    Ok(extracted)
 }
 
 /// A short check in the terminal; detailed questions go to DuckDB.

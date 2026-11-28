@@ -11,6 +11,9 @@ CREATE OR REPLACE VIEW candidates AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/candidates_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW votes AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/votes_by_municipality_zone_' || getenv('YEAR') || '.parquet');
+-- Registered voters by municipality, zone, gender, age band and schooling (step 11d).
+CREATE OR REPLACE VIEW electorate_profile AS
+    FROM read_parquet(getenv('DATA') || '/processed/tse/electorate_profile_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW municipality_codes AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/municipality_codes_' || getenv('YEAR') || '.parquet');
 -- IBGE municipal mesh attributes (the shapes are in processed/tiles/).

@@ -143,7 +143,12 @@ Consequences for the model:
     To do: run `just fetch-ads-sample`.
   - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
     see the pages around them (party, supporters).
-  - [ ] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
+  - [x] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
+    **Done (2026-11-27):** table `electorate_profile` (`just ingest-tse`). 28 CSVs (27 states + ZZ abroad), 11.0 million
+    rows summed into 1.65 million groups (municipality × zone × gender × age band × schooling), 158,745,463 voters
+    (roll of 2026-07-14). Marital status, race, gender identity, quilombola and interpreter are not read. Checks: no
+    repeated group; the 6,292 (municipality, zone) pairs match `votes` both ways; every municipality outside ZZ has
+    an IBGE code. Raw ZIP 408 MB, 2.5 GB extracted under `data/raw/tse/perfil_eleitorado/`.
   - [ ] 11e. IBGE Censo 2022 per municipality: religion (Catholic, evangelical, none...), urban/rural, income,
     literacy. Check first that religion is published per municipality.
   - [ ] 11f. Hand-written lists in `config/`: `themes.toml` (the words that count as each theme, and each term's
@@ -154,12 +159,14 @@ Consequences for the model:
   - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
     as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across
     candidates start to mean something.
-  - [ ] 11h. Accounts that stopped early. After the whole-year fetch (2026-11-27), four accounts stopped on a page
+  - [x] 11h. Accounts that stopped early. After the whole-year fetch (2026-11-27), four accounts stopped on a page
     shorter than 50 posts, with posts left on the profile: `brasilcomlula` 2,365 of 2,743 (oldest 2026-06-11),
     `brasilquermais` 529 of 798 (2026-04-30), `geracaolula` 247 of 357 (2026-08-28), `tvcelular.com.br` 110 of 142
     (2026-09-06). The fetch took a short page as the last one. Now it follows the cursor until an empty page, and
     `just fetch-instagram-sample <username>...` asks only those accounts again (the rest is kept). If they still
     stop there, the profile count includes posts Business Discovery doesn't show (archived, hidden), and that's the end.
+    **Result (2026-11-28):** asked again, all four stopped at the same post, on a page with no cursor at all: that's
+    where they end on Business Discovery. The rest of `media_count` isn't shown (archived or hidden posts).
 - [ ] **12. Correlation engine** (crate `correlation-engine`; model in `docs/CORRELATIONS.md`; DuckDB first in
   `tools/sql/`):
   - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;

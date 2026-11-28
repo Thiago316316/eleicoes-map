@@ -61,6 +61,24 @@ Not read on purpose (risk #11): CPF, voter ID, e-mail, birth date, race, marital
 | `valid_nominal_votes` | `QT_VOTOS_NOMINAIS_VALIDOS` | Use this for results |
 | `vote_destination_type` | `NM_TIPO_DESTINACAO_VOTOS` | `Válido`, `Anulado`, `Anulado sub judice`... |
 
+### `electorate_profile_<year>` (view `electorate_profile`), from `perfil_eleitorado_<year>_<state>.csv` (step 11d)
+
+The registered voters, one row per municipality, zone, gender, age band and schooling. The TSE's rows also split
+by marital status, race, gender identity, quilombola and sign-language interpreter: those columns are not read
+(race and marital status never reach `data/processed/`), and the rows that differ only in them are summed. The
+2026 roll was generated on 2026-07-14.
+
+| Column | TSE column | Meaning |
+|---|---|---|
+| `state_abbreviation` | `SG_UF` | `ZZ` = voters registered abroad |
+| `tse_municipality_code` | `CD_MUNICIPIO` | TSE code (5 digits); join `votes` on it and `electoral_zone_number` |
+| `municipality_name` | `NM_MUNICIPIO` | |
+| `electoral_zone_number` | `NR_ZONA` | |
+| `gender_code`, `gender` | `CD_GENERO`, `DS_GENERO` | `MASCULINO`, `FEMININO`, `NÃO INFORMADO` |
+| `age_band_code`, `age_band` | `CD_FAIXA_ETARIA`, `DS_FAIXA_ETARIA` | The code sorts the bands: `3034` = `30 a 34 anos` |
+| `schooling_code`, `schooling` | `CD_GRAU_ESCOLARIDADE`, `DS_GRAU_ESCOLARIDADE` | The code sorts the levels (`ANALFABETO` .. `SUPERIOR COMPLETO`) |
+| `voter_count` | `QT_ELEITORES` (summed) | Registered voters in the group |
+
 ### `municipality_codes_<year>` (view `municipality_codes`), from `municipio_tse_ibge.csv`
 
 | Column | TSE column | Meaning |

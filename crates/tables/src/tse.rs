@@ -2,6 +2,7 @@
 
 mod campaign_finance;
 mod candidates;
+mod electorate_profile;
 mod municipality_codes;
 mod null_markers;
 mod social_links;
@@ -9,6 +10,7 @@ mod votes;
 
 pub use campaign_finance::{CampaignExpense, CampaignExpensePayment};
 pub use candidates::Candidate;
+pub use electorate_profile::ElectorateProfile;
 pub use municipality_codes::MunicipalityCodes;
 pub use null_markers::{null_code, null_id, null_text};
 pub use social_links::{DeclaredSocialLink, InstagramUsername, UsernameSource};
@@ -45,6 +47,9 @@ impl Table for InstagramUsername {
 }
 impl Table for CampaignExpense {
     const NAME: &'static str = "tse/campaign_expenses";
+}
+impl Table for ElectorateProfile {
+    const NAME: &'static str = "tse/electorate_profile";
 }
 impl Table for CampaignExpensePayment {
     const NAME: &'static str = "tse/campaign_expense_payments";
