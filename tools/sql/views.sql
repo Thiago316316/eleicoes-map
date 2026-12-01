@@ -14,6 +14,10 @@ CREATE OR REPLACE VIEW votes AS
 -- Registered voters by municipality, zone, gender, age band and schooling (step 11d).
 CREATE OR REPLACE VIEW electorate_profile AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/electorate_profile_' || getenv('YEAR') || '.parquet');
+-- The 2022 census per municipality (step 11e): religion of the 15+, urban/rural, literacy, income.
+-- Joins with municipality_codes and municipalities on ibge_municipality_code.
+CREATE OR REPLACE VIEW census_municipalities AS
+    FROM read_parquet(getenv('DATA') || '/processed/ibge/census_municipalities_2022.parquet');
 CREATE OR REPLACE VIEW municipality_codes AS
     FROM read_parquet(getenv('DATA') || '/processed/tse/municipality_codes_' || getenv('YEAR') || '.parquet');
 -- IBGE municipal mesh attributes (the shapes are in processed/tiles/).

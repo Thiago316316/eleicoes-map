@@ -33,3 +33,46 @@ pub struct Municipality {
 impl Table for Municipality {
     const NAME: &'static str = "ibge/municipalities";
 }
+
+/// One municipality in the 2022 census (`ingest-census`, roadmap step 11e), from four IBGE tables
+/// (SIDRA numbers in brackets, fetched by the IBGE's tables API). Race is used only as its total.
+/// Counts are people; the IBGE writes `-` for zero.
+///
+/// Join with the map and the votes on `ibge_municipality_code` (through `tse::MunicipalityCodes`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CensusMunicipality {
+    /// IBGE code, 7 digits.
+    pub ibge_municipality_code: u32,
+    /// As the IBGE names it in these tables, without the ` - UF` suffix.
+    pub municipality_name: String,
+    pub state_abbreviation: String,
+    /// Resident population, and by household situation [9923].
+    pub population: u64,
+    pub urban_population: u64,
+    pub rural_population: u64,
+    /// People aged 15 or more, by religion [10198]. There's no table by religion for **all ages** per
+    /// municipality, so religion is about the 15+. **Preliminary sample results** (IBGE, June 2025):
+    /// estimates, less precise in small municipalities.
+    pub people_15_or_older: u64,
+    pub catholic: u64,
+    /// All evangelical churches together (the table doesn't split them per municipality).
+    pub evangelical: u64,
+    pub spiritist: u64,
+    pub umbanda_candomble: u64,
+    pub indigenous_traditions: u64,
+    pub other_religions: u64,
+    pub no_religion: u64,
+    /// "Não sabe" and "Sem declaração".
+    pub religion_unknown: u64,
+    pub religion_undeclared: u64,
+    /// Literate share of people aged 15 or more, in % [9543]. `None` where the IBGE gives no value.
+    pub literacy_rate_percent: Option<f64>,
+    /// Monthly household income per person, mean and median, in reais of 2022 [10295]. `None` where
+    /// the IBGE gives no value.
+    pub household_income_per_person_mean: Option<f64>,
+    pub household_income_per_person_median: Option<f64>,
+}
+
+impl Table for CensusMunicipality {
+    const NAME: &'static str = "ibge/census_municipalities";
+}

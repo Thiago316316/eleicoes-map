@@ -149,8 +149,15 @@ Consequences for the model:
     (roll of 2026-07-14). Marital status, race, gender identity, quilombola and interpreter are not read. Checks: no
     repeated group; the 6,292 (municipality, zone) pairs match `votes` both ways; every municipality outside ZZ has
     an IBGE code. Raw ZIP 408 MB, 2.5 GB extracted under `data/raw/tse/perfil_eleitorado/`.
-  - [ ] 11e. IBGE Censo 2022 per municipality: religion (Catholic, evangelical, none...), urban/rural, income,
+  - [x] 11e. IBGE Censo 2022 per municipality: religion (Catholic, evangelical, none...), urban/rural, income,
     literacy. Check first that religion is published per municipality.
+    **Done (2026-11-27):** new crate `ingest-census` (`just ingest-census`), host `servicodados.ibge.gov.br` (the API
+    behind SIDRA, no token; security file, rule 1). Table `census_municipalities` (5,570 rows) from SIDRA tables
+    10198 (religion), 9923 (urban/rural), 9543 (literacy), 10295 (income per person). Limits: religion is per
+    municipality only for people aged **15 or more**, and only as **preliminary sample** estimates (June 2025);
+    evangelicals are one group (no split by church). Brazil: 203,080,756 people, 87% urban; of the 15+, 57.1%
+    Catholic, 26.4% evangelical, 9.2% no religion. Joins: every census row has a TSE code and a map shape; only
+    Boa Esperança do Norte (MT, created after the census, 4,323 voters) has no census row.
   - [ ] 11f. Hand-written lists in `config/`: `themes.toml` (the words that count as each theme, and each term's
     bubble: bolsonarist, leftist, populist, or unlabeled; version 2, 2026-11-26: 22 themes, 317 terms,
     114 still unlabeled; open: the direction of

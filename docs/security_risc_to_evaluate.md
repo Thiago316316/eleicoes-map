@@ -103,6 +103,10 @@ What we do now:
   only, no redirects, timeouts, 50 MB answer limit). In `ingest-ig` the username, which comes from what candidates
   typed for the TSE, goes inside the `fields` text, so it must match Instagram's rule (1–30 of `a–z 0–9 . _`)
   and the paging cursor `A–Z a–z 0–9 - _ =` before use: no `(){},` can change the request;
+  `servicodados.ibge.gov.br` (`ingest-census`, `IBGE_API_HOST` in `census_api.rs`, 2026-11-27): the IBGE's tables
+  API (the one behind SIDRA), public, **no token**. Through `files::api::get_public_json`, with the same checks.
+  The four request URLs are written in the code (table, variables, categories); nothing from an answer goes into a
+  request. Answers are saved raw in `data/raw/ibge/census_2022/` and asked only when missing;
 - check that the body is a valid ZIP before it replaces the previous file. The `zip` crate also checks each entry's CRC32;
 - record the SHA-256 in `<file>.zip.meta.json`. If someone ever questions our numbers,
   we can say exactly which file they came from, and compare it with a copy downloaded elsewhere.

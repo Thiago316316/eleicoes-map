@@ -618,6 +618,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ingest-census"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "files",
+ "serde_json",
+ "tables",
+]
+
+[[package]]
 name = "ingest-ibge"
 version = "0.1.0"
 dependencies = [

@@ -294,6 +294,27 @@ Kept in `data/` only; the site shows texts cut, with `@mentions` removed (step 1
 | `major_region_name` | `NM_REGIAO` | Grande região: `Norte`, `Sudeste`... |
 | `area_square_kilometres` | `AREA_KM2` | |
 
+### `census_municipalities_2022` (view `census_municipalities`), from the IBGE's tables API (step 11e)
+
+One row per municipality of the 2022 census (5,570), built by `ingest-census` from four answers saved in
+`data/raw/ibge/census_2022/`. The "Source" column is the SIDRA table, variable and category. The IBGE writes `-`
+for zero. Race appears only as its total. Boa Esperança do Norte (MT, created after 2022) has no row.
+
+| Column | Source | Meaning |
+|---|---|---|
+| `ibge_municipality_code` | localidade `id` | 7 digits; joins `municipality_codes` and `municipalities` |
+| `municipality_name`, `state_abbreviation` | localidade `nome` (`Name - UF`) | |
+| `population` | 9923, var 93, Total | Resident population |
+| `urban_population`, `rural_population` | 9923, var 93, Urbana / Rural | Add up to `population` |
+| `people_15_or_older` | 10198, var 950, Total | Religion is only published per municipality for the 15+ |
+| `catholic` | 10198, Católica Apostólica Romana | **Preliminary sample estimates** (IBGE, June 2025); the parts may differ from the total by a few people (rounding) |
+| `evangelical` | 10198, Evangélicas | All evangelical churches together |
+| `spiritist`, `umbanda_candomble`, `indigenous_traditions`, `other_religions` | 10198, Espírita / Umbanda e Candomblé / Tradições indígenas / Outras religiosidades | |
+| `no_religion` | 10198, Sem religião | |
+| `religion_unknown`, `religion_undeclared` | 10198, Não sabe / Sem declaração | |
+| `literacy_rate_percent` | 9543, var 2513, all totals | Literate share of the 15+, % |
+| `household_income_per_person_mean`, `household_income_per_person_median` | 10295, var 13431 / 13534, all totals | Monthly household income per person, reais of 2022 |
+
 ## Map tiles (`data/processed/tiles/municipalities_<mesh year>.pmtiles`)
 
 Layer `municipalities`, with the properties `ibge_municipality_code`,

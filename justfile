@@ -23,6 +23,11 @@ ingest-ibge:
 ingest-ads:
     cargo run --release -p ingest-ads
 
+# Step 11e: the 2022 census per municipality (religion, urban/rural, literacy, income) from the IBGE's tables API.
+# Asks only for the answers not saved yet in data/raw/ibge/census_2022/, then builds the table.
+ingest-census:
+    cargo run --release -p ingest-census
+
 # Step 10b: the saved Instagram answers (data/raw/meta/instagram/) -> tables. Offline.
 ingest-instagram:
     cargo run --release -p ingest-ig

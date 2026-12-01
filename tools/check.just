@@ -30,7 +30,7 @@ duckdb_with_views := 'duckdb -no-agent -c ".read tools/sql/views.sql"'
 tables:
     {{ duckdb_with_views }} -c ".read tools/sql/q/tables.sql"
 
-# Views: social_links, instagram_usernames, candidates, votes, electorate_profile, municipality_codes, municipalities,
+# Views: social_links, instagram_usernames, candidates, votes, electorate_profile, census_municipalities, municipality_codes, municipalities,
 # campaign_expenses, campaign_expense_payments, candidate_advertisers, candidate_advertiser_spend_by_state,
 # ads, ad_delivery_by_region, ad_demographics, ad_texts, instagram_accounts, instagram_posts.
 # Columns and types of a view (list in tools/sql/views.sql).

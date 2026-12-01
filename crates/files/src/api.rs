@@ -63,10 +63,22 @@ const USAGE_HEADERS: [&str; 3] = ["x-app-usage", "x-business-use-case-usage", "x
 /// (4xx, 5xx) are returned too, since their JSON says what went wrong; only answers
 /// that aren't JSON, redirects and network failures are errors here.
 pub fn get_json(allowed_host: &'static str, url: &str, token: &AccessToken) -> Result<ApiResponse> {
+    request_json(allowed_host, url, Some(token))
+}
+
+/// Same as [`get_json`] for a public API that needs no token (the IBGE's tables API), with
+/// the same checks: that host only, HTTPS, no redirects, timeouts, [`MAX_RESPONSE_BYTES`].
+pub fn get_public_json(allowed_host: &'static str, url: &str) -> Result<ApiResponse> {
+    request_json(allowed_host, url, None)
+}
+
+fn request_json(allowed_host: &'static str, url: &str, token: Option<&AccessToken>) -> Result<ApiResponse> {
     download::check_url(allowed_host, url)?;
-    let response = download::agent()
-        .get(url)
-        .header("Authorization", &format!("Bearer {}", token.0))
+    let mut request = download::agent().get(url);
+    if let Some(token) = token {
+        request = request.header("Authorization", &format!("Bearer {}", token.0));
+    }
+    let response = request
         .call()
         // The URL has no secret in it, so it's safe to show.
         .with_context(|| format!("GET {url}"))?;
