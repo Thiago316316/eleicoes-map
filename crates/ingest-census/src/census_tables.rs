@@ -19,8 +19,9 @@
 //!       - [`check_urban_plus_rural_is_population`]: the two parts add up exactly.
 //!       - [`check_religions_add_up_to_people_15_or_older`]: the parts add up, give or take
 //!         rounding.
-//!         - [`sum_of_religions`]: every religion group added.
 //!    3. [`check_every_answer_has_every_municipality`]: no answer has municipalities missing.
+//!
+//! The three checks are in [`total_checks`].
 //!
 //! # The answers
 //!
@@ -36,11 +37,14 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use tables::ibge::CensusMunicipality;
 
-use crate::census_api::{Answers, HOUSEHOLD_SITUATION, INCOME, LITERACY, RELIGION};
+use total_checks::{
+    check_every_answer_has_every_municipality, check_religions_add_up_to_people_15_or_older,
+    check_urban_plus_rural_is_population,
+};
 
-/// Religion comes from a sample: each estimate is rounded on its own, so the religions may add up to
-/// a few people more or less than the total (2022: at most 3, in 1 of 5,570 municipalities).
-const MOST_ROUNDING_GAP: u64 = 5;
+mod total_checks;
+
+use crate::census_api::{Answers, HOUSEHOLD_SITUATION, INCOME, LITERACY, RELIGION};
 
 /// Municipality code → (its name as the IBGE writes it, the value as text).
 type Series = BTreeMap<u32, (String, String)>;
@@ -289,103 +293,5 @@ fn decimal_value(text: &str) -> Result<Option<f64>> {
     }
 }
 
-/// Urban and rural are counted in full (not a sample), so they add up to the population exactly.
-fn check_urban_plus_rural_is_population(row: &CensusMunicipality) -> Result<()> {
-    ensure!(
-        row.urban_population + row.rural_population == row.population,
-        "{}: urban + rural != population",
-        row.ibge_municipality_code
-    );
-    Ok(())
-}
-
-/// The religions add up to the people aged 15+, give or take [`MOST_ROUNDING_GAP`].
-fn check_religions_add_up_to_people_15_or_older(row: &CensusMunicipality) -> Result<()> {
-    let religions = sum_of_religions(row);
-    ensure!(
-        religions.abs_diff(row.people_15_or_older) <= MOST_ROUNDING_GAP,
-        "{}: the religions add up to {religions}, the total is {} (more than rounding)",
-        row.ibge_municipality_code,
-        row.people_15_or_older
-    );
-    Ok(())
-}
-
-/// Every religion group of the row, added.
-fn sum_of_religions(row: &CensusMunicipality) -> u64 {
-    row.catholic
-        + row.evangelical
-        + row.spiritist
-        + row.umbanda_candomble
-        + row.indigenous_traditions
-        + row.other_religions
-        + row.no_religion
-        + row.religion_unknown
-        + row.religion_undeclared
-}
-
-/// The population answer sets the list of municipalities; the other answers must have as many.
-/// (A missing one would already have stopped [`build_row`]; this catches extra ones.)
-fn check_every_answer_has_every_municipality(columns: &CensusColumns) -> Result<()> {
-    let expected = columns.population.len();
-    for (column, what) in [
-        (&columns.people_15_or_older, "religion"),
-        (&columns.literacy, "literacy"),
-        (&columns.income_mean, "income"),
-    ] {
-        ensure!(
-            column.len() == expected,
-            "{what} has {} municipalities, population {expected}",
-            column.len()
-        );
-    }
-    Ok(())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn answer(variable: &str, classification: &str, categories: &[(&str, &[&str])]) -> Value {
-        let results: Vec<Value> = categories
-            .iter()
-            .map(|(category, values)| {
-                json!({
-                    "classificacoes": [{"id": classification, "categoria": {*category: "x"}}],
-                    "series": values.iter().enumerate().map(|(index, value)| json!({
-                        "localidade": {"id": format!("110001{index}"), "nome": format!("Cidade {index} - RO")},
-                        "serie": {"2022": value}
-                    })).collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        json!([{"id": variable, "resultados": results}])
-    }
-
-    #[test]
-    fn values_are_read_per_municipality_and_category() {
-        let body = answer(
-            "93",
-            "1",
-            &[("6795", &["100", "-"]), ("1", &["60", "-"]), ("2", &["40", "-"])],
-        );
-        let urban = series(&body, "93", Some(("1", "1"))).unwrap();
-        assert_eq!(urban[&1_100_010], ("Cidade 0 - RO".to_owned(), "60".to_owned()));
-        assert_eq!(count_value(&urban[&1_100_011].1).unwrap(), 0);
-        assert!(
-            series(&body, "93", None).is_err(),
-            "three results where one was expected"
-        );
-        assert!(series(&body, "999", None).is_err());
-    }
-
-    #[test]
-    fn numbers_and_markers() {
-        assert_eq!(count_value("16867").unwrap(), 16867);
-        assert!(count_value("1.5").is_err() && count_value("X").is_err());
-        assert_eq!(decimal_value("93.47").unwrap(), Some(93.47));
-        assert_eq!(decimal_value("...").unwrap(), None);
-        assert!(decimal_value("abc").is_err());
-    }
-}
+mod tests;
