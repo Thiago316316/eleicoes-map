@@ -1,10 +1,17 @@
 //! ingest-ibge: the map base (step 7b–7c).
 //!
-//! 1. download IBGE's municipal mesh (`BR_Municipios_<year>.zip`, a shapefile)
-//!    from `geoftp.ibge.gov.br`, with the same protections as the TSE files (`files` crate);
-//! 2. read it ([`mesh`]): the attributes go to `processed/ibge/municipalities_<year>.parquet`,
-//!    the shapes to `processed/ibge/municipalities_<year>.geojsonl` (one GeoJSON feature per line);
-//! 3. run tippecanoe ([`tiles`]) on that file to make `processed/tiles/municipalities_<year>.pmtiles`.
+//! # What this file does, function by function
+//!
+//! 1. [`main`]: the three steps below.
+//!    1. [`fetch_mesh`]: downloads IBGE's municipal mesh (`BR_Municipios_<year>.zip`, a
+//!       shapefile) from `geoftp.ibge.gov.br` and extracts it (`files` crate, same protections
+//!       as the TSE files).
+//!       - [`mesh_url`]: the mesh ZIP's address for a year.
+//!       - [`is_shapefile_part`]: the five files a shapefile is made of.
+//!       - [`the_only_shp`]: the one `.shp` among them.
+//!    2. [`mesh::convert`]: the attributes → `processed/ibge/municipalities_<year>.parquet`,
+//!       the shapes → `processed/ibge/municipalities_<year>.geojsonl` (one feature per line).
+//!    3. [`tiles::build`]: tippecanoe on that file → `processed/tiles/municipalities_<year>.pmtiles`.
 //!
 //! The tiles hold only shapes, the IBGE code, name and state. Votes are joined
 //! in the browser by IBGE code (see `tables::tse::MunicipalityCodes`).
@@ -25,6 +32,7 @@ const IBGE_HOST: &str = "geoftp.ibge.gov.br";
 /// which has votes in 2026.
 const MESH_YEAR: u16 = 2025;
 
+/// Mesh → table and GeoJSON → tiles.
 fn main() -> Result<()> {
     let root = files::data_root()?;
     let shp_path = fetch_mesh(&root, MESH_YEAR)?;
@@ -42,30 +50,39 @@ fn main() -> Result<()> {
 /// Returns the path of the `.shp` (the other parts sit next to it).
 fn fetch_mesh(root: &Path, year: u16) -> Result<PathBuf> {
     let name = format!("BR_Municipios_{year}");
-    let url = format!(
-        "https://{IBGE_HOST}/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_{year}/Brasil/{name}.zip"
-    );
     let zip_path = root.join(format!("raw/ibge/municipio_{year}/{name}.zip"));
     let extract_folder = zip_path.with_extension("");
-
-    let (outcome, _download_record) = download::fetch(root, IBGE_HOST, &url, &zip_path)?;
-    // A shapefile is several files with the same name: .shp (shapes), .shx (index),
-    // .dbf (attributes), .prj (coordinate system), .cpg (text encoding of the .dbf).
-    let wanted = |path: &Path| {
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                ["shp", "shx", "dbf", "prj", "cpg"].contains(&extension.to_ascii_lowercase().as_str())
-            })
-    };
+    let (outcome, _download_record) = download::fetch(root, IBGE_HOST, &mesh_url(year, &name), &zip_path)?;
     let extracted = extract::extract(
         root,
         &zip_path,
         &extract_folder,
         outcome == Outcome::Downloaded,
         extract::DEFAULT_LIMITS,
-        wanted,
+        is_shapefile_part,
     )?;
+    the_only_shp(&extracted, &zip_path)
+}
+
+/// `https://geoftp.ibge.gov.br/.../municipio_<year>/Brasil/<name>.zip`.
+fn mesh_url(year: u16, name: &str) -> String {
+    format!(
+        "https://{IBGE_HOST}/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_{year}/Brasil/{name}.zip"
+    )
+}
+
+/// A shapefile is several files with the same name: .shp (shapes), .shx (index),
+/// .dbf (attributes), .prj (coordinate system), .cpg (text encoding of the .dbf).
+fn is_shapefile_part(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            ["shp", "shx", "dbf", "prj", "cpg"].contains(&extension.to_ascii_lowercase().as_str())
+        })
+}
+
+/// The one `.shp` among the extracted files; none or several stops the run.
+fn the_only_shp(extracted: &[PathBuf], zip_path: &Path) -> Result<PathBuf> {
     let shp_paths: Vec<_> = extracted
         .iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "shp"))

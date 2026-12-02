@@ -1,9 +1,20 @@
 //! Reading IBGE's shapefile, one municipality at a time (it's 320 MB of shapes,
 //! so nothing is kept in memory): attributes to Parquet, shapes to GeoJSON.
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`convert`]: the shapefile → the municipalities table and the GeoJSON file.
+//!    1. [`check_projection`]: longitude/latitude in degrees, or the run stops.
+//!    2. [`check_encoding`]: the attributes are UTF-8, or the run stops.
+//!    3. [`open_mesh`]: one reader walking the shapes and their attributes in step.
+//!    4. [`write_each_municipality`]: each shape → a GeoJSON line, its attributes → a table row.
+//!       - [`municipality`]: one attributes record → a [`Municipality`].
+//!         - [`text`], [`number_text`], [`number`], [`optional`]: one column, by type.
+//!       - `geojson::polygons`, `geojson::write_feature`: the shape as GeoJSON.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{BufReader, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -15,6 +26,9 @@ use tables::ibge::Municipality;
 
 use crate::geojson;
 
+/// The shapes (`.shp` + `.shx`) and the attributes (`.dbf`), read in step.
+type MeshReader = shapefile::Reader<BufReader<File>, BufReader<File>>;
+
 /// Writes `municipalities_<year>.parquet` and the GeoJSON file `geojson_path`.
 /// Returns the number of municipalities.
 pub fn convert(root: &Path, shp_path: &Path, year: u16, geojson_path: &Path) -> Result<usize> {
@@ -23,24 +37,7 @@ pub fn convert(root: &Path, shp_path: &Path, year: u16, geojson_path: &Path) -> 
     // doesn't open or check anything. The check_* functions read them.
     check_projection(&shp_path.with_extension("prj"))?;
     check_encoding(&shp_path.with_extension("cpg"))?;
-
-    // Two files are read side by side, each through its own reader:
-    // - `.shp` (+ its `.shx` index): the shapes. `ShapeReader` opens them itself.
-    // - `.dbf`: the attributes (code, name...). We open it ourselves to choose
-    //   strict UTF-8: a wrong byte is an error, not a silent "�" in a name (the
-    //   crate's default would be the lossy version). `build` reads only the
-    //   header (the list of columns) here; the rows come later, in the loop.
-    let shapes =
-        ShapeReader::from_path(shp_path).with_context(|| format!("opening {}", shp_path.display()))?;
-    let dbf_path = shp_path.with_extension("dbf");
-    let attributes = dbase::ReaderBuilder::new()
-        .with_encoding(dbase::encoding::Unicode)
-        .build(BufReader::new(
-            File::open(&dbf_path).with_context(|| format!("opening {}", dbf_path.display()))?,
-        ))?;
-    // Not a third reader: it holds the two above and walks them in step, because
-    // row i of the .dbf describes shape i of the .shp.
-    let mut reader = shapefile::Reader::new(shapes, attributes);
+    let mut reader = open_mesh(shp_path)?;
 
     // `parent()` is just the folder part of the path (`.../processed/ibge`).
     // `safe_fs::create_dir_all` is what checks it is below `root` with no symlinks.
@@ -53,10 +50,46 @@ pub fn convert(root: &Path, shp_path: &Path, year: u16, geojson_path: &Path) -> 
     let mut geojson_file = safe_fs::create_fresh(root, &part)?;
     // The Parquet table gets the attributes only; the shapes go to the GeoJSON.
     let mut sink = ParquetSink::<Municipality>::for_table(root, year)?;
-    let mut seen_codes = HashSet::new();
+    let count = write_each_municipality(&mut reader, shp_path, &mut geojson_file, &part, &mut sink)?;
+    sink.finish()?;
+    safe_fs::commit(root, geojson_file, &part, geojson_path)?;
+    println!("wrote {}", geojson_path.display());
+    Ok(count)
+}
 
-    // One turn per municipality (not per point): read its shape and its row,
-    // write the shape as one GeoJSON line and the row to Parquet, then drop both.
+/// Two files are read side by side, each through its own reader:
+/// - `.shp` (+ its `.shx` index): the shapes. `ShapeReader` opens them itself.
+/// - `.dbf`: the attributes (code, name...). We open it ourselves to choose
+///   strict UTF-8: a wrong byte is an error, not a silent "�" in a name (the
+///   crate's default would be the lossy version). `build` reads only the
+///   header (the list of columns) here; the rows come later, in the loop.
+///
+/// The result is not a third reader: it holds the two and walks them in step, because
+/// row i of the .dbf describes shape i of the .shp.
+fn open_mesh(shp_path: &Path) -> Result<MeshReader> {
+    let shapes =
+        ShapeReader::from_path(shp_path).with_context(|| format!("opening {}", shp_path.display()))?;
+    let dbf_path = shp_path.with_extension("dbf");
+    let attributes = dbase::ReaderBuilder::new()
+        .with_encoding(dbase::encoding::Unicode)
+        .build(BufReader::new(
+            File::open(&dbf_path).with_context(|| format!("opening {}", dbf_path.display()))?,
+        ))?;
+    Ok(shapefile::Reader::new(shapes, attributes))
+}
+
+/// One turn per municipality (not per point): read its shape and its row, write the shape
+/// as one GeoJSON line and the row to Parquet, then drop both. A code seen twice stops the
+/// run. Returns how many municipalities were written.
+fn write_each_municipality(
+    reader: &mut MeshReader,
+    shp_path: &Path,
+    geojson_file: &mut impl Write,
+    part: &Path,
+    sink: &mut ParquetSink<Municipality>,
+) -> Result<usize> {
+    let dbf_path = shp_path.with_extension("dbf");
+    let mut seen_codes = HashSet::new();
     for (record_number, shape_and_record) in
         reader.iter_shapes_and_records_as::<Polygon, Record>().enumerate()
     {
@@ -67,13 +100,10 @@ pub fn convert(root: &Path, shp_path: &Path, year: u16, geojson_path: &Path) -> 
         let code = municipality.ibge_municipality_code;
         ensure!(seen_codes.insert(code), "municipality {code} appears twice");
         let polygons = geojson::polygons(polygon.rings()).with_context(|| format!("shape of {code}"))?;
-        geojson::write_feature(&mut geojson_file, &municipality, &polygons)
+        geojson::write_feature(geojson_file, &municipality, &polygons)
             .with_context(|| format!("writing {}", part.display()))?;
         sink.push(&municipality)?;
     }
-    sink.finish()?;
-    safe_fs::commit(root, geojson_file, &part, geojson_path)?;
-    println!("wrote {}", geojson_path.display());
     Ok(seen_codes.len())
 }
 
@@ -113,13 +143,11 @@ fn municipality(record: &Record) -> Result<Municipality> {
         intermediate_region_code: optional(record, "CD_RGINT", number_text)?,
         intermediate_region_name: optional(record, "NM_RGINT", text)?,
         major_region_name: text(record, "NM_REGIAO")?,
-        area_square_kilometres: match record.get("AREA_KM2") {
-            Some(FieldValue::Numeric(Some(area))) => *area,
-            other => bail!("AREA_KM2: expected a number, got {other:?}"),
-        },
+        area_square_kilometres: number(record, "AREA_KM2")?,
     })
 }
 
+/// A text column, trimmed (the dbf pads with spaces); empty is an error.
 fn text(record: &Record, column: &str) -> Result<String> {
     match record.get(column) {
         Some(FieldValue::Character(Some(value))) => Ok(value.trim().to_owned()),
@@ -146,4 +174,12 @@ fn number_text(record: &Record, column: &str) -> Result<u32> {
     value
         .parse()
         .with_context(|| format!("{column}: {value:?} is not a code"))
+}
+
+/// A numeric column (`AREA_KM2`); empty is an error.
+fn number(record: &Record, column: &str) -> Result<f64> {
+    match record.get(column) {
+        Some(FieldValue::Numeric(Some(value))) => Ok(*value),
+        other => bail!("{column}: expected a number, got {other:?}"),
+    }
 }

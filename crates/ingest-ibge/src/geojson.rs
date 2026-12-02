@@ -1,5 +1,16 @@
 //! Writing one municipality as one line of GeoJSON (RFC 7946), the input of tippecanoe.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`polygons`]: the shapefile's flat list of rings → polygons with their holes, reversed.
+//! 2. [`write_feature`]: one municipality → one GeoJSON line.
+//!    1. [`write_properties`]: the start of the line: type, code, name and state.
+//!    2. [`write_polygon`]: one polygon, `[ring, ring, ...]`.
+//!       - [`write_ring`]: one ring, `[[lon,lat], ...]`.
+//!         - [`round_to_6_decimals`]: about 10 cm; more is noise and bytes.
+//!
+//! # Vocabulary
+//!
 //! Vocabulary:
 //! - a **ring** is a closed line: a list of points whose last point equals the
 //!   first, like a fence around a field. A border has to be closed, or there
@@ -69,6 +80,18 @@ pub fn write_feature(
     municipality: &Municipality,
     polygons: &[PolygonRings],
 ) -> io::Result<()> {
+    write_properties(output, municipality)?;
+    for (polygon_index, polygon) in polygons.iter().enumerate() {
+        output.write_all(if polygon_index == 0 { b"[" } else { b",[" })?;
+        write_polygon(output, polygon)?;
+        output.write_all(b"]")?;
+    }
+    output.write_all(b"]}}\n")
+}
+
+/// `{"type":"Feature","properties":{...},"geometry":{"type":"MultiPolygon","coordinates":[`
+/// (the polygons and the closing brackets follow).
+fn write_properties(output: &mut impl Write, municipality: &Municipality) -> io::Result<()> {
     // serde_json escapes the names (quotes, backslashes): text from a file is never pasted raw.
     let name = serde_json::to_string(&municipality.municipality_name)?;
     let state = serde_json::to_string(&municipality.state_abbreviation)?;
@@ -76,27 +99,34 @@ pub fn write_feature(
         output,
         r#"{{"type":"Feature","properties":{{"ibge_municipality_code":{},"municipality_name":{name},"state_abbreviation":{state}}},"geometry":{{"type":"MultiPolygon","coordinates":["#,
         municipality.ibge_municipality_code
-    )?;
-    for (polygon_index, polygon) in polygons.iter().enumerate() {
-        output.write_all(if polygon_index == 0 { b"[" } else { b",[" })?;
-        for (ring_index, ring) in polygon.iter().enumerate() {
-            output.write_all(if ring_index == 0 { b"[" } else { b",[" })?;
-            for (point_index, [longitude, latitude]) in ring.iter().enumerate() {
-                let separator = if point_index == 0 { "" } else { "," };
-                write!(
-                    output,
-                    "{separator}[{},{}]",
-                    round_to_6_decimals(*longitude),
-                    round_to_6_decimals(*latitude)
-                )?;
-            }
-            output.write_all(b"]")?;
-        }
-        output.write_all(b"]")?;
-    }
-    output.write_all(b"]}}\n")
+    )
 }
 
+/// The rings of one polygon, each in brackets, separated by commas.
+fn write_polygon(output: &mut impl Write, polygon: &PolygonRings) -> io::Result<()> {
+    for (ring_index, ring) in polygon.iter().enumerate() {
+        output.write_all(if ring_index == 0 { b"[" } else { b",[" })?;
+        write_ring(output, ring)?;
+        output.write_all(b"]")?;
+    }
+    Ok(())
+}
+
+/// The points of one ring, `[lon,lat]` rounded to 6 decimals, separated by commas.
+fn write_ring(output: &mut impl Write, ring: &[[f64; 2]]) -> io::Result<()> {
+    for (point_index, [longitude, latitude]) in ring.iter().enumerate() {
+        let separator = if point_index == 0 { "" } else { "," };
+        write!(
+            output,
+            "{separator}[{},{}]",
+            round_to_6_decimals(*longitude),
+            round_to_6_decimals(*latitude)
+        )?;
+    }
+    Ok(())
+}
+
+/// Rounds degrees to 6 decimals (about 10 cm).
 fn round_to_6_decimals(degrees: f64) -> f64 {
     (degrees * 1e6).round() / 1e6
 }
