@@ -1,10 +1,13 @@
 //! `files`: everything that puts bytes on disk, shared by every `ingest-*` crate.
 //!
-//! - [`download`]: fetch one file over HTTPS from an allowed host, only if it changed.
-//! - [`api`]: call a JSON API (Meta's Graph API) with a token that never goes in the URL.
-//! - [`extract`]: unzip it with zip-bomb and path checks.
-//! - [`safe_fs`]: the only place allowed to write, rename or delete (enforced by `clippy.toml`).
-//! - [`data_root`]: where the data folder is.
+//! # What this crate does, module by module
+//!
+//! 1. [`download`]: fetches one file over HTTPS from an allowed host, only if it changed.
+//! 2. [`api`]: calls a JSON API (Meta's Graph API with a token that never goes in the URL,
+//!    the IBGE's without one).
+//! 3. [`extract`]: unzips with zip-bomb and path checks.
+//! 4. [`safe_fs`]: the only place allowed to write, rename or delete (enforced by `clippy.toml`).
+//! 5. [`data_root`] (this file): where the data folder is.
 //!
 //! Each security measure is tagged `#N` after docs/security_risc_to_evaluate.md.
 

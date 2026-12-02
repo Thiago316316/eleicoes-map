@@ -1,14 +1,37 @@
 //! File-system helpers that refuse to follow symlinks inside the data folder
 //! (risk #8 in docs/security_risc_to_evaluate.md).
 //!
-//! The data root itself may be a symlink (e.g. to a bigger disk): it is
-//! resolved once with `canonicalize`. Below the root, no path component may
-//! be a symlink.
+//! # What this file does, function by function
 //!
-//! This is the **only** module allowed to modify the file system: `clippy.toml`
-//! bans `std::fs::write`, `File::create`, `rename`, etc. everywhere else, so
-//! new code can't bypass these checks by accident. Every function here checks
-//! the path at the moment of use (not earlier), because that's when it matters.
+//! Every function starts with [`ensure_no_symlinks`]: `path` is below the data root, and no
+//! folder on the way is a symlink.
+//!
+//! 1. Writing one file:
+//!    1. [`write_atomic`]: bytes → `<path>.part` → `path`, in one call.
+//!       - [`part_path`]: `foo.zip` → `foo.zip.part`.
+//!    2. [`create_fresh`]: opens a brand-new file (never through a symlink), for streaming.
+//!       - [`remove_file_if_present`]: deletes what was there; nothing there is fine.
+//!    3. [`finish`]: flushes and `fsync`s it.
+//!    4. [`commit`]: finishes a `.part` file and renames it into place.
+//!       - [`rename`]: renames, both ends checked.
+//! 2. Folders:
+//!    1. [`create_dir_all`]: creates a folder and its parents.
+//!    2. [`remove_dir_all`]: deletes a folder and everything in it.
+//! 3. Replacing a whole folder only once its new version is complete:
+//!    1. [`start_folder_replacement`]: an empty `<folder>.part` to fill.
+//!    2. [`continue_folder_replacement`]: the same, but an unfinished `.part` is kept to continue.
+//!    3. [`replace_folder`]: the complete `.part` takes the folder's place.
+//! 4. [`clear_for_external_writer`]: makes room for a file another program creates (tippecanoe).
+//!
+//! # Rules
+//!
+//! The data root itself may be a symlink (e.g. to a bigger disk): it is resolved once with
+//! `canonicalize`. Below the root, no path component may be a symlink.
+//!
+//! This is the **only** module allowed to modify the file system: `clippy.toml` bans
+//! `std::fs::write`, `File::create`, `rename`, etc. everywhere else, so new code can't bypass
+//! these checks by accident. Every function here checks the path at the moment of use (not
+//! earlier), because that's when it matters.
 #![allow(clippy::disallowed_methods)]
 
 use std::fs::{self, File, OpenOptions};
@@ -52,11 +75,7 @@ pub fn create_dir_all(root: &Path, folder: &Path) -> Result<()> {
 /// at `path` in between, opening fails instead of writing somewhere else.
 pub fn create_fresh(root: &Path, path: &Path) -> Result<BufWriter<File>> {
     ensure_no_symlinks(root, path)?;
-    match fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error).with_context(|| format!("removing old {}", path.display())),
-    }
+    remove_file_if_present(path)?;
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -148,6 +167,12 @@ pub fn replace_folder(root: &Path, part: &Path, folder: &Path) -> Result<()> {
 /// so if something appears at `path` in between, it fails instead of writing there.
 pub fn clear_for_external_writer(root: &Path, path: &Path) -> Result<()> {
     ensure_no_symlinks(root, path)?;
+    remove_file_if_present(path)
+}
+
+/// Deletes the file (or symlink) at `path`; nothing there is fine. Call
+/// [`ensure_no_symlinks`] first.
+fn remove_file_if_present(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -155,7 +180,7 @@ pub fn clear_for_external_writer(root: &Path, path: &Path) -> Result<()> {
     }
 }
 
-/// `foo.zip` -> `foo.zip.part`
+/// `foo.zip` -> `foo.zip.part`: where a file or folder is written before it takes its place.
 pub fn part_path(path: &Path) -> std::path::PathBuf {
     let mut part = path.as_os_str().to_owned();
     part.push(".part");

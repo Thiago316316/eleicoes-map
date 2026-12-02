@@ -1,8 +1,24 @@
-//! Calling a JSON API over HTTPS with an access token (Meta's Graph API).
+//! Calling a JSON API over HTTPS, with an access token (Meta's Graph API) or without (IBGE).
 //!
-//! Same rules as [`crate::download`]: HTTPS only, one allowed host written in the code
-//! (#1, #2), no redirects, timeouts and a size limit (#3, #4). And for the token
-//! (deployment rule 6):
+//! # What this file does, function by function
+//!
+//! 1. [`AccessToken::from_environment`]: reads a token from an environment variable and checks
+//!    it looks like one. Its `Debug` prints `AccessToken(<hidden>)`.
+//! 2. [`get_json`] (with a token) and [`get_public_json`] (without): `GET` one JSON answer.
+//!    - [`request_json`]: the request shared by both.
+//!      - [`download::check_url`], [`download::agent`]: the same host and client rules as downloads.
+//!      - [`download::redirect_error`]: a redirect is refused, saying where it pointed.
+//!      - [`read_usage_headers`]: Meta's rate-limit headers of the answer.
+//!      - [`read_json_body`]: the body, at most [`MAX_RESPONSE_BYTES`], parsed as JSON.
+//! 3. [`GraphError::in_answer`]: the Graph API error in an answer, if it is one.
+//!    - [`GraphError::is_rate_limit`]: whether it means "wait and run again".
+//! 4. [`refuse_tokens`]: the last check before saving an answer: no text carrying a token.
+//! 5. [`encode_query_value`]: percent-encodes a value put in a URL.
+//!
+//! # Rules
+//!
+//! Same as [`crate::download`]: HTTPS only, one allowed host written in the code (#1, #2), no
+//! redirects, timeouts and a size limit (#3, #4). And for the token (deployment rule 6):
 //! - it travels in the `Authorization` header, **never in the URL**, so it can't end up
 //!   in an error message, a log line or a saved file name;
 //! - [`AccessToken`] is read only from an environment variable, and printing it with
@@ -12,6 +28,9 @@ use std::env;
 use std::fmt;
 
 use anyhow::{Context, Result, bail, ensure};
+
+use ureq::Body;
+use ureq::http::Response;
 
 use crate::download;
 
@@ -72,6 +91,7 @@ pub fn get_public_json(allowed_host: &'static str, url: &str) -> Result<ApiRespo
     request_json(allowed_host, url, None)
 }
 
+/// `GET url` (with the token in the `Authorization` header, if there is one), answer parsed.
 fn request_json(allowed_host: &'static str, url: &str, token: Option<&AccessToken>) -> Result<ApiResponse> {
     download::check_url(allowed_host, url)?;
     let mut request = download::agent().get(url);
@@ -84,22 +104,30 @@ fn request_json(allowed_host: &'static str, url: &str, token: Option<&AccessToke
         .with_context(|| format!("GET {url}"))?;
     let status = response.status().as_u16();
     if (300..=399).contains(&status) {
-        let location = download::header(&response, "location").unwrap_or_default();
-        bail!("GET {url}: server answered {status} redirect to {location:?}; refusing to follow it");
+        return Err(download::redirect_error(url, status, &response));
     }
-    let usage = USAGE_HEADERS
+    let usage = read_usage_headers(&response);
+    let body = read_json_body(url, status, response)?;
+    Ok(ApiResponse { status, body, usage })
+}
+
+/// The [`USAGE_HEADERS`] the answer has, with their text.
+fn read_usage_headers(response: &Response<Body>) -> Vec<(&'static str, String)> {
+    USAGE_HEADERS
         .iter()
-        .filter_map(|name| Some((*name, download::header(&response, name)?)))
-        .collect();
+        .filter_map(|name| Some((*name, download::header(response, name)?)))
+        .collect()
+}
+
+/// The body (at most [`MAX_RESPONSE_BYTES`]) parsed as JSON; not JSON stops the run.
+fn read_json_body(url: &str, status: u16, response: Response<Body>) -> Result<serde_json::Value> {
     let text = response
         .into_body()
         .into_with_config()
         .limit(MAX_RESPONSE_BYTES)
         .read_to_string()
         .with_context(|| format!("reading the answer to GET {url}"))?;
-    let body = serde_json::from_str(&text)
-        .with_context(|| format!("GET {url}: the answer (HTTP {status}) is not JSON"))?;
-    Ok(ApiResponse { status, body, usage })
+    serde_json::from_str(&text).with_context(|| format!("GET {url}: the answer (HTTP {status}) is not JSON"))
 }
 
 /// An error answer from the Graph API: `{"error": {"code": 10, "error_subcode": ..., "message": ...}}`.
