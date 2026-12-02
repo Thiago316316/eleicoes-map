@@ -1,6 +1,25 @@
 //! Step 9b: fetch the ads of known pages from Meta's Ad Library API (`ads_archive`) and
 //! keep the raw answers under `data/raw/meta/ads/<sample>/`.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`fetch_sample`]: every request of the sample, then the `.part` folder swapped in.
+//!    1. [`start_or_continue_part`]: a new `<sample>.part/`, or the one a stopped run left.
+//!    2. [`SampleFetch::fetch_request`]: one request (up to 10 pages), answer after answer.
+//!       1. [`request_record`]: what the request asks, saved with each answer.
+//!       2. [`SampleFetch::where_to_start`]: skip it, continue it, or start it
+//!          (`saved_progress::saved_progress`).
+//!       3. [`SampleFetch::ask_until_not_rate_limited`]: one call, again after a rate-limit wait.
+//!          - [`SampleFetch::wait_out_rate_limit`]: counts the waits and sleeps.
+//!       4. `ads_archive_answer::read_answer`: the answer's ads and next cursor.
+//!       5. [`SampleFetch::save_answer`]: the answer, without `paging`, checked for tokens.
+//!       6. [`print_answer_line`]: ads and API usage of the answer.
+//!       7. [`check_not_looping`]: a cursor that never ends stops the run.
+//! 2. [`ads_archive_answer`]: the request URL, and reading the answer.
+//! 3. [`saved_progress`]: what a stopped run left, to continue from.
+//!
+//! # Pages, token, and continuing
+//!
 //! The pages come from the Report links (step 9d), so we ask by **page id**
 //! (`search_page_ids`, up to 10 per request) and campaign dates, never by search terms
 //! (those match ad text). Tables come later (9c), from these saved files.
@@ -16,27 +35,27 @@
 //! `<sample>.part/`, each one saves the cursor of the next (`next_after`, `null` on the last),
 //! and the next run skips finished requests and asks the unfinished one from that cursor.
 
-use std::fs::{self, File};
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
-use files::api::{self, AccessToken, GraphError};
+use anyhow::{Result, bail, ensure};
+use files::api::{self, AccessToken, ApiResponse, GraphError};
 use files::safe_fs;
 use serde_json::{Value, json};
 
+use ads_archive_answer::{AnswerPage, ads_archive_url, read_answer};
+use saved_progress::{SavedProgress, answer_file_name, saved_progress};
+
+mod ads_archive_answer;
+mod saved_progress;
+
 /// The only host this module calls (#1, #2).
 const GRAPH_HOST: &str = "graph.facebook.com";
-const GRAPH_API_VERSION: &str = "v27.0";
 pub const TOKEN_VARIABLE: &str = "META_ACCESS_TOKEN";
 
 /// `search_page_ids` takes at most 10 pages per request.
 const PAGES_PER_REQUEST: usize = 10;
-/// Ads per answer. Meta answers "reduce the amount of data" (code 1) when a page of
-/// answers is too heavy; the demographic fields are big, so stay modest.
-const ADS_PER_RESPONSE: u32 = 50;
 /// A safety stop, so a cursor that never ends can't loop forever.
 const MOST_RESPONSES_PER_REQUEST: usize = 1000;
 /// Time between calls, to stay far from the rate limit.
@@ -88,11 +107,14 @@ pub const PRESIDENT_ROUND_2: Sample = Sample {
     delivery_date_max: "2026-11-25",
 };
 
-/// One answer, once checked: its ads, and the cursor of the next answer, if any.
-#[derive(Debug, PartialEq)]
-struct AnswerPage {
-    ads: Vec<Value>,
-    next_cursor: Option<String>,
+/// One sample being fetched: where answers go, the token, and the counts of the run.
+struct SampleFetch<'run> {
+    root: &'run Path,
+    sample: &'run Sample,
+    part: &'run Path,
+    token: &'run AccessToken,
+    ads_saved: usize,
+    rate_limit_waits: u32,
 }
 
 /// Fetches every ad of `page_ids` in the sample's dates and saves the answers.
@@ -101,343 +123,171 @@ struct AnswerPage {
 pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<usize> {
     let token = AccessToken::from_environment(TOKEN_VARIABLE)?;
     let folder = root.join("raw/meta/ads").join(sample.name);
-    // Written to `<sample>.part/` and swapped in at the end: a failed run (wrong or
-    // expired token, rate limit) keeps the previous fetch, and its own answers for the next run.
-    let (part, continued) = safe_fs::continue_folder_replacement(root, &folder)?;
+    let part = start_or_continue_part(root, &folder)?;
+    let mut fetch = SampleFetch {
+        root,
+        sample,
+        part: &part,
+        token: &token,
+        ads_saved: 0,
+        rate_limit_waits: 0,
+    };
+    for (request_index, request_pages) in page_ids.chunks(PAGES_PER_REQUEST).enumerate() {
+        fetch.fetch_request(request_index + 1, request_pages)?;
+    }
+    safe_fs::replace_folder(root, &part, &folder)?;
+    println!("saved {} ads in {}", fetch.ads_saved, folder.display());
+    Ok(fetch.ads_saved)
+}
+
+/// Written to `<sample>.part/` and swapped in at the end: a failed run (wrong or expired
+/// token, rate limit) keeps the previous fetch, and its own answers for the next run.
+fn start_or_continue_part(root: &Path, folder: &Path) -> Result<PathBuf> {
+    let (part, continued) = safe_fs::continue_folder_replacement(root, folder)?;
     if continued {
         println!(
             "continuing the unfinished fetch in {} (delete it to start over)",
             part.display()
         );
     }
+    Ok(part)
+}
 
-    let mut ads_saved = 0;
-    let mut rate_limit_waits = 0;
-    for (request_index, request_pages) in page_ids.chunks(PAGES_PER_REQUEST).enumerate() {
-        let request = json!({
-            "search_page_ids": request_pages,
-            "ad_delivery_date_min": sample.delivery_date_min,
-            "ad_delivery_date_max": sample.delivery_date_max,
-            "fields": FIELDS,
-        });
-        let (first_answer, mut cursor) = match saved_progress(&part, request_index + 1, &request)? {
-            SavedProgress::Finished { answers, ads } => {
-                println!(
-                    "  request {}: {answers} answers, {ads} ads saved by an earlier run",
-                    request_index + 1
-                );
-                ads_saved += ads;
-                continue;
-            }
-            SavedProgress::Unfinished { answers, ads, cursor } => {
-                println!(
-                    "  request {}: continuing after answer {answers} ({ads} ads saved by an earlier run)",
-                    request_index + 1
-                );
-                ads_saved += ads;
-                (answers, Some(cursor))
-            }
-            SavedProgress::Nothing => (0, None),
+/// What a request asks, as saved with each answer (with its `after` cursor added).
+fn request_record(request_pages: &[u64], sample: &Sample) -> Value {
+    json!({
+        "search_page_ids": request_pages,
+        "ad_delivery_date_min": sample.delivery_date_min,
+        "ad_delivery_date_max": sample.delivery_date_max,
+        "fields": FIELDS,
+    })
+}
+
+impl SampleFetch<'_> {
+    /// Asks one request answer after answer, following the cursor, saving each answer.
+    fn fetch_request(&mut self, request_number: usize, request_pages: &[u64]) -> Result<()> {
+        let request = request_record(request_pages, self.sample);
+        let Some((first_answer, mut cursor)) = self.where_to_start(request_number, &request)? else {
+            return Ok(());
         };
         for answer_index in first_answer..MOST_RESPONSES_PER_REQUEST {
-            if request_index + answer_index > 0 {
+            if request_number > 1 || answer_index > 0 {
                 thread::sleep(PAUSE_BETWEEN_CALLS);
             }
-            let url = ads_archive_url(request_pages, sample, cursor.as_deref());
-            // The same call again after a rate-limit wait; what was saved stays in the `.part` folder.
-            let response = loop {
-                let response = api::get_json(GRAPH_HOST, &url, &token)?;
-                if let Some(error) = GraphError::in_answer(&response.body)
-                    && error.is_rate_limit()
-                {
-                    rate_limit_waits += 1;
-                    ensure!(
-                        rate_limit_waits <= MOST_RATE_LIMIT_WAITS,
-                        "Ad Library API: still rate-limited after {MOST_RATE_LIMIT_WAITS} waits: {error}\n  \
-                         hint: run again later: it continues where it stopped (nothing was replaced)"
-                    );
-                    println!(
-                        "  rate limit ({error}): waiting {} minutes ({rate_limit_waits} of {MOST_RATE_LIMIT_WAITS})",
-                        RATE_LIMIT_WAIT.as_secs() / 60
-                    );
-                    thread::sleep(RATE_LIMIT_WAIT);
-                    continue;
-                }
-                break response;
-            };
-            let page: AnswerPage = read_answer(response.status, &response.body)?;
-            let mut saved_request = request.clone();
-            saved_request["after"] = json!(cursor);
-            let saved = json!({
-                "request": saved_request,
-                "data": page.ads,
-                // A paging cursor, not a token (refused just below); `null` on the last answer.
-                "next_after": page.next_cursor,
-            });
-            let text = serde_json::to_string_pretty(&saved)?;
-            api::refuse_tokens(&text)?;
-            let path = part.join(answer_file_name(request_index + 1, answer_index + 1));
-            safe_fs::write_atomic(root, &path, text.as_bytes())?;
-            ads_saved += page.ads.len();
-            let usage: Vec<String> = response
-                .usage
-                .iter()
-                .map(|(name, value)| format!("{name} {value}"))
-                .collect();
-            println!(
-                "  request {} answer {}: {} ads   {}",
-                request_index + 1,
+            let url = ads_archive_url(request_pages, self.sample, cursor.as_deref());
+            let response = self.ask_until_not_rate_limited(&url)?;
+            let page = read_answer(response.status, &response.body)?;
+            self.save_answer(
+                request_number,
                 answer_index + 1,
-                page.ads.len(),
-                usage.join("  ")
-            );
+                &request,
+                cursor.as_deref(),
+                &page,
+            )?;
+            print_answer_line(request_number, answer_index + 1, page.ads.len(), &response.usage);
             match page.next_cursor {
                 Some(next) => cursor = Some(next),
                 None => break,
             }
-            if answer_index + 1 == MOST_RESPONSES_PER_REQUEST {
-                bail!(
-                    "stopped after {MOST_RESPONSES_PER_REQUEST} answers for one request: is the cursor looping?"
+            check_not_looping(answer_index)?;
+        }
+        Ok(())
+    }
+
+    /// `None` when an earlier run finished the request; otherwise the first answer to ask
+    /// and its cursor. Ads an earlier run saved are counted.
+    fn where_to_start(
+        &mut self,
+        request_number: usize,
+        request: &Value,
+    ) -> Result<Option<(usize, Option<String>)>> {
+        Ok(match saved_progress(self.part, request_number, request)? {
+            SavedProgress::Finished { answers, ads } => {
+                println!("  request {request_number}: {answers} answers, {ads} ads saved by an earlier run");
+                self.ads_saved += ads;
+                None
+            }
+            SavedProgress::Unfinished { answers, ads, cursor } => {
+                println!(
+                    "  request {request_number}: continuing after answer {answers} ({ads} ads saved by an earlier run)"
                 );
+                self.ads_saved += ads;
+                Some((answers, Some(cursor)))
+            }
+            SavedProgress::Nothing => Some((0, None)),
+        })
+    }
+
+    /// The same call again after a rate-limit wait; what was saved stays in the `.part` folder.
+    fn ask_until_not_rate_limited(&mut self, url: &str) -> Result<ApiResponse> {
+        loop {
+            let response = api::get_json(GRAPH_HOST, url, self.token)?;
+            match GraphError::in_answer(&response.body) {
+                Some(error) if error.is_rate_limit() => self.wait_out_rate_limit(&error)?,
+                _ => return Ok(response),
             }
         }
     }
-    safe_fs::replace_folder(root, &part, &folder)?;
-    println!("saved {ads_saved} ads in {}", folder.display());
-    Ok(ads_saved)
-}
 
-fn answer_file_name(request_number: usize, answer_number: usize) -> String {
-    format!("request_{request_number:02}_answer_{answer_number:03}.json")
-}
-
-/// What a stopped run left for one request in the `.part` folder.
-#[derive(Debug, PartialEq)]
-enum SavedProgress {
-    Nothing,
-    Finished {
-        answers: usize,
-        ads: usize,
-    },
-    /// `answers` saved, holding `ads`; the next one is asked from `cursor`.
-    Unfinished {
-        answers: usize,
-        ads: usize,
-        cursor: String,
-    },
-}
-
-/// `request` is what this run asks (pages, dates, fields): a stopped run that asked something
-/// else isn't mixed in.
-fn saved_progress(part: &Path, request_number: usize, request: &Value) -> Result<SavedProgress> {
-    let prefix = format!("request_{request_number:02}_answer_");
-    let mut answers: Vec<PathBuf> = fs::read_dir(part)
-        .with_context(|| format!("reading {}", part.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<_, _>>()?;
-    answers.retain(|path| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".json"))
-    });
-    answers.sort();
-    let Some(last_path) = answers.last() else {
-        return Ok(SavedProgress::Nothing);
-    };
-    let start_over = format!("delete {} to start over", part.display());
-    ensure!(
-        *last_path == part.join(answer_file_name(request_number, answers.len())),
-        "request {request_number}: the answers are not numbered 1 to {}: {start_over}",
-        answers.len()
-    );
-    let mut ads = 0;
-    let mut last = Value::Null;
-    for path in &answers {
-        let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
-        last = serde_json::from_reader(BufReader::new(file))
-            .with_context(|| format!("{} is not JSON", path.display()))?;
-        ads += last.get("data").and_then(Value::as_array).map_or(0, Vec::len);
-    }
-    let mut asked = last.get("request").cloned().unwrap_or(Value::Null);
-    if let Some(asked) = asked.as_object_mut() {
-        asked.remove("after");
-    }
-    ensure!(
-        asked == *request,
-        "request {request_number}: the unfinished fetch asked other pages, dates or fields: {start_over}"
-    );
-    Ok(match last.get("next_after") {
-        Some(Value::Null) => SavedProgress::Finished {
-            answers: answers.len(),
-            ads,
-        },
-        Some(Value::String(cursor)) => SavedProgress::Unfinished {
-            answers: answers.len(),
-            ads,
-            cursor: cursor.clone(),
-        },
-        _ => bail!(
-            "{}: no `next_after` cursor to continue from: {start_over}",
-            last_path.display()
-        ),
-    })
-}
-
-/// The request URL. Every value is percent-encoded, including the cursor that came
-/// back from the API. There is no token in it: that goes in the header.
-fn ads_archive_url(page_ids: &[u64], sample: &Sample, after: Option<&str>) -> String {
-    let page_list = page_ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-    let ads_per_response = ADS_PER_RESPONSE.to_string();
-    let fields = FIELDS.join(",");
-    let page_list = format!("[{page_list}]");
-    let mut parameters: Vec<(&str, &str)> = vec![
-        ("ad_reached_countries", "['BR']"),
-        ("ad_type", "POLITICAL_AND_ISSUE_ADS"),
-        ("ad_active_status", "ALL"),
-        ("search_page_ids", &page_list),
-        ("ad_delivery_date_min", sample.delivery_date_min),
-        ("ad_delivery_date_max", sample.delivery_date_max),
-        ("fields", &fields),
-        ("limit", &ads_per_response),
-    ];
-    if let Some(cursor) = after {
-        parameters.push(("after", cursor));
-    }
-    let query = parameters
-        .iter()
-        .map(|(name, value)| format!("{name}={}", api::encode_query_value(value)))
-        .collect::<Vec<_>>()
-        .join("&");
-    format!("https://{GRAPH_HOST}/{GRAPH_API_VERSION}/ads_archive?{query}")
-}
-
-/// Checks an answer and takes out the ads and the next cursor. The `paging` block
-/// (whose `next` URL holds the token) is read for the cursor and then dropped.
-fn read_answer(status: u16, body: &Value) -> Result<AnswerPage> {
-    if let Some(error) = GraphError::in_answer(body) {
-        let hint = match error.code {
-            190 => "the token expired or is invalid: make a new one in the Graph API Explorer",
-            1 => "Meta asked for less data per answer: lower ADS_PER_RESPONSE",
-            10 if error.subcode == 2_332_002 => "identity confirmation at facebook.com/ads/library/api",
-            _ => "see Meta's error code list",
-        };
-        bail!("Ad Library API (HTTP {status}): {error}\n  hint: {hint}");
-    }
-    let ads = body
-        .get("data")
-        .and_then(Value::as_array)
-        .with_context(|| format!("HTTP {status}: the answer has no `data` list"))?
-        .clone();
-    // Only follow a cursor when Meta says there's a next page, and never an empty one.
-    let next_cursor = body
-        .pointer("/paging/next")
-        .and(body.pointer("/paging/cursors/after"))
-        .and_then(Value::as_str)
-        .filter(|cursor| !cursor.is_empty() && !ads.is_empty())
-        .map(str::to_owned);
-    Ok(AnswerPage { ads, next_cursor })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_url_has_the_pages_and_dates_but_no_token() {
-        let url = ads_archive_url(
-            &[267_949_976_607_343, 1_176_267_865_563_271],
-            &PRESIDENT_ROUND_2,
-            None,
+    /// Waits [`RATE_LIMIT_WAIT`]; after [`MOST_RATE_LIMIT_WAITS`] in a run, stops instead.
+    fn wait_out_rate_limit(&mut self, error: &GraphError) -> Result<()> {
+        self.rate_limit_waits += 1;
+        ensure!(
+            self.rate_limit_waits <= MOST_RATE_LIMIT_WAITS,
+            "Ad Library API: still rate-limited after {MOST_RATE_LIMIT_WAITS} waits: {error}\n  \
+             hint: run again later: it continues where it stopped (nothing was replaced)"
         );
-        assert!(url.starts_with("https://graph.facebook.com/v27.0/ads_archive?"));
-        assert!(url.contains("search_page_ids=%5B267949976607343%2C1176267865563271%5D"));
-        assert!(url.contains("ad_delivery_date_min=2026-01-01&ad_delivery_date_max=2026-11-25"));
-        assert!(url.contains("ad_reached_countries=%5B%27BR%27%5D"));
-        assert!(!url.contains("access_token"));
-        assert!(!url.contains("ad_snapshot_url"));
-        assert!(!url.contains("after="));
+        println!(
+            "  rate limit ({error}): waiting {} minutes ({} of {MOST_RATE_LIMIT_WAITS})",
+            RATE_LIMIT_WAIT.as_secs() / 60,
+            self.rate_limit_waits
+        );
+        thread::sleep(RATE_LIMIT_WAIT);
+        Ok(())
     }
 
-    #[test]
-    fn a_cursor_from_the_api_is_encoded() {
-        let url = ads_archive_url(&[1], &PRESIDENT_ROUND_2, Some("QVFI&access_token=x"));
-        assert!(url.ends_with("&after=QVFI%26access_token%3Dx"));
-    }
-
-    #[test]
-    fn the_paging_block_gives_the_cursor_and_is_dropped() {
-        let body = json!({
-            "data": [{"id": "1"}, {"id": "2"}],
-            "paging": {
-                "cursors": {"before": "B", "after": "QVFIUmx"},
-                "next": "https://graph.facebook.com/v27.0/ads_archive?access_token=SECRET&after=QVFIUmx"
-            }
+    /// Saves the request (with its cursor), the ads and the next cursor; never `paging`.
+    fn save_answer(
+        &mut self,
+        request_number: usize,
+        answer_number: usize,
+        request: &Value,
+        cursor: Option<&str>,
+        page: &AnswerPage,
+    ) -> Result<()> {
+        let mut saved_request = request.clone();
+        saved_request["after"] = json!(cursor);
+        let saved = json!({
+            "request": saved_request,
+            "data": page.ads,
+            // A paging cursor, not a token (refused just below); `null` on the last answer.
+            "next_after": page.next_cursor,
         });
-        let page = read_answer(200, &body).unwrap();
-        assert_eq!(page.next_cursor.as_deref(), Some("QVFIUmx"));
-        assert_eq!(page.ads.len(), 2);
-        assert!(!serde_json::to_string(&page.ads).unwrap().contains("SECRET"));
+        let text = serde_json::to_string_pretty(&saved)?;
+        api::refuse_tokens(&text)?;
+        let path = self.part.join(answer_file_name(request_number, answer_number));
+        safe_fs::write_atomic(self.root, &path, text.as_bytes())?;
+        self.ads_saved += page.ads.len();
+        Ok(())
     }
+}
 
-    #[test]
-    fn the_last_page_has_no_cursor_to_follow() {
-        // Meta still sends `cursors` on the last page, but no `next`.
-        let body = json!({"data": [{"id": "1"}], "paging": {"cursors": {"after": "END"}}});
-        assert_eq!(read_answer(200, &body).unwrap().next_cursor, None);
-        let empty = json!({"data": [], "paging": {"cursors": {"after": "X"}, "next": "https://..."}});
-        assert_eq!(read_answer(200, &empty).unwrap().next_cursor, None);
-    }
+/// `request 1 answer 3: 50 ads   <usage headers>`.
+fn print_answer_line(request_number: usize, answer_number: usize, ads: usize, usage: &[(&str, String)]) {
+    let usage: Vec<String> = usage
+        .iter()
+        .map(|(name, value)| format!("{name} {value}"))
+        .collect();
+    println!(
+        "  request {request_number} answer {answer_number}: {ads} ads   {}",
+        usage.join("  ")
+    );
+}
 
-    #[test]
-    fn a_stopped_fetch_continues_from_the_saved_cursor() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let request = json!({"search_page_ids": [1, 2], "ad_delivery_date_min": "2026-01-01",
-            "ad_delivery_date_max": "2026-11-25", "fields": FIELDS});
-        let write = |number: usize, after: Value, next: Value| {
-            let mut asked = request.clone();
-            asked["after"] = after;
-            let body = json!({"request": asked, "data": [{"id": "1"}, {"id": "2"}], "next_after": next});
-            safe_fs::write_atomic(
-                &root,
-                &root.join(answer_file_name(1, number)),
-                body.to_string().as_bytes(),
-            )
-            .unwrap();
-        };
-        assert_eq!(
-            saved_progress(&root, 1, &request).unwrap(),
-            SavedProgress::Nothing
-        );
-        write(1, Value::Null, json!("QVFI"));
-        assert_eq!(
-            saved_progress(&root, 1, &request).unwrap(),
-            SavedProgress::Unfinished {
-                answers: 1,
-                ads: 2,
-                cursor: "QVFI".to_owned()
-            }
-        );
-        write(2, json!("QVFI"), Value::Null);
-        assert_eq!(
-            saved_progress(&root, 1, &request).unwrap(),
-            SavedProgress::Finished { answers: 2, ads: 4 }
-        );
-        // Request 2 has nothing yet; other dates are not mixed in.
-        assert_eq!(
-            saved_progress(&root, 2, &request).unwrap(),
-            SavedProgress::Nothing
-        );
-        let mut other_dates = request.clone();
-        other_dates["ad_delivery_date_min"] = json!("2026-08-16");
-        assert!(saved_progress(&root, 1, &other_dates).is_err());
+/// The last answer allowed for one request came with a next cursor: stop.
+fn check_not_looping(answer_index: usize) -> Result<()> {
+    if answer_index + 1 == MOST_RESPONSES_PER_REQUEST {
+        bail!("stopped after {MOST_RESPONSES_PER_REQUEST} answers for one request: is the cursor looping?");
     }
-
-    #[test]
-    fn api_errors_stop_the_run_with_a_hint() {
-        let body = json!({"error": {"message": "Invalid OAuth access token", "type": "OAuthException", "code": 190}});
-        let error = read_answer(400, &body).unwrap_err().to_string();
-        assert!(error.contains("code 190") && error.contains("expired"), "{error}");
-        assert!(read_answer(200, &json!({"something": 1})).is_err());
-    }
+    Ok(())
 }

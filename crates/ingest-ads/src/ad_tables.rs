@@ -1,5 +1,24 @@
 //! Step 9c: the raw API answers in `data/raw/meta/ads/<sample>/` → the tables `ads`,
-//! `ad_delivery_by_region` and `ad_demographics`. Offline: only reads saved files.
+//! [`ad_delivery_by_region`], `ad_demographics` and `ad_texts`. Offline: only reads saved files.
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`sample_folders`]: every finished sample folder (not `<sample>.part`).
+//! 2. [`read_samples`]: every answer of every sample → rows, each ad once.
+//!    - [`sorted_answer_files`]: a sample's `.json` answers, in name order.
+//!    - [`read_saved_answer`]: one answer's ads.
+//!    - [`add_ad`]: one ad → its rows in the four tables.
+//!      1. [`check_currency`]: spend in reais, or the run stops.
+//!      2. [`add_region_shares`]: where it was seen, by state.
+//!      3. [`add_texts`]: its texts, by kind and position.
+//!         - [`texts_by_kind`]: the four text lists of the ad.
+//!      4. [`add_demographics`]: who saw it, by age and gender.
+//!      5. [`political_ad`]: the ad's own row.
+//!         - [`link_to_candidate`]: its disclaimer, linked by the Report's rules.
+//!         - [`range`]: a lower–upper range sent as text.
+//! 3. [`raw_ad`]: the answers as saved; [`api_values`]: reading their numbers and dates.
+//!
+//! # The API's values
 //!
 //! Meta sends every number as text (`"150000"`, and shares like `"1.0E-6"`), and leaves
 //! out an upper bound for the top bucket. Anything else unexpected (another currency,
@@ -9,77 +28,25 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::BufReader;
+use std::mem;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
-use serde::Deserialize;
-use tables::meta::{AdDeliveryByRegion, AdDemographic, AdText, AdTextKind, PoliticalAd};
+use anyhow::{Context, Result, ensure};
+use tables::meta::{
+    AdDeliveryByRegion, AdDemographic, AdText, AdTextKind, AdvertiserLinkMethod, PoliticalAd,
+};
 
 use crate::disclaimer_matching::{DisclaimerMatch, DisclaimerMatcher};
 use crate::report_files::REGION_STATES;
 
+use api_values::{iso_date, parse_id, parse_share, range};
+use raw_ad::{RawAd, RawDemographicShare, RawRegionShare, SavedAnswer};
+
+mod api_values;
+mod raw_ad;
+
 /// Every spend in the first sample was in reais. Another currency would need converting.
 const EXPECTED_CURRENCY: &str = "BRL";
-
-/// One saved answer: what we asked (kept for the record) and the ads.
-#[derive(Debug, Deserialize)]
-struct SavedAnswer {
-    data: Vec<RawAd>,
-}
-
-/// One ad as the API sends it. Only the fields we asked for (see `ad_library_api::FIELDS`).
-#[derive(Debug, Deserialize)]
-struct RawAd {
-    /// The API calls it `id`.
-    #[serde(rename = "id")]
-    ad_id: String,
-    page_id: String,
-    page_name: String,
-    bylines: Option<String>,
-    ad_creation_time: String,
-    ad_delivery_start_time: String,
-    ad_delivery_stop_time: Option<String>,
-    currency: Option<String>,
-    spend: Option<RawRange>,
-    impressions: Option<RawRange>,
-    estimated_audience_size: Option<RawRange>,
-    #[serde(default)]
-    publisher_platforms: Vec<String>,
-    #[serde(default)]
-    languages: Vec<String>,
-    #[serde(default)]
-    delivery_by_region: Vec<RawRegionShare>,
-    #[serde(default)]
-    demographic_distribution: Vec<RawDemographicShare>,
-    /// The texts (step 11b); missing in answers fetched before.
-    #[serde(default)]
-    ad_creative_bodies: Vec<String>,
-    #[serde(default)]
-    ad_creative_link_titles: Vec<String>,
-    #[serde(default)]
-    ad_creative_link_descriptions: Vec<String>,
-    #[serde(default)]
-    ad_creative_link_captions: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawRange {
-    lower_bound: Option<String>,
-    upper_bound: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawRegionShare {
-    region: String,
-    percentage: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawDemographicShare {
-    age: String,
-    gender: String,
-    percentage: String,
-}
 
 /// The rows of the three tables, plus what the summary needs.
 #[derive(Default)]
@@ -123,16 +90,8 @@ pub fn read_samples(samples: &[PathBuf], matcher: &DisclaimerMatcher) -> Result<
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut answers: Vec<PathBuf> = fs::read_dir(sample)?
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect::<Result<_, _>>()?;
-        answers.retain(|path| path.extension().is_some_and(|extension| extension == "json"));
-        answers.sort();
-        for answer in answers {
-            let file = File::open(&answer).with_context(|| format!("opening {}", answer.display()))?;
-            let saved: SavedAnswer = serde_json::from_reader(BufReader::new(file))
-                .with_context(|| format!("{} is not a saved API answer", answer.display()))?;
-            for raw in saved.data {
+        for answer in sorted_answer_files(sample)? {
+            for raw in read_saved_answer(&answer)?.data {
                 let ad_id = raw.ad_id.clone();
                 add_ad(&mut rows, &mut seen, &sample_name, matcher, raw)
                     .with_context(|| format!("ad {ad_id} in {}", answer.display()))?;
@@ -142,36 +101,63 @@ pub fn read_samples(samples: &[PathBuf], matcher: &DisclaimerMatcher) -> Result<
     Ok(rows)
 }
 
+/// The `.json` files in a sample folder, in name order.
+fn sorted_answer_files(sample: &Path) -> Result<Vec<PathBuf>> {
+    let mut answers: Vec<PathBuf> = fs::read_dir(sample)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<_, _>>()?;
+    answers.retain(|path| path.extension().is_some_and(|extension| extension == "json"));
+    answers.sort();
+    Ok(answers)
+}
+
+/// One saved answer; not one stops the run.
+fn read_saved_answer(answer: &Path) -> Result<SavedAnswer> {
+    let file = File::open(answer).with_context(|| format!("opening {}", answer.display()))?;
+    serde_json::from_reader(BufReader::new(file))
+        .with_context(|| format!("{} is not a saved API answer", answer.display()))
+}
+
+/// One ad → its rows in the four tables; an ad already seen is only counted.
 fn add_ad(
     rows: &mut AdRows,
     seen: &mut HashSet<u64>,
     sample: &str,
     matcher: &DisclaimerMatcher,
-    raw: RawAd,
+    mut raw: RawAd,
 ) -> Result<()> {
     let ad_id = parse_id(&raw.ad_id)?;
     if !seen.insert(ad_id) {
         rows.repeated_ads += 1;
         return Ok(());
     }
-    if let Some(currency) = &raw.currency {
+    check_currency(raw.currency.as_deref())?;
+    add_region_shares(rows, ad_id, mem::take(&mut raw.delivery_by_region))?;
+    add_texts(&mut rows.texts, ad_id, texts_by_kind(&mut raw))?;
+    add_demographics(
+        &mut rows.demographics,
+        ad_id,
+        mem::take(&mut raw.demographic_distribution),
+    )?;
+    rows.ads.push(political_ad(ad_id, sample, matcher, raw)?);
+    Ok(())
+}
+
+/// Spend must be in [`EXPECTED_CURRENCY`] (an ad with no spend has no currency).
+fn check_currency(currency: Option<&str>) -> Result<()> {
+    if let Some(currency) = currency {
         ensure!(
             currency == EXPECTED_CURRENCY,
             "spend in {currency}, not {EXPECTED_CURRENCY}"
         );
     }
-    let (candidate_id, link_method) = match raw.bylines.as_deref().map(|text| matcher.match_disclaimer(text))
-    {
-        Some(DisclaimerMatch::Linked {
-            candidate_id, method, ..
-        }) => (Some(candidate_id), Some(method)),
-        _ => (None, None),
-    };
-    let (spend_lower_reais, spend_upper_reais) = range(raw.spend.as_ref())?;
-    let (impressions_lower, impressions_upper) = range(raw.impressions.as_ref())?;
-    let (audience_size_lower, audience_size_upper) = range(raw.estimated_audience_size.as_ref())?;
+    Ok(())
+}
 
-    for share in raw.delivery_by_region {
+/// One row per region the ad reached. Regions with no state (`Unknown`, abroad) are kept
+/// with no state, and counted for the summary.
+fn add_region_shares(rows: &mut AdRows, ad_id: u64, shares: Vec<RawRegionShare>) -> Result<()> {
+    for share in shares {
         let state_abbreviation = REGION_STATES
             .iter()
             .find(|(name, _)| *name == share.region)
@@ -189,14 +175,30 @@ fn add_ad(
             region_name: share.region,
         });
     }
-    for (text_kind, texts) in [
-        (AdTextKind::Body, raw.ad_creative_bodies),
-        (AdTextKind::LinkTitle, raw.ad_creative_link_titles),
-        (AdTextKind::LinkDescription, raw.ad_creative_link_descriptions),
-        (AdTextKind::LinkCaption, raw.ad_creative_link_captions),
-    ] {
-        for (position, text) in texts.into_iter().enumerate() {
-            rows.texts.push(AdText {
+    Ok(())
+}
+
+/// The ad's four text lists, taken out of it, with their kind.
+fn texts_by_kind(raw: &mut RawAd) -> [(AdTextKind, Vec<String>); 4] {
+    [
+        (AdTextKind::Body, mem::take(&mut raw.ad_creative_bodies)),
+        (AdTextKind::LinkTitle, mem::take(&mut raw.ad_creative_link_titles)),
+        (
+            AdTextKind::LinkDescription,
+            mem::take(&mut raw.ad_creative_link_descriptions),
+        ),
+        (
+            AdTextKind::LinkCaption,
+            mem::take(&mut raw.ad_creative_link_captions),
+        ),
+    ]
+}
+
+/// One row per text, numbered by its position in its list (one per version of the creative).
+fn add_texts(texts: &mut Vec<AdText>, ad_id: u64, by_kind: [(AdTextKind, Vec<String>); 4]) -> Result<()> {
+    for (text_kind, kind_texts) in by_kind {
+        for (position, text) in kind_texts.into_iter().enumerate() {
+            texts.push(AdText {
                 ad_id,
                 text_kind,
                 position: u32::try_from(position)?,
@@ -204,15 +206,33 @@ fn add_ad(
             });
         }
     }
-    for share in raw.demographic_distribution {
-        rows.demographics.push(AdDemographic {
+    Ok(())
+}
+
+/// One row per (age range, gender) the ad reached.
+fn add_demographics(
+    demographics: &mut Vec<AdDemographic>,
+    ad_id: u64,
+    shares: Vec<RawDemographicShare>,
+) -> Result<()> {
+    for share in shares {
+        demographics.push(AdDemographic {
             ad_id,
             impression_share: parse_share(&share.percentage)?,
             age_range: share.age,
             gender: share.gender,
         });
     }
-    rows.ads.push(PoliticalAd {
+    Ok(())
+}
+
+/// The ad's row: page, disclaimer and the candidate it links to, dates, ranges, platforms.
+fn political_ad(ad_id: u64, sample: &str, matcher: &DisclaimerMatcher, raw: RawAd) -> Result<PoliticalAd> {
+    let (candidate_id, link_method) = link_to_candidate(matcher, raw.bylines.as_deref());
+    let (spend_lower_reais, spend_upper_reais) = range(raw.spend.as_ref())?;
+    let (impressions_lower, impressions_upper) = range(raw.impressions.as_ref())?;
+    let (audience_size_lower, audience_size_upper) = range(raw.estimated_audience_size.as_ref())?;
+    Ok(PoliticalAd {
         ad_id,
         sample: sample.to_owned(),
         page_id: parse_id(&raw.page_id)?,
@@ -231,186 +251,21 @@ fn add_ad(
         audience_size_upper,
         platforms: raw.publisher_platforms.join(","),
         languages: raw.languages.join(","),
-    });
-    Ok(())
+    })
 }
 
-/// An id sent as text: digits only.
-fn parse_id(text: &str) -> Result<u64> {
-    ensure!(
-        !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()),
-        "not an id: {text:?}"
-    );
-    Ok(text.parse()?)
-}
-
-/// `{"lower_bound": "100", "upper_bound": "199"}` → (100, 199). A missing range or bound
-/// stays `None`; a bound that isn't a whole number is an error.
-fn range(raw: Option<&RawRange>) -> Result<(Option<u64>, Option<u64>)> {
-    let Some(raw) = raw else {
-        return Ok((None, None));
-    };
-    let bound = |text: &Option<String>| text.as_deref().map(parse_id).transpose();
-    let (lower, upper) = (bound(&raw.lower_bound)?, bound(&raw.upper_bound)?);
-    if let (Some(lower), Some(upper)) = (lower, upper) {
-        ensure!(lower <= upper, "range {lower}–{upper} is upside down");
+/// The candidate (and how) the disclaimer links to; nothing if none or homonyms.
+fn link_to_candidate(
+    matcher: &DisclaimerMatcher,
+    disclaimer: Option<&str>,
+) -> (Option<u64>, Option<AdvertiserLinkMethod>) {
+    match disclaimer.map(|text| matcher.match_disclaimer(text)) {
+        Some(DisclaimerMatch::Linked {
+            candidate_id, method, ..
+        }) => (Some(candidate_id), Some(method)),
+        _ => (None, None),
     }
-    Ok((lower, upper))
-}
-
-/// A share sent as text, `"0.067639"` or `"1.0E-6"`, checked to be within 0–1.
-fn parse_share(text: &str) -> Result<f64> {
-    let share: f64 = text.parse().with_context(|| format!("not a share: {text:?}"))?;
-    ensure!((0.0..=1.0).contains(&share), "share {share} is outside 0–1");
-    Ok(share)
-}
-
-/// The API sends `yyyy-mm-dd`; that is kept as is, after checking it.
-fn iso_date(text: &str) -> Result<String> {
-    let is_iso_date = text.len() == 10
-        && text.char_indices().all(|(position, character)| {
-            if position == 4 || position == 7 {
-                character == '-'
-            } else {
-                character.is_ascii_digit()
-            }
-        });
-    if !is_iso_date {
-        bail!("not a yyyy-mm-dd date: {text:?}");
-    }
-    Ok(text.to_owned())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::disclaimer_matching::CampaignCandidate;
-    use tables::meta::AdvertiserLinkMethod;
-
-    fn matcher() -> DisclaimerMatcher {
-        DisclaimerMatcher::new([CampaignCandidate {
-            candidate_id: 7,
-            full_name: "FLÁVIO NANTES BOLSONARO".into(),
-            office_code: 1,
-            campaign_cnpj: None,
-        }])
-    }
-
-    /// The first ad of the 2026-11-21 sample, shortened.
-    const AD_JSON: &str = r#"{
-        "id": "860512573792126", "page_id": "156951837773645", "page_name": "Flavio Bolsonaro",
-        "bylines": "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE",
-        "ad_creation_time": "2026-10-22", "ad_delivery_start_time": "2026-10-22",
-        "ad_delivery_stop_time": "2026-10-24", "currency": "BRL",
-        "spend": {"lower_bound": "150000", "upper_bound": "174999"},
-        "impressions": {"lower_bound": "1000000"},
-        "estimated_audience_size": {"lower_bound": "1000001"},
-        "publisher_platforms": ["facebook", "instagram"], "languages": ["pt"],
-        "delivery_by_region": [{"percentage": "0.9", "region": "São Paulo (state)"},
-                               {"percentage": "0.1", "region": "Rivera Department"}],
-        "demographic_distribution": [{"age": "18-24", "gender": "female", "percentage": "1.0E-6"}],
-        "ad_creative_bodies": ["Vote 22!", "Vote 22 no domingo!"], "ad_creative_link_titles": ["Flávio 22"]
-    }"#;
-
-    fn rows_from(ads_json: &[&str]) -> Result<AdRows> {
-        let mut rows = AdRows::default();
-        let mut seen = HashSet::new();
-        for ad_json in ads_json {
-            let raw: RawAd = serde_json::from_str(ad_json).unwrap();
-            add_ad(&mut rows, &mut seen, "sample", &matcher(), raw)?;
-        }
-        Ok(rows)
-    }
-
-    #[test]
-    fn an_ad_becomes_rows_in_the_three_tables() {
-        let rows = rows_from(&[AD_JSON]).unwrap();
-        let political_ad = &rows.ads[0];
-        assert_eq!(political_ad.ad_id, 860_512_573_792_126);
-        assert_eq!(
-            (political_ad.candidate_id, political_ad.link_method),
-            (Some(7), Some(AdvertiserLinkMethod::CandidateName))
-        );
-        assert_eq!(
-            (political_ad.spend_lower_reais, political_ad.spend_upper_reais),
-            (Some(150_000), Some(174_999))
-        );
-        // Top bucket: no upper bound.
-        assert_eq!(
-            (political_ad.impressions_lower, political_ad.impressions_upper),
-            (Some(1_000_000), None)
-        );
-        assert_eq!(political_ad.platforms, "facebook,instagram");
-        assert_eq!(political_ad.delivery_stop_date.as_deref(), Some("2026-10-24"));
-
-        assert_eq!(rows.regions[0].state_abbreviation.as_deref(), Some("SP"));
-        // A Uruguayan department: kept with its name, no state.
-        assert_eq!(rows.regions[1].state_abbreviation, None);
-        assert_eq!(rows.regions_without_state.get("Rivera Department"), Some(&1));
-        assert!((rows.demographics[0].impression_share - 0.000_001).abs() < 1e-12);
-
-        let texts: Vec<(AdTextKind, u32, &str)> = rows
-            .texts
-            .iter()
-            .map(|ad_text| (ad_text.text_kind, ad_text.position, ad_text.text.as_str()))
-            .collect();
-        assert_eq!(
-            texts,
-            [
-                (AdTextKind::Body, 0, "Vote 22!"),
-                (AdTextKind::Body, 1, "Vote 22 no domingo!"),
-                (AdTextKind::LinkTitle, 0, "Flávio 22"),
-            ]
-        );
-    }
-
-    #[test]
-    fn the_same_ad_twice_is_kept_once() {
-        let rows = rows_from(&[AD_JSON, AD_JSON]).unwrap();
-        assert_eq!((rows.ads.len(), rows.repeated_ads), (1, 1));
-        assert_eq!(rows.regions.len(), 2);
-    }
-
-    #[test]
-    fn a_party_ad_on_the_page_gets_no_candidate() {
-        let party_ad = AD_JSON.replace(
-            "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE",
-            "Partido Liberal",
-        );
-        let rows = rows_from(&[&party_ad]).unwrap();
-        assert_eq!((rows.ads[0].candidate_id, rows.ads[0].link_method), (None, None));
-    }
-
-    #[test]
-    fn an_ad_without_spend_or_regions_is_kept() {
-        let bare = r#"{"id": "1", "page_id": "2", "page_name": "P", "bylines": null,
-            "ad_creation_time": "2026-09-01", "ad_delivery_start_time": "2026-09-01",
-            "estimated_audience_size": {"lower_bound": "0", "upper_bound": "999"}}"#;
-        let rows = rows_from(&[bare]).unwrap();
-        assert_eq!(
-            (
-                rows.ads[0].spend_lower_reais,
-                rows.ads[0].delivery_stop_date.clone()
-            ),
-            (None, None)
-        );
-        assert!(rows.regions.is_empty() && rows.demographics.is_empty());
-    }
-
-    #[test]
-    fn unexpected_formats_stop_the_run() {
-        for (original, replacement) in [
-            (r#""currency": "BRL""#, r#""currency": "USD""#),
-            (
-                r#""ad_delivery_start_time": "2026-10-22""#,
-                r#""ad_delivery_start_time": "22/10/2026""#,
-            ),
-            (r#""percentage": "0.9""#, r#""percentage": "90""#),
-            (r#""upper_bound": "174999""#, r#""upper_bound": "1000""#),
-            (r#""lower_bound": "150000""#, r#""lower_bound": "150.000""#),
-        ] {
-            let changed = AD_JSON.replace(original, replacement);
-            assert!(rows_from(&[&changed]).is_err(), "{replacement}");
-        }
-    }
-}
+mod tests;

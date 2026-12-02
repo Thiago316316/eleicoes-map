@@ -1,5 +1,21 @@
 //! The Meta Ad Library Report ZIP: finding it, extracting it, reading its CSVs.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`latest_report`]: the newest Report ZIP saved in `data/raw/ads_report/`.
+//!    - [`list_reports`]: every Report ZIP there, with its date.
+//!      - [`report_date_in`]: the date in a Report's file name.
+//! 2. [`extract_csvs`]: extracts the ZIP and finds its advertisers and region CSVs.
+//!    - [`sort_extracted_csvs`]: the advertisers CSVs, and the region CSVs with their state.
+//!      - [`state_of_region_file`]: a region file's name → its state.
+//!    - [`the_only_advertisers_csv`]: exactly one advertisers CSV, or an error.
+//! 3. [`rows`]: one CSV's rows, one at a time.
+//!    - [`rows_from`]: the same from any bytes (the tests use it).
+//! 4. [`spend_range`]: `"16848581"` or `"≤100"` → lower and upper reais.
+//! 5. [`region_states`]: the Report's region names and their states.
+//!
+//! # The Report
+//!
 //! The Report is downloaded **by hand** from facebook.com/ads/library/report (country
 //! Brazil, "All dates", Download report) and saved as-is in `data/raw/ads_report/`.
 //! Nothing here goes online. Its name says the last day it covers:
@@ -19,6 +35,10 @@ use files::extract;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+pub(crate) use region_states::REGION_STATES;
+
+mod region_states;
+
 /// Below the data folder. Only files we saved ourselves are here.
 const REPORT_FOLDER: &str = "raw/ads_report";
 const REPORT_NAME_START: &str = "FacebookAdLibraryReport_";
@@ -27,40 +47,6 @@ const REPORT_NAME_END: &str = "_BR_lifelong.zip";
 const ADVERTISERS_NAME_END: &str = "_advertisers.csv";
 const REGIONS_FOLDER: &str = "regions";
 
-/// The Report's region names (from the file names in `regions/`) and our state
-/// abbreviations. `Unknown` is people Meta couldn't place: stored as no state.
-/// The API's `delivery_by_region` uses the same names.
-pub(crate) const REGION_STATES: &[(&str, Option<&str>)] = &[
-    ("Acre (state)", Some("AC")),
-    ("Alagoas", Some("AL")),
-    ("Amapá", Some("AP")),
-    ("Amazonas", Some("AM")),
-    ("Bahia", Some("BA")),
-    ("Ceará", Some("CE")),
-    ("Espírito Santo", Some("ES")),
-    ("Federal District", Some("DF")),
-    ("Goiás", Some("GO")),
-    ("Maranhão", Some("MA")),
-    ("Mato Grosso", Some("MT")),
-    ("Mato Grosso do Sul", Some("MS")),
-    ("Minas Gerais", Some("MG")),
-    ("Paraná", Some("PR")),
-    ("Paraíba", Some("PB")),
-    ("Pará", Some("PA")),
-    ("Pernambuco", Some("PE")),
-    ("Piauí", Some("PI")),
-    ("Rio Grande do Norte", Some("RN")),
-    ("Rio Grande do Sul", Some("RS")),
-    ("Rio de Janeiro (state)", Some("RJ")),
-    ("Rondônia", Some("RO")),
-    ("Roraima", Some("RR")),
-    ("Santa Catarina", Some("SC")),
-    ("Sergipe", Some("SE")),
-    ("São Paulo (state)", Some("SP")),
-    ("Tocantins", Some("TO")),
-    ("Unknown", None),
-];
-
 /// The Report ZIP we'll read, and the day it covers up to.
 pub struct ReportZip {
     pub path: PathBuf,
@@ -68,11 +54,14 @@ pub struct ReportZip {
     pub report_date: String,
 }
 
+/// One region's CSV: (state abbreviation, or `None` for Unknown; the CSV).
+pub type RegionCsv = (Option<&'static str>, PathBuf);
+
 /// The extracted CSVs.
 pub struct ReportCsvs {
     pub advertisers: PathBuf,
-    /// One per region: (state abbreviation, or `None` for Unknown; the CSV).
-    pub regions: Vec<(Option<&'static str>, PathBuf)>,
+    /// One per region.
+    pub regions: Vec<RegionCsv>,
 }
 
 /// One row of `_advertisers.csv`. Matched by header name.
@@ -113,14 +102,27 @@ pub struct SpendRange {
 /// The dates are ISO (`2026-11-17`), so the newest is also the last in text order.
 pub fn latest_report(root: &Path) -> Result<ReportZip> {
     let folder = root.join(REPORT_FOLDER);
-    let mut reports = Vec::new();
-    let entries = fs::read_dir(&folder).with_context(|| {
+    let mut reports = list_reports(&folder)?;
+    reports.sort_by(|first, second| first.report_date.cmp(&second.report_date));
+    reports.pop().with_context(|| {
+        format!(
+            "no {REPORT_NAME_START}<date>{REPORT_NAME_END} in {}",
+            folder.display()
+        )
+    })
+}
+
+/// Every file in `folder` named like a Report, with its date; no folder stops the run with
+/// how to get the Report.
+fn list_reports(folder: &Path) -> Result<Vec<ReportZip>> {
+    let entries = fs::read_dir(folder).with_context(|| {
         format!(
             "no {} folder. Download the Report (Brazil, All dates) from \
              facebook.com/ads/library/report and save the ZIP there",
             folder.display()
         )
     })?;
+    let mut reports = Vec::new();
     for entry in entries {
         let name = entry?.file_name().to_string_lossy().into_owned();
         if let Some(report_date) = report_date_in(&name) {
@@ -130,13 +132,7 @@ pub fn latest_report(root: &Path) -> Result<ReportZip> {
             });
         }
     }
-    reports.sort_by(|first, second| first.report_date.cmp(&second.report_date));
-    reports.pop().with_context(|| {
-        format!(
-            "no {REPORT_NAME_START}<date>{REPORT_NAME_END} in {}",
-            folder.display()
-        )
-    })
+    Ok(reports)
 }
 
 /// `FacebookAdLibraryReport_2026-11-17_BR_lifelong.zip` -> `2026-11-17`.
@@ -173,6 +169,23 @@ pub fn extract_csvs(root: &Path, report: &ReportZip) -> Result<ReportCsvs> {
         is_csv,
     )?;
 
+    let (advertisers, regions) = sort_extracted_csvs(extracted)?;
+    ensure!(
+        regions.len() == REGION_STATES.len(),
+        "expected {} region files in {}, found {}",
+        REGION_STATES.len(),
+        report.path.display(),
+        regions.len()
+    );
+    Ok(ReportCsvs {
+        advertisers: the_only_advertisers_csv(&advertisers, &report.path)?,
+        regions,
+    })
+}
+
+/// The extracted CSVs → the advertisers ones (`..._advertisers.csv`), and the region ones
+/// (in `regions/`) with their state. Other CSVs (`_locations.csv`) are left out.
+fn sort_extracted_csvs(extracted: Vec<PathBuf>) -> Result<(Vec<PathBuf>, Vec<RegionCsv>)> {
     let mut advertisers = Vec::new();
     let mut regions = Vec::new();
     for path in extracted {
@@ -190,21 +203,16 @@ pub fn extract_csvs(root: &Path, report: &ReportZip) -> Result<ReportCsvs> {
             advertisers.push(path);
         }
     }
-    ensure!(
-        regions.len() == REGION_STATES.len(),
-        "expected {} region files in {}, found {}",
-        REGION_STATES.len(),
-        report.path.display(),
-        regions.len()
-    );
-    match advertisers.as_slice() {
-        [only] => Ok(ReportCsvs {
-            advertisers: only.clone(),
-            regions,
-        }),
+    Ok((advertisers, regions))
+}
+
+/// The one advertisers CSV; none or several stops the run.
+fn the_only_advertisers_csv(advertisers: &[PathBuf], report_path: &Path) -> Result<PathBuf> {
+    match advertisers {
+        [only] => Ok(only.clone()),
         found => bail!(
             "expected one *{ADVERTISERS_NAME_END} in {}, found {}",
-            report.path.display(),
+            report_path.display(),
             found.len()
         ),
     }
@@ -267,73 +275,4 @@ pub fn spend_range(amount: &str) -> Result<SpendRange> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_advertisers_csv_with_its_bom() {
-        let bytes = "\u{FEFF}Page ID,Page name,Disclaimer,Amount spent (BRL),Number of ads in Library\n\
-                     156951837773645,Flavio Bolsonaro,\"ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO, PRESIDENTE\",16848581,1275\n\
-                     1,Ana,Ana,≤100,2\n";
-        let rows: Vec<AdvertiserCsvRow> = rows_from(bytes.as_bytes()).collect::<Result<_>>().unwrap();
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].page_id, 156_951_837_773_645);
-        assert_eq!(
-            rows[0].disclaimer,
-            "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO, PRESIDENTE"
-        );
-        assert_eq!(rows[1].amount_spent, "≤100");
-        assert_eq!(rows[1].ad_count, 2);
-    }
-
-    #[test]
-    fn amounts_become_ranges() {
-        assert_eq!(
-            spend_range("16848581").unwrap(),
-            SpendRange {
-                lower_reais: 16_848_581,
-                upper_reais: 16_848_581
-            }
-        );
-        assert_eq!(
-            spend_range("≤100").unwrap(),
-            SpendRange {
-                lower_reais: 0,
-                upper_reais: 100
-            }
-        );
-        for unexpected in ["", "1.000", "R$ 5", "≤", "-3", "100+"] {
-            assert!(spend_range(unexpected).is_err(), "{unexpected:?}");
-        }
-    }
-
-    #[test]
-    fn report_names_give_the_date() {
-        assert_eq!(
-            report_date_in("FacebookAdLibraryReport_2026-11-17_BR_lifelong.zip"),
-            Some("2026-11-17")
-        );
-        for other in [
-            "FacebookAdLibraryReport_2026-11-17_BR_last_90_days.zip",
-            "FacebookAdLibraryReport_2026-11-17_US_lifelong.zip",
-            "FacebookAdLibraryReport_17-11-2026_BR_lifelong.zip",
-            "notes.txt",
-        ] {
-            assert_eq!(report_date_in(other), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn region_files_give_the_state() {
-        assert_eq!(
-            state_of_region_file("FacebookAdLibraryReport_2026-11-17_BR_lifelong_São Paulo (state).csv")
-                .unwrap(),
-            Some("SP")
-        );
-        assert_eq!(
-            state_of_region_file("FacebookAdLibraryReport_2026-11-17_BR_lifelong_Unknown.csv").unwrap(),
-            None
-        );
-        assert!(state_of_region_file("FacebookAdLibraryReport_2026-11-17_BR_lifelong_Atlantis.csv").is_err());
-    }
-}
+mod tests;
