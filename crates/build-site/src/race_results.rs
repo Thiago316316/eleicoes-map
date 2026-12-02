@@ -1,11 +1,25 @@
 //! One race's votes per IBGE municipality: the data the map colours by.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`race_results`]: the race's candidates and their votes per municipality, most voted first.
+//!    1. [`race_candidates`]: the candidates of the race.
+//!    2. [`sum_votes_by_municipality`]: every zone's votes added up per IBGE municipality.
+//!       - [`is_in_race_in_brazil`]: the vote row counts for this map.
+//!       - [`vote_place`]: its IBGE code and its candidate's position.
+//!    3. [`candidate_totals`]: each candidate's total.
+//!    4. [`most_voted_first`]: the order of the candidates in the file.
+//!    5. [`ordered_candidates`]: the candidates in that order, with their totals.
+//!
+//! # How
+//!
 //! The votes table is per municipality **and electoral zone**, with TSE codes.
 //! The map tiles use IBGE codes. So for one race we:
 //! 1. pick its candidates (office + round) from the candidates table;
 //! 2. turn each vote row's TSE code into the IBGE code (`municipality_codes`);
 //! 3. add up the valid votes of every zone of the municipality, per candidate.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Context, Result, ensure};
@@ -41,6 +55,9 @@ pub struct RaceCandidate {
     pub valid_votes: u64,
 }
 
+/// IBGE code -> valid votes of each candidate, in the order of the race's candidates.
+type VotesByMunicipality = BTreeMap<u32, Vec<u64>>;
+
 /// Adds up the votes of `race`. `vote_batches` is the votes table read in
 /// batches (`tables::read_batches`), so the 6.7M rows never sit in memory at once.
 pub fn race_results(
@@ -49,6 +66,24 @@ pub fn race_results(
     municipality_codes: &[MunicipalityCodes],
     vote_batches: impl Iterator<Item = Result<Vec<VotesByMunicipalityZone>>>,
 ) -> Result<RaceResults> {
+    let race_candidates = race_candidates(race, candidates)?;
+    let mut votes_by_municipality =
+        sum_votes_by_municipality(race, &race_candidates, municipality_codes, vote_batches)?;
+    let totals = candidate_totals(&votes_by_municipality, race_candidates.len());
+    let order = most_voted_first(&totals);
+    for votes in votes_by_municipality.values_mut() {
+        *votes = order.iter().map(|&position| votes[position]).collect();
+    }
+    Ok(RaceResults {
+        office_name: race_candidates[0].office_name.clone(),
+        round_number: race.round_number,
+        candidates: ordered_candidates(&race_candidates, &totals, &order),
+        votes_by_municipality,
+    })
+}
+
+/// The race's candidates (office + round), in the table's order; none is an error.
+fn race_candidates(race: Race, candidates: &[Candidate]) -> Result<Vec<&Candidate>> {
     let race_candidates: Vec<&Candidate> = candidates
         .iter()
         .filter(|candidate| {
@@ -61,6 +96,17 @@ pub fn race_results(
         race.office_code,
         race.round_number
     );
+    Ok(race_candidates)
+}
+
+/// Every zone's valid votes of the race, added up per IBGE municipality. Votes abroad (`ZZ`)
+/// are left out; a vote for someone outside the race, or a TSE code with no IBGE code, is an error.
+fn sum_votes_by_municipality(
+    race: Race,
+    race_candidates: &[&Candidate],
+    municipality_codes: &[MunicipalityCodes],
+    vote_batches: impl Iterator<Item = Result<Vec<VotesByMunicipalityZone>>>,
+) -> Result<VotesByMunicipality> {
     // candidate_id -> position in the vote lists.
     let position_of: HashMap<u64, usize> = race_candidates
         .iter()
@@ -71,41 +117,63 @@ pub fn race_results(
         .iter()
         .map(|codes| (codes.tse_municipality_code, codes.ibge_municipality_code))
         .collect();
-
-    let mut votes_by_municipality: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+    let mut votes_by_municipality = VotesByMunicipality::new();
     for batch in vote_batches {
         for vote in batch? {
-            if vote.office_code != race.office_code
-                || vote.round_number != race.round_number
-                || vote.state_abbreviation == "ZZ"
-            {
-                continue;
+            if is_in_race_in_brazil(race, &vote) {
+                let (ibge_code, position) = vote_place(&vote, &position_of, &ibge_code_of)?;
+                votes_by_municipality
+                    .entry(ibge_code)
+                    .or_insert_with(|| vec![0; race_candidates.len()])[position] +=
+                    u64::from(vote.valid_nominal_votes);
             }
-            let position = *position_of.get(&vote.candidate_id).with_context(|| {
-                format!(
-                    "votes for {}, who is not a candidate in this race",
-                    vote.candidate_id
-                )
-            })?;
-            let ibge_code = *ibge_code_of.get(&vote.tse_municipality_code).with_context(|| {
-                format!("TSE municipality {} has no IBGE code", vote.tse_municipality_code)
-            })?;
-            votes_by_municipality
-                .entry(ibge_code)
-                .or_insert_with(|| vec![0; race_candidates.len()])[position] +=
-                u64::from(vote.valid_nominal_votes);
         }
     }
+    Ok(votes_by_municipality)
+}
 
-    // Each candidate's total, then the positions sorted most voted first.
-    let totals: Vec<u64> = (0..race_candidates.len())
+/// The vote row is of this race, and cast in Brazil (state `ZZ` is abroad: not on the map).
+fn is_in_race_in_brazil(race: Race, vote: &VotesByMunicipalityZone) -> bool {
+    vote.office_code == race.office_code
+        && vote.round_number == race.round_number
+        && vote.state_abbreviation != "ZZ"
+}
+
+/// Where the vote is added: its IBGE municipality, and its candidate's position.
+fn vote_place(
+    vote: &VotesByMunicipalityZone,
+    position_of: &HashMap<u64, usize>,
+    ibge_code_of: &HashMap<u32, u32>,
+) -> Result<(u32, usize)> {
+    let position = *position_of.get(&vote.candidate_id).with_context(|| {
+        format!(
+            "votes for {}, who is not a candidate in this race",
+            vote.candidate_id
+        )
+    })?;
+    let ibge_code = *ibge_code_of
+        .get(&vote.tse_municipality_code)
+        .with_context(|| format!("TSE municipality {} has no IBGE code", vote.tse_municipality_code))?;
+    Ok((ibge_code, position))
+}
+
+/// Each candidate's total over every municipality, by position.
+fn candidate_totals(votes_by_municipality: &VotesByMunicipality, candidate_count: usize) -> Vec<u64> {
+    (0..candidate_count)
         .map(|position| votes_by_municipality.values().map(|votes| votes[position]).sum())
-        .collect();
-    let mut order: Vec<usize> = (0..race_candidates.len()).collect();
-    order.sort_by_key(|&position| std::cmp::Reverse(totals[position]));
+        .collect()
+}
 
-    // Put the candidates and every municipality's vote list in that order.
-    let candidates = order
+/// The positions sorted most voted first (a tie keeps the table's order).
+fn most_voted_first(totals: &[u64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..totals.len()).collect();
+    order.sort_by_key(|&position| Reverse(totals[position]));
+    order
+}
+
+/// The candidates as they go in the file, in `order`, with their totals.
+fn ordered_candidates(race_candidates: &[&Candidate], totals: &[u64], order: &[usize]) -> Vec<RaceCandidate> {
+    order
         .iter()
         .map(|&position| RaceCandidate {
             candidate_id: race_candidates[position].candidate_id,
@@ -113,17 +181,7 @@ pub fn race_results(
             party_abbreviation: race_candidates[position].party_abbreviation.clone(),
             valid_votes: totals[position],
         })
-        .collect();
-    for votes in votes_by_municipality.values_mut() {
-        *votes = order.iter().map(|&position| votes[position]).collect();
-    }
-
-    Ok(RaceResults {
-        office_name: race_candidates[0].office_name.clone(),
-        round_number: race.round_number,
-        candidates,
-        votes_by_municipality,
-    })
+        .collect()
 }
 
 #[cfg(test)]

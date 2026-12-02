@@ -1,5 +1,15 @@
 //! Copying the page, its libraries and the map tiles into `data/site/`.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`copy_page`]: the page's files, then each library once its hash is checked.
+//!    1. [`read_checksums`]: `web/vendor/SHA256SUMS`, name → hash.
+//!    2. [`read_checked_library`]: one library's bytes, refused if its hash differs.
+//!       - [`hex_sha256`]: the hash of some bytes, as hex.
+//! 2. [`copy_file`]: one file to its place in the site (also used for the tiles).
+//!
+//! # Only named files
+//!
 //! Only files named here are copied (an allowlist): a stray file in `web/`
 //! (a note, a backup, a key) can never end up on the server by accident.
 
@@ -27,24 +37,32 @@ pub fn copy_page(root: &Path, web_folder: &Path, site_folder: &Path) -> Result<(
     for name in PAGE_FILES {
         copy_file(root, &web_folder.join(name), &site_folder.join(name))?;
     }
-
     let vendor_folder = web_folder.join("vendor");
     let expected_hashes = read_checksums(&vendor_folder.join("SHA256SUMS"))?;
     safe_fs::create_dir_all(root, &site_folder.join("vendor"))?;
     for name in VENDOR_FILES {
-        let source = vendor_folder.join(name);
-        let bytes = fs::read(&source).with_context(|| format!("reading {}", source.display()))?;
-        let actual = hex_sha256(&bytes);
-        match expected_hashes.get(*name) {
-            Some(expected) if *expected == actual => {}
-            Some(expected) => {
-                bail!("{name}: SHA-256 is {actual}, but SHA256SUMS says {expected}; refusing to copy it")
-            }
-            None => bail!("{name} is not listed in SHA256SUMS"),
-        }
+        let bytes = read_checked_library(&vendor_folder, name, &expected_hashes)?;
         safe_fs::write_atomic(root, &site_folder.join("vendor").join(name), &bytes)?;
     }
     Ok(())
+}
+
+/// A library's bytes, if their SHA-256 is the one `SHA256SUMS` lists for it.
+fn read_checked_library(
+    vendor_folder: &Path,
+    name: &str,
+    expected_hashes: &HashMap<String, String>,
+) -> Result<Vec<u8>> {
+    let source = vendor_folder.join(name);
+    let bytes = fs::read(&source).with_context(|| format!("reading {}", source.display()))?;
+    let actual = hex_sha256(&bytes);
+    match expected_hashes.get(name) {
+        Some(expected) if *expected == actual => Ok(bytes),
+        Some(expected) => {
+            bail!("{name}: SHA-256 is {actual}, but SHA256SUMS says {expected}; refusing to copy it")
+        }
+        None => bail!("{name} is not listed in SHA256SUMS"),
+    }
 }
 
 /// Copies one file (read fully: the largest, the tiles, is ~50 MB).
@@ -74,6 +92,7 @@ fn read_checksums(path: &Path) -> Result<HashMap<String, String>> {
     Ok(hashes)
 }
 
+/// The SHA-256 of `bytes` as 64 lowercase hex digits.
 fn hex_sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
