@@ -1,5 +1,17 @@
 //! The four requests to the IBGE's tables API, and their raw answers.
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`fetch_missing`]: makes sure each of the four answers is saved, then reads them all back.
+//!    1. [`answer_path`]: where a request's answer is saved, `<name>.json`.
+//!    2. [`fetch_and_save_answer`]: asks the API for one answer and saves it, only when the file
+//!       is missing.
+//!       - [`request_url`]: the full URL of one request, every part written in this file.
+//!    3. [`read_saved_answer`]: reads one saved answer back as JSON.
+//! 2. [`Answers::answer_to`]: the answer of one request, for `census_tables` to read.
+//!
+//! # Rules
+//!
 //! One host, a constant (security rule 1): `servicodados.ibge.gov.br`. No token. The answers go
 //! through `files::api::get_public_json` (HTTPS, that host only, no redirects, timeouts, 50 MB).
 //! Every part of the URL is written here: nothing from an answer goes into a request.
@@ -62,6 +74,8 @@ pub struct Answers {
 }
 
 impl Answers {
+    /// The answer of `request` (the first one if the name were unknown, which can't happen: every
+    /// request is in [`REQUESTS`]).
     pub fn answer_to(&self, request: &CensusRequest) -> &Value {
         let index = REQUESTS
             .iter()
@@ -79,25 +93,30 @@ pub fn fetch_missing(root: &Path) -> Result<Answers> {
     for request in REQUESTS {
         let path = answer_path(&folder, request);
         if !path.exists() {
-            let url = request_url(request);
-            println!("asking {url}");
-            let response = api::get_public_json(IBGE_API_HOST, &url)?;
-            ensure!(
-                response.status == 200,
-                "GET {url}: HTTP {}: {}",
-                response.status,
-                response.body
-            );
-            safe_fs::write_atomic(root, &path, serde_json::to_string(&response.body)?.as_bytes())?;
+            fetch_and_save_answer(root, &path, request)?;
         }
-        let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-        bodies.push(serde_json::from_str(&text).with_context(|| format!("{} is not JSON", path.display()))?);
+        bodies.push(read_saved_answer(&path)?);
     }
     Ok(Answers { bodies })
 }
 
+/// Where `request`'s answer is saved: `<name>.json` in `folder`.
 fn answer_path(folder: &Path, request: &CensusRequest) -> PathBuf {
     folder.join(format!("{}.json", request.name))
+}
+
+/// Asks the API for one request's answer and saves it as it came, in `path`.
+fn fetch_and_save_answer(root: &Path, path: &Path, request: &CensusRequest) -> Result<()> {
+    let url = request_url(request);
+    println!("asking {url}");
+    let response = api::get_public_json(IBGE_API_HOST, &url)?;
+    ensure!(
+        response.status == 200,
+        "GET {url}: HTTP {}: {}",
+        response.status,
+        response.body
+    );
+    safe_fs::write_atomic(root, path, serde_json::to_string(&response.body)?.as_bytes())
 }
 
 /// All municipalities (`N6[all]`), census year only.
@@ -109,6 +128,12 @@ fn request_url(request: &CensusRequest) -> String {
         api::encode_query_value("N6[all]"),
         api::encode_query_value(request.classifications)
     )
+}
+
+/// Reads one saved answer back as JSON.
+fn read_saved_answer(path: &Path) -> Result<Value> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    serde_json::from_str(&text).with_context(|| format!("{} is not JSON", path.display()))
 }
 
 #[cfg(test)]

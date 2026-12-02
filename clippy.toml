@@ -34,3 +34,10 @@ disallowed-names = [
     "meta", "msg", "nm", "num", "obj", "out", "props", "pt", "res", "ret",
     "sep", "sq", "str", "temp", "tmp", "uf", "val", "vec",
 ]
+
+# Size: functions stay small (docs/code_style.md). `too_many_lines` counts the lines of
+# code in a function body (blank lines and comments don't count).
+# - more than 30: clippy WARNS (here, in `just lint` and in the editor);
+# - more than 40: `just lint-sizes` FAILS (clippy has one threshold per lint, so the
+#   second limit is read from clippy's own count; see that recipe in the justfile).
+too-many-lines-threshold = 30

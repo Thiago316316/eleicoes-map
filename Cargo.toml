@@ -39,6 +39,9 @@ disallowed_methods = "deny"
 # Descriptive names: no 1–2 character names, no cut words (lists in clippy.toml).
 min_ident_chars = "deny"
 disallowed_names = "deny"
+# Small functions: warns past 30 lines of code (threshold in clippy.toml); past 40,
+# `just lint-sizes` fails (docs/code_style.md).
+too_many_lines = "warn"
 
 [workspace.package]
 edition = "2024"

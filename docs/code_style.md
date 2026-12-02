@@ -1,0 +1,83 @@
+# Code style
+
+How every `.rs` file is shaped. The model file is `crates/ingest-census/` (step 11e). New code
+follows this from the start. Old code is moved to it file by file.
+
+## 1. Small functions, built as blocks
+
+- **A function does one step.** If its body has parts you could name ("read the answer", "check
+  the totals"), each part becomes its own function with that name.
+- **Short:** about 30 lines of code at most (blank lines and comments don't count). A long *flat*
+  list, such as the fields of one row or the columns of a table, may go past that. Loops,
+  branches and logic may not.
+- **The top function reads like a list of steps.** It calls the steps in order and keeps their
+  details out of sight. Example (`census_tables::municipalities`):
+
+  ```rust
+  let columns = CensusColumns::read_from(answers)?;
+  let rows = /* build_row for each municipality */;
+  check_every_answer_has_every_municipality(&columns)?;
+  ```
+
+- **One level of detail per function.** A function that calls `build_row` doesn't also parse
+  JSON by hand next to it.
+- **Callers come before the functions they call.** Read the file top-down: the whole job first,
+  then each step, then the steps' own helpers.
+
+## 2. Descriptive names, even long ones
+
+- The name says what the function does or returns, so the caller reads like a sentence:
+  `check_religions_add_up_to_people_15_or_older`, `find_the_only_result`,
+  `fetch_and_save_answer`.
+- Checks start with `check_`, and readers of saved data start with `read_`.
+- A function that only returns a value is named after the value: `answer_path`, `sum_of_religions`.
+- No short or cut names (clippy `min_ident_chars` and `disallowed_names`, see `clippy.toml`).
+
+## 3. The top doc of each file goes through all its functions
+
+Every `.rs` file starts with this:
+
+```rust
+//! <What the file does, in one or two sentences.>
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`entry_function`]: what it does, the whole job.
+//!    1. [`first_step`]: what it does.
+//!       - [`helper_of_first_step`]: what it does.
+//!    2. [`second_step`]: what it does.
+//! 2. [`other_public_function`]: what it does.
+//!
+//! # <Notes: the data format, the rules, the limits>
+//!
+//! <What a reader needs to know that isn't any single function: the shape of the input, the
+//! security rules that apply here, why a check allows a gap.>
+```
+
+- **The list is the call tree.** Numbered items are the steps in the order they run. Indented
+  items are what each step calls. Bullets (`-`) are helpers.
+- **Every function in the file appears once,** with one line on what it does. A helper used by
+  several steps is listed under the first one, and the others say "see above".
+- **Functions from other files** may appear in the list when they are steps of this file's job
+  (like `census_api::fetch_missing` in `main.rs`). Their own file describes them in full.
+- **Tests are not listed.** Their names say what they check.
+- **Each function also has its own `///` line.** It says the same thing a little more precisely,
+  including what stops the run.
+
+## 4. Checking it
+
+| What | Warns past | Fails past | Checked by |
+|---|---|---|---|
+| Lines of code in a function (no blank lines or comments) | 30 | 40 | clippy `too_many_lines` warns (threshold in `clippy.toml`); `just lint-sizes` fails, reading clippy's count |
+| Lines in a `.rs` file (all of them, tests included) | 300 | 400 | `just lint-sizes` |
+
+- `just lint-sizes` is part of `just ci`. Each warning and error comes with a tip:
+  - **a function:** split its inner steps into small functions with descriptive names;
+  - **a file:** move some pieces into `<name>/inner_<name>.rs`, declared with `mod inner_<name>;`.
+    A name that says what the pieces do is better (like `census_api` next to `census_tables`).
+- The limits are the variables at the top of the `lint-sizes` recipe in the `justfile`.
+  `function_warn` must match `too-many-lines-threshold` in `clippy.toml`.
+- **Older code** over a fail limit is listed in `tools/size_exceptions.txt` and only warns.
+  The list can only shrink. Once an item is split below its limit, the check fails until its
+  line is removed. New code never goes on the list.
+- **The doc list** (section 3) can't be checked by a tool. Check it in review.

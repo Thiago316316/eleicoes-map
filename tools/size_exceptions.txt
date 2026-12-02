@@ -1,0 +1,35 @@
+# Older code over the block limits of `just lint-sizes` (docs/code_style.md), allowed for now.
+# The list can only shrink: when an item is split below its limit, `just lint-sizes` fails
+# until its line is removed here. Never add new code to this list: split it instead.
+#
+# One per line:  function <file> <function name>   (more than 40 lines of code)
+#                file <file>                       (more than 400 lines)
+function crates/build-site/src/race_results.rs race_results
+function crates/files/src/download.rs fetch
+function crates/ingest-ads/src/ad_library_api.rs fetch_sample
+function crates/ingest-ads/src/ad_library_api.rs saved_progress
+function crates/ingest-ads/src/ad_tables.rs add_ad
+function crates/ingest-ads/src/disclaimer_matching.rs match_disclaimer
+function crates/ingest-ads/src/main.rs link_report
+function crates/ingest-ads/src/main.rs print_summary
+function crates/ingest-ads/src/main.rs write_ad_tables
+function crates/ingest-ads/src/report_files.rs extract_csvs
+function crates/ingest-ig/src/account_tables.rs read_account
+function crates/ingest-ig/src/business_discovery.rs a_stopped_fetch_continues_from_the_saved_cursor
+function crates/ingest-ig/src/business_discovery.rs fetch_account
+function crates/ingest-ig/src/business_discovery.rs saved_progress
+function crates/ingest-ig/src/main.rs fetch_sample
+function crates/ingest-tse/src/campaign_finance_csv.rs a_persons_cpf_and_name_never_reach_the_table
+function crates/ingest-tse/src/campaign_finance_csv.rs into_expense
+function crates/ingest-tse/src/instagram.rs extract
+function crates/ingest-tse/src/main.rs main
+function crates/tables/src/sink.rs campaign_finance_reads_back_equal
+function crates/tables/src/sink.rs candidate_reads_back_with_nulls
+function crates/tables/src/sink.rs instagram_tables_read_back_equal
+function crates/tables/src/sink.rs political_ads_read_back_equal
+file crates/ingest-ads/src/ad_library_api.rs
+file crates/ingest-ads/src/ad_tables.rs
+file crates/ingest-ads/src/disclaimer_matching.rs
+file crates/ingest-ig/src/business_discovery.rs
+file crates/ingest-tse/src/instagram.rs
+file crates/tables/src/sink.rs

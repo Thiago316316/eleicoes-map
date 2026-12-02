@@ -98,9 +98,93 @@ lint-web:
     fi
     echo "web/: no banned HTML/code calls."
 
+# Size limits (docs/code_style.md). Functions: clippy warns past 30 lines of code; this fails past 40.
+# Files: warns past 300 lines; fails past 400. Older code over a limit is listed in
+# tools/size_exceptions.txt until it is split; that list can only shrink.
+lint-sizes:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The limits ("magic numbers"). function_warn must equal too-many-lines-threshold in clippy.toml:
+    # clippy only reports functions past that, and this reads clippy's count.
+    function_warn=30
+    function_block=40
+    file_warn=300
+    file_block=400
+    exceptions=tools/size_exceptions.txt
+    function_tip="Tip: function too big, split its inner steps into small functions with descriptive names (docs/code_style.md)."
+    failed=0
+    still_needed=""
+
+    # A listed item is allowed over the block limit (it only warns), and is remembered as still needed.
+    is_listed() { grep -qxF "$1" "$exceptions"; }
+    over_block_limit() {
+        local entry="$1" message="$2" tip="$3"
+        if is_listed "$entry"; then
+            still_needed+="$entry"$'\n'
+            echo "warning: $message (listed in $exceptions until it is split). $tip"
+        else
+            echo "error: $message. $tip" >&2
+            failed=1
+        fi
+    }
+
+    # Functions: clippy's too_many_lines count, read from its JSON messages (cached: no second check).
+    # Each line: <lines of code> <file> <line> <function name>.
+    function_sizes=$(cargo clippy --workspace --all-targets --message-format=json 2>/dev/null \
+        | jq -r 'select(.reason == "compiler-message" and .message.code.code == "clippy::too_many_lines")
+                 | .message as $message | $message.spans[0] as $span
+                 | [($message.message | capture("\\((?<lines>[0-9]+)/").lines),
+                    $span.file_name, $span.line_start,
+                    (($span.text[0].text | capture("fn (?<name>\\w+)")?) // {name: "?"}).name]
+                 | @tsv' \
+        | sort -u)
+    while IFS=$'\t' read -r lines file line name; do
+        [ -n "$lines" ] || continue
+        message="$file:$line fn $name has $lines lines of code"
+        if (( lines > function_block )); then
+            over_block_limit "function $file $name" "$message (more than $function_block)" "$function_tip"
+        elif (( lines > function_warn )); then
+            echo "warning: $message (more than $function_warn). $function_tip"
+        fi
+    done <<< "$function_sizes"
+
+    # Files: every line counts (code, comments, tests).
+    while read -r file; do
+        lines=$(wc -l < "$file")
+        stem=$(basename "$file" .rs)
+        folder=$(dirname "$file")
+        # main.rs / lib.rs / mod.rs keep their modules next to them; any other x.rs in x/.
+        case "$stem" in
+            main|lib|mod) inner_file="$folder/inner_$stem.rs" ;;
+            *) inner_file="$folder/$stem/inner_$stem.rs" ;;
+        esac
+        file_tip="Tip: file too big, move some pieces of the code into $inner_file (with \`mod inner_$stem;\` in $file), or a name that says what those pieces do."
+        message="$file has $lines lines"
+        if (( lines > file_block )); then
+            over_block_limit "file $file" "$message (more than $file_block)" "$file_tip"
+        elif (( lines > file_warn )); then
+            echo "warning: $message (more than $file_warn). $file_tip"
+        fi
+    done < <(find crates -name '*.rs' | sort)
+
+    # The list only shrinks: an entry that is no longer over its limit must be removed.
+    while read -r entry; do
+        case "$entry" in ''|'#'*) continue ;; esac
+        if ! grep -qxF "$entry" <<< "$still_needed"; then
+            echo "error: '$entry' is no longer over the limit: remove it from $exceptions." >&2
+            failed=1
+        fi
+    done < "$exceptions"
+
+    if (( failed )); then
+        echo "sizes: limits broken above." >&2
+        exit 1
+    fi
+    echo "sizes: no function over $function_block lines and no file over $file_block lines (except the list)."
+
 # Known vulnerabilities in dependencies (risk #10).
 audit:
     cargo audit
 
 # Everything to run before a commit.
-ci: lint lint-web test audit
+ci: lint lint-web lint-sizes test audit
