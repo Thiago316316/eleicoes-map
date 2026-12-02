@@ -1,5 +1,11 @@
 //! Reading a table back into its struct: the other direction of [`crate::sink`].
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`read_all`]: the whole table in memory (small tables).
+//!    - [`read_batches`]: the table in batches of [`BATCH_ROWS`] rows (big tables).
+//!      - [`read_file`]: the same for any Parquet file path.
+//!
 //! `serde_arrow` turns each Arrow batch back into a `Vec<Row>`. For big tables
 //! (6.7M vote rows) use [`read_batches`], which holds one batch at a time.
 

@@ -1,5 +1,13 @@
 //! `tables`: the Parquet tables under `data/processed/`, for every crate to share.
 //!
+//! # What this crate does, module by module
+//!
+//! 1. [`Table`] (this file): a struct that is one row of a table, and [`Table::NAME`], its file.
+//!    - [`path`] (this file): `<root>/processed/<NAME>_<year>.parquet`.
+//! 2. [`sink`]: writes a table, one row at a time ([`ParquetSink`]).
+//! 3. [`read`]: reads it back ([`read_all`], [`read_batches`]).
+//! 4. The tables, one module per source: [`tse`], [`ibge`], [`meta`], [`instagram`].
+//!
 //! Each table is **one struct** that implements [`Table`]. The struct is the
 //! schema (see [`sink`]), and [`Table::NAME`] says where its file lives. So the
 //! crate that writes a table and the crates that read it can't disagree on

@@ -1,4 +1,13 @@
 //! Tables built from TSE files by `ingest-tse`, under `data/processed/tse/`.
+//!
+//! # What this file holds, type by type
+//!
+//! 1. One module per TSE table, re-exported here: [`Candidate`], [`VotesByMunicipalityZone`],
+//!    [`MunicipalityCodes`], [`DeclaredSocialLink`] and [`InstagramUsername`],
+//!    [`CampaignExpense`] and [`CampaignExpensePayment`], [`ElectorateProfile`].
+//! 2. [`TseCsvColumns`]: the TSE CSV column each field is read from.
+//! 3. The [`Table`] name of each of them (`tse/<name>`).
+//! 4. [`null_text`], [`null_id`], [`null_code`]: the TSE's "no value" markers → `None`.
 
 mod campaign_finance;
 mod candidates;

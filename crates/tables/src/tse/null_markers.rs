@@ -1,5 +1,11 @@
 //! How the TSE writes "no value", turned into a real null (`None`).
 //! These live here, not in `ingest-tse`, because the table structs use them.
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`null_text`]: `#NULO`, `#NULO#`, `#NE`, `#NE#` or empty → `None`, any other text kept.
+//! 2. [`null_code`]: a number code; `-1` (any negative) → `None`.
+//! 3. [`null_id`]: the same for ids too big for a `u32`.
 
 /// TSE files write "no value" as `#NULO`, `#NULO#`, `#NE` or `#NE#` (text).
 /// Use with `#[serde(deserialize_with = "null_text")]` on an `Option<String>` field.

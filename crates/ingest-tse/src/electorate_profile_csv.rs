@@ -1,6 +1,13 @@
 //! `perfil_eleitorado_<year>_<state>.csv` (step 11d): the rows as read, and the sums that make
 //! the table [`ElectorateProfile`].
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`ProfileCsvRow`]: one CSV row, only the columns we keep.
+//! 2. [`ProfileSums::add`]: adds one row's voters to its group.
+//!    - [`group_key`]: the group a row belongs to.
+//! 3. [`ProfileSums::into_groups`]: the groups, sorted, as table rows.
+//!
 //! A separate CSV struct, like `ExpenseCsvRow`: [`ProfileCsvRow`] lists only the columns we may
 //! keep, so marital status, race and the other characteristics are never even read. Rows that
 //! differ only in those are added together by [`ProfileSums`].
@@ -53,16 +60,10 @@ pub struct ProfileSums {
 }
 
 impl ProfileSums {
+    /// Adds one row to its group (a new group starts with the row's own count).
     pub fn add(&mut self, row: ProfileCsvRow) {
         self.rows_read += 1;
-        let key = (
-            row.state_abbreviation.clone(),
-            row.tse_municipality_code,
-            row.electoral_zone_number,
-            row.gender_code,
-            row.age_band_code,
-            row.schooling_code,
-        );
+        let key = group_key(&row);
         self.groups
             .entry(key)
             .and_modify(|group| group.voter_count += row.voter_count)
@@ -85,6 +86,18 @@ impl ProfileSums {
     pub fn into_groups(self) -> impl Iterator<Item = ElectorateProfile> {
         self.groups.into_values()
     }
+}
+
+/// The group a row belongs to: state, municipality, zone, gender, age band and schooling.
+fn group_key(row: &ProfileCsvRow) -> GroupKey {
+    (
+        row.state_abbreviation.clone(),
+        row.tse_municipality_code,
+        row.electoral_zone_number,
+        row.gender_code,
+        row.age_band_code,
+        row.schooling_code,
+    )
 }
 
 #[cfg(test)]

@@ -2,6 +2,10 @@
 //! codes to the IBGE codes (step 7a). The votes use the TSE code (5 digits);
 //! IBGE's boundary files use the IBGE code (7 digits). This table joins them.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`MunicipalityCodes`]: one municipality's TSE code, IBGE code and name.
+//!
 //! Checked with DuckDB (2026-11-16): 5,571 rows, both codes unique, and every
 //! municipality in the votes table (except `ZZ`, abroad) has a match.
 //! Municipalities are created over time (Boa Esperança do Norte, MT, in 2025),

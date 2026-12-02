@@ -1,6 +1,12 @@
 //! Tables built from Instagram's Business Discovery by `ingest-ig` (step 10b), under
 //! `data/processed/instagram/`, from the raw answers in `data/raw/meta/instagram/<sample>/`.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`InstagramAccount`]: one asked account: its profile, or why there is none.
+//!    - [`InstagramAccountOutcome`]: fetched, or not visible to Business Discovery.
+//! 2. [`InstagramPost`]: one post of a fetched account.
+//!
 //! Only accounts candidates declared to the TSE are asked about, and only public
 //! Business/Creator profiles answer. Captions are kept here (risk #11: they can name private
 //! people; this folder is never deployed, and the site shows them cut, with `@mentions`

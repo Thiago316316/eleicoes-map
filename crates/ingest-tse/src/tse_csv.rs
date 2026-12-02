@@ -1,4 +1,14 @@
 //! Reading TSE CSV files: Latin-1, `;`-separated, quoted fields, CRLF.
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`read_all`]: every row of a CSV file, in memory.
+//!    - [`read_from`]: the same from any bytes (the tests use it).
+//! 2. [`rows`]: the rows one at a time, for files too big to hold (6.7 million votes).
+//!    - [`rows_from`]: the rows of any bytes, columns matched by name (used by all three).
+//!      - [`reader`]: a CSV reader for TSE files (Latin-1, `;`).
+//!      - [`check_every_column_is_present`]: a missing column stops the run.
+//!      - [`renamed_headers`]: TSE column names → our field names.
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -41,6 +51,18 @@ fn rows_from<Row: DeserializeOwned + TseCsvColumns>(
 ) -> Result<impl Iterator<Item = Result<Row>>> {
     let mut reader = reader(bytes);
     let headers = reader.headers()?.clone();
+    check_every_column_is_present::<Row>(&headers)?;
+    reader.set_headers(renamed_headers::<Row>(&headers));
+    // In error messages, trust "record N" (header = record 0, so it's the file's
+    // line N+1). The "line:" the csv crate prints comes out one too low on CRLF
+    // files like the TSE's (found by the test below).
+    Ok(reader
+        .into_deserialize()
+        .map(|row| row.context("row does not match the expected columns/types")))
+}
+
+/// Every column `Row::COLUMNS` lists is in the header (any case), or the run stops.
+fn check_every_column_is_present<Row: TseCsvColumns>(headers: &csv::StringRecord) -> Result<()> {
     for (tse_column, _) in Row::COLUMNS {
         ensure!(
             headers
@@ -49,7 +71,12 @@ fn rows_from<Row: DeserializeOwned + TseCsvColumns>(
             "column {tse_column} is missing from the CSV (has the TSE changed the file?)"
         );
     }
-    let renamed: csv::StringRecord = headers
+    Ok(())
+}
+
+/// The header with each listed TSE column renamed to its field (`SQ_CANDIDATO` -> `candidate_id`).
+fn renamed_headers<Row: TseCsvColumns>(headers: &csv::StringRecord) -> csv::StringRecord {
+    headers
         .iter()
         .map(|header| {
             Row::COLUMNS
@@ -58,14 +85,7 @@ fn rows_from<Row: DeserializeOwned + TseCsvColumns>(
                 // A column we don't read keeps its name; serde ignores it.
                 .map_or(header, |(_, field_name)| field_name)
         })
-        .collect();
-    reader.set_headers(renamed);
-    // In error messages, trust "record N" (header = record 0, so it's the file's
-    // line N+1). The "line:" the csv crate prints comes out one too low on CRLF
-    // files like the TSE's (found by the test below).
-    Ok(reader
-        .into_deserialize()
-        .map(|row| row.context("row does not match the expected columns/types")))
+        .collect()
 }
 
 /// A CSV reader set up for TSE files: Latin-1 decoded to UTF-8 while reading,

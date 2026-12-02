@@ -1,6 +1,11 @@
 //! A point in time (the clock, a file's modification time) → its UTC day as ISO text,
 //! without a date library: we only need the day, and `chrono` is flagged unmaintained
 //! by `cargo audit` (RUSTSEC-2026-0543).
+//!
+//! # What this file does, function by function
+//!
+//! 1. [`utc_day`]: a moment → `yyyy-mm-dd`, its day in UTC.
+//!    - [`iso_date_from_days`]: days since 1970-01-01 → `yyyy-mm-dd`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

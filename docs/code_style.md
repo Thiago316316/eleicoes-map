@@ -1,7 +1,7 @@
 # Code style
 
-How every `.rs` file is shaped. The model file is `crates/ingest-census/` (step 11e). New code
-follows this from the start. Old code is moved to it file by file.
+How every `.rs` file is shaped. The model crate is `crates/ingest-census/` (step 11e). The whole
+codebase follows it, and new code follows it from the start.
 
 ## 1. Small functions, built as blocks
 
@@ -63,6 +63,26 @@ Every `.rs` file starts with this:
 - **Tests are not listed.** Their names say what they check.
 - **Each function also has its own `///` line.** It says the same thing a little more precisely,
   including what stops the run.
+- **Variants of the heading:**
+  - a file with only types and constants: `# What this file holds, type by type` (or just
+    `# What this file holds`), listing each type;
+  - a `lib.rs`: `# What this crate does, module by module`.
+- **Watch out for one rustdoc trap.** A list line like ``- [`name`]: `word`.`` is read as a
+  markdown link definition (clippy `doc_nested_refdefs`). Write words after the colon, not a
+  single code span.
+
+## 3b. When a file grows: submodules
+
+- A file `name.rs` with pieces to move out gets a folder `name/`, and the pieces go into
+  `name/<what_they_do>.rs`, declared in `name.rs` with `mod <what_they_do>;`. The parent's doc
+  list names the submodule where its functions are steps (``[`what_they_do`]: ...``), and the
+  submodule has its own full doc list.
+- Items a submodule needs from its parent are reached with `super::...`. Items the parent needs
+  from the submodule are made `pub(super)`.
+- **Tests go first.** When a file goes over 300 lines, its `mod tests { ... }` moves to
+  `name/tests.rs`, and `name.rs` keeps only `#[cfg(test)] mod tests;`. A test file has a one-line
+  `//!` saying what it tests; long tests are split the same way as functions (a test checks one
+  thing; shared setup goes in small helper functions).
 
 ## 4. Checking it
 
@@ -77,7 +97,8 @@ Every `.rs` file starts with this:
     A name that says what the pieces do is better (like `census_api` next to `census_tables`).
 - The limits are the variables at the top of the `lint-sizes` recipe in the `justfile`.
   `function_warn` must match `too-many-lines-threshold` in `clippy.toml`.
-- **Older code** over a fail limit is listed in `tools/size_exceptions.txt` and only warns.
-  The list can only shrink. Once an item is split below its limit, the check fails until its
-  line is removed. New code never goes on the list.
+- **Exceptions:** `tools/size_exceptions.txt` can list items allowed over a fail limit (then
+  they only warn). It is **empty** since the refactor of the whole codebase, and it should stay
+  that way. The list can only shrink: once an item is split below its limit, the check fails
+  until its line is removed. New code never goes on the list.
 - **The doc list** (section 3) can't be checked by a tool. Check it in review.

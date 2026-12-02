@@ -1,5 +1,10 @@
 //! Tables built from IBGE files by `ingest-ibge`, under `data/processed/ibge/`.
 //! The year in the file name is the year of the IBGE mesh (e.g. 2025).
+//!
+//! # What this file holds, type by type
+//!
+//! 1. [`Municipality`]: one municipality of the IBGE mesh (code, name, state, regions, area).
+//! 2. [`CensusMunicipality`]: the 2022 census per municipality (step 11e).
 
 use serde::{Deserialize, Serialize};
 

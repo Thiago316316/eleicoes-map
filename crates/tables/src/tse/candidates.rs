@@ -1,6 +1,11 @@
 //! `consulta_cand_<year>`: one row per candidate **per round** (a governor or
 //! president in the 2nd round appears twice). 21,017 rows for 2026.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`Candidate`]: one candidate in one round, and its CSV columns.
+//!    - [`Candidate::fill_derived`]: fills `elected` from the round result code (1–3).
+//!
 //! Privacy (risk #11 / LGPD): the TSE file also has the candidate's full CPF,
 //! voter ID (título), e-mail, birth date, race and marital status. None of that
 //! is needed for the map, so those columns are simply **not declared here**:

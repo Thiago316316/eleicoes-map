@@ -10,7 +10,7 @@
 //!    4. [`write_each_municipality`]: each shape → a GeoJSON line, its attributes → a table row.
 //!       - [`municipality`]: one attributes record → a [`Municipality`].
 //!         - [`text`], [`number_text`], [`number`], [`optional`]: one column, by type.
-//!       - `geojson::polygons`, `geojson::write_feature`: the shape as GeoJSON.
+//!       - [`geojson::polygons`], [`geojson::write_feature`]: the shape as GeoJSON.
 
 use std::collections::HashSet;
 use std::fs::{self, File};

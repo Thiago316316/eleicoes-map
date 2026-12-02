@@ -1,13 +1,27 @@
 //! A Parquet file writer for any serde struct, one row at a time.
 //!
-//! In step 5 we built each Arrow column by hand (one array per field; see that
-//! commit to understand what happens underneath). That doesn't scale to more
-//! tables, or to files too big to hold in memory. Here:
-//! - the **schema** (column names and types) is worked out from the struct
-//!   itself by `serde_arrow`: a `u64` field becomes a UInt64 column, an
-//!   `Option<String>` a nullable text column, and so on;
-//! - rows are added with [`ParquetSink::push`] and written in batches of
-//!   [`BATCH_ROWS`], so memory stays flat even for 6.7 million rows;
+//! # What this file does, function by function
+//!
+//! 1. [`ParquetSink::for_table`]: starts writing the file of a [`Table`] for one year.
+//!    - [`ParquetSink::create`]: the same for any path, in batches of [`BATCH_ROWS`].
+//!      - [`ParquetSink::with_batch_rows`]: the same with any batch size (tests use 2).
+//!        - [`schema_fields`]: the columns, worked out from the struct.
+//!        - [`open_part_writer`]: a Parquet writer on a fresh `<destination>.part`.
+//!          - [`writer_properties`]: Snappy, one row group per batch.
+//! 2. [`ParquetSink::push`]: adds one row; every `batch_rows` rows, writes a batch.
+//!    - [`ParquetSink::flush`]: writes the rows collected so far as one row group.
+//! 3. [`ParquetSink::finish`]: writes the last batch and the footer, then renames into place.
+//!
+//! # How it works
+//!
+//! In step 5 we built each Arrow column by hand (one array per field; see that commit to
+//! understand what happens underneath). That doesn't scale to more tables, or to files too big
+//! to hold in memory. Here:
+//! - the **schema** (column names and types) is worked out from the struct itself by
+//!   `serde_arrow`: a `u64` field becomes a UInt64 column, an `Option<String>` a nullable text
+//!   column, and so on;
+//! - rows are added with [`ParquetSink::push`] and written in batches of [`BATCH_ROWS`], so
+//!   memory stays flat even for 6.7 million rows;
 //! - the file is written to `<destination>.part` and renamed on [`ParquetSink::finish`],
 //!   through `safe_fs` like every other write.
 
@@ -62,28 +76,9 @@ impl<Row: Serialize + DeserializeOwned> ParquetSink<Row> {
     }
 
     fn with_batch_rows(root: &Path, destination: &Path, batch_rows: usize) -> Result<Self> {
-        let options = TracingOptions::default()
-            // Plain `Utf8` text columns, like the step 5 tables.
-            .strings_as_large_utf8(false)
-            // Enums like `UsernameUsernameSource::Link` are stored as the text "link".
-            .enums_without_data_as_strings(true);
-        let fields = Vec::<FieldRef>::from_type::<Row>(options)
-            .context("working out the Parquet schema from the struct")?;
-
-        if let Some(parent) = destination.parent() {
-            safe_fs::create_dir_all(root, parent)?;
-        }
+        let fields = schema_fields::<Row>()?;
         let part = safe_fs::part_path(destination);
-        let part_file = safe_fs::create_fresh(root, &part)?;
-        let properties = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            // One row group per batch. The default (~1M rows) made the writer
-            // hold 10 of our batches in memory before writing them out.
-            .set_max_row_group_row_count(Some(batch_rows))
-            .build();
-        let writer =
-            ArrowWriter::try_new(part_file, Arc::new(Schema::new(fields.clone())), Some(properties))?;
-
+        let writer = open_part_writer(root, destination, &part, &fields, batch_rows)?;
         Ok(Self {
             root: root.to_owned(),
             destination: destination.to_owned(),
@@ -138,413 +133,44 @@ impl<Row: Serialize + DeserializeOwned> ParquetSink<Row> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arrow_array::{Array, StringArray, UInt64Array};
-    use arrow_schema::DataType;
-    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
-    use serde::Deserialize;
-
-    #[derive(Serialize, Deserialize)]
-    struct TestRow {
-        number: u64,
-        name: Option<String>,
-    }
-
-    #[test]
-    fn writes_several_batches_and_nulls() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let destination = root.join("output/test.parquet");
-
-        // Batches of 2 rows, 5 rows: three batches, the last one partial.
-        let mut sink = ParquetSink::<TestRow>::with_batch_rows(&root, &destination, 2).unwrap();
-        for number in 0..5 {
-            let name = (number % 2 == 0).then(|| format!("n{number}"));
-            sink.push(&TestRow { number, name }).unwrap();
-        }
-        assert_eq!(sink.finish().unwrap(), 5);
-        assert!(!safe_fs::part_path(&destination).exists());
-
-        let file = std::fs::File::open(&destination).unwrap();
-        let builder = ParquetRecordBatchReaderBuilder::try_new(file).unwrap();
-        let schema = builder.schema().clone();
-        assert_eq!(schema.field(0).data_type(), &DataType::UInt64);
-        assert_eq!(schema.field(1).data_type(), &DataType::Utf8);
-        assert!(schema.field(1).is_nullable());
-
-        let batches: Vec<_> = builder.build().unwrap().map(Result::unwrap).collect();
-        let numbers: Vec<u64> = batches
-            .iter()
-            .flat_map(|batch| {
-                batch
-                    .column(0)
-                    .as_any()
-                    .downcast_ref::<UInt64Array>()
-                    .unwrap()
-                    .values()
-                    .to_vec()
-            })
-            .collect();
-        assert_eq!(numbers, vec![0, 1, 2, 3, 4]);
-        let names = batches[0]
-            .column(1)
-            .as_any()
-            .downcast_ref::<StringArray>()
-            .unwrap();
-        assert_eq!(names.value(0), "n0");
-        assert!(names.is_null(1));
-    }
-
-    /// The other direction: what `read` gives back is what was pushed,
-    /// including enums stored as text (`UsernameSource`).
-    #[test]
-    fn usernames_read_back_equal() {
-        use crate::tse::{InstagramUsername, UsernameSource};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let rows = vec![
-            InstagramUsername {
-                candidate_id: 280002554490,
-                state_abbreviation: "SP".into(),
-                username: "ana".into(),
-                source: UsernameSource::BareAt,
-                declared_link_order: 2,
-            },
-            InstagramUsername {
-                candidate_id: 1,
-                state_abbreviation: "BR".into(),
-                username: "bia".into(),
-                source: UsernameSource::Link,
-                declared_link_order: 1,
-            },
-        ];
-        let mut sink = ParquetSink::<InstagramUsername>::for_table(&root, 2026).unwrap();
-        for row in &rows {
-            sink.push(row).unwrap();
-        }
-        sink.finish().unwrap();
-        assert!(
-            root.join("processed/tse/instagram_usernames_2026.parquet")
-                .exists()
-        );
-        assert_eq!(crate::read_all::<InstagramUsername>(&root, 2026).unwrap(), rows);
-    }
-
-    /// The finance tables: centavos as i64, ISO dates as text, `None` suppliers.
-    /// (A first version deserialized TSE dates inside the table struct, and the
-    /// schema step failed: tables must hold plain, already-converted values.)
-    #[test]
-    fn campaign_finance_reads_back_equal() {
-        use crate::tse::{CampaignExpense, CampaignExpensePayment};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let expense = CampaignExpense {
-            election_code: 6257,
-            round_number: 2,
-            accounts_report_id: 6_814_470_782,
-            accounts_report_type: "Final".into(),
-            accounts_report_date: "2026-11-03".into(),
-            state_abbreviation: "BR".into(),
-            office_code: 1,
-            candidate_id: 280_002_553_884,
-            campaign_cnpj: "68236976000100".into(),
-            supplier_type: Some("PESSOA JURÍDICA".into()),
-            supplier_activity_code: None,
-            supplier_activity_name: None,
-            supplier_cnpj: Some("13347016000117".into()),
-            supplier_name: Some("FACEBOOK SERVICOS ONLINE DO BRASIL LTDA.".into()),
-            supplier_registered_name: None,
-            supplier_candidate_id: None,
-            document_type: Some("Nota Fiscal".into()),
-            expense_category_code: 20_420_000,
-            expense_category: "Despesa com Impulsionamento de Conteúdos".into(),
-            expense_id: 79_870_418,
-            expense_date: "2026-08-25".into(),
-            contracted_amount_cents: 7_500_000,
-        };
-        let payment = CampaignExpensePayment {
-            election_code: 6257,
-            round_number: 2,
-            accounts_report_id: 6_814_470_782,
-            accounts_report_type: "Final".into(),
-            state_abbreviation: "BR".into(),
-            document_type: None,
-            funding_source_code: Some(2),
-            funding_source: Some("Fundo Especial de Financiamento de Campanha".into()),
-            payment_nature: Some("Financeiro".into()),
-            payment_method: Some("PIX".into()),
-            expense_id: 79_870_418,
-            payment_id: 61_056_168,
-            payment_date: "2026-09-01".into(),
-            paid_amount_cents: -2_800,
-        };
-        let mut sink = ParquetSink::<CampaignExpense>::for_table(&root, 2026).unwrap();
-        sink.push(&expense).unwrap();
-        sink.finish().unwrap();
-        let mut sink = ParquetSink::<CampaignExpensePayment>::for_table(&root, 2026).unwrap();
-        sink.push(&payment).unwrap();
-        sink.finish().unwrap();
-        assert_eq!(
-            crate::read_all::<CampaignExpense>(&root, 2026).unwrap(),
-            vec![expense]
-        );
-        assert_eq!(
-            crate::read_all::<CampaignExpensePayment>(&root, 2026).unwrap(),
-            vec![payment]
-        );
-    }
-
-    /// The Meta tables: an enum column, a `None` state, and page ids above `u32`.
-    #[test]
-    fn candidate_advertisers_read_back_equal() {
-        use crate::meta::{AdvertiserLinkMethod, CandidateAdvertiser, CandidateAdvertiserSpendByState};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let advertiser = CandidateAdvertiser {
-            candidate_id: 280_002_553_884,
-            page_id: 156_951_837_773_645,
-            page_name: "Flavio Bolsonaro".into(),
-            disclaimer: "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into(),
-            link_method: AdvertiserLinkMethod::CandidateNameAndOffice,
-            page_shared_with_other_candidates: false,
-            spend_lower_reais: 16_848_581,
-            spend_upper_reais: 16_848_581,
-            ad_count: 1275,
-            report_date: "2026-11-17".into(),
-        };
-        let unknown_state = CandidateAdvertiserSpendByState {
-            candidate_id: 280_002_553_884,
-            page_id: 156_951_837_773_645,
-            disclaimer: "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into(),
-            state_abbreviation: None,
-            spend_lower_reais: 0,
-            spend_upper_reais: 100,
-            report_date: "2026-11-17".into(),
-        };
-        let mut sink = ParquetSink::<CandidateAdvertiser>::for_table(&root, 2026).unwrap();
-        sink.push(&advertiser).unwrap();
-        sink.finish().unwrap();
-        let mut sink = ParquetSink::<CandidateAdvertiserSpendByState>::for_table(&root, 2026).unwrap();
-        sink.push(&unknown_state).unwrap();
-        sink.finish().unwrap();
-        assert_eq!(
-            crate::read_all::<CandidateAdvertiser>(&root, 2026).unwrap(),
-            vec![advertiser]
-        );
-        assert_eq!(
-            crate::read_all::<CandidateAdvertiserSpendByState>(&root, 2026).unwrap(),
-            vec![unknown_state]
-        );
-    }
-
-    /// The API ad tables: `None` bounds (top bucket), `None` candidate, and float shares.
-    #[test]
-    fn political_ads_read_back_equal() {
-        use crate::meta::{AdDeliveryByRegion, AdDemographic, AdvertiserLinkMethod, PoliticalAd};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let linked = PoliticalAd {
-            ad_id: 860_512_573_792_126,
-            sample: "president_2026_round_2".into(),
-            page_id: 156_951_837_773_645,
-            page_name: "Flavio Bolsonaro".into(),
-            disclaimer: Some("ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE".into()),
-            candidate_id: Some(280_002_551_544),
-            link_method: Some(AdvertiserLinkMethod::CandidateName),
-            creation_date: "2026-10-22".into(),
-            delivery_start_date: "2026-10-22".into(),
-            delivery_stop_date: Some("2026-10-24".into()),
-            spend_lower_reais: Some(150_000),
-            spend_upper_reais: Some(174_999),
-            impressions_lower: Some(1_000_000),
-            impressions_upper: None,
-            audience_size_lower: Some(1_000_001),
-            audience_size_upper: None,
-            platforms: "facebook,instagram".into(),
-            languages: "pt".into(),
-        };
-        let party = PoliticalAd {
-            ad_id: 1,
-            disclaimer: Some("Partido dos Trabalhadores".into()),
-            candidate_id: None,
-            link_method: None,
-            delivery_stop_date: None,
-            spend_lower_reais: None,
-            spend_upper_reais: None,
-            languages: String::new(),
-            ..linked.clone()
-        };
-        let region = AdDeliveryByRegion {
-            ad_id: 1,
-            region_name: "Rivera Department".into(),
-            state_abbreviation: None,
-            impression_share: 0.000_001,
-        };
-        let demographic = AdDemographic {
-            ad_id: 1,
-            age_range: "65+".into(),
-            gender: "unknown".into(),
-            impression_share: 0.25,
-        };
-        let mut sink = ParquetSink::<PoliticalAd>::for_table(&root, 2026).unwrap();
-        sink.push(&linked).unwrap();
-        sink.push(&party).unwrap();
-        sink.finish().unwrap();
-        let mut sink = ParquetSink::<AdDeliveryByRegion>::for_table(&root, 2026).unwrap();
-        sink.push(&region).unwrap();
-        sink.finish().unwrap();
-        let mut sink = ParquetSink::<AdDemographic>::for_table(&root, 2026).unwrap();
-        sink.push(&demographic).unwrap();
-        sink.finish().unwrap();
-        assert_eq!(
-            crate::read_all::<PoliticalAd>(&root, 2026).unwrap(),
-            vec![linked, party]
-        );
-        assert_eq!(
-            crate::read_all::<AdDeliveryByRegion>(&root, 2026).unwrap(),
-            vec![region]
-        );
-        assert_eq!(
-            crate::read_all::<AdDemographic>(&root, 2026).unwrap(),
-            vec![demographic]
-        );
-    }
-
-    /// The Instagram tables: an enum outcome, a not-visible account (all `None`), hidden likes.
-    #[test]
-    fn instagram_tables_read_back_equal() {
-        use crate::instagram::{InstagramAccount, InstagramAccountOutcome, InstagramPost};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let fetched = InstagramAccount {
-            username: "lulaoficial".into(),
-            sample: "president_2026_round_2".into(),
-            outcome: InstagramAccountOutcome::Fetched,
-            instagram_user_id: Some(17_841_405_984_892_919),
-            profile_name: Some("Luiz Inácio Lula da Silva".into()),
-            followers_count: Some(21_055_375),
-            follows_count: Some(734),
-            media_count: Some(5632),
-            posts_fetched: 1,
-            fetched_date: "2026-11-25".into(),
-        };
-        let not_visible = InstagramAccount {
-            username: "comitepopularoficial".into(),
-            outcome: InstagramAccountOutcome::NotVisible,
-            instagram_user_id: None,
-            profile_name: None,
-            followers_count: None,
-            follows_count: None,
-            media_count: None,
-            posts_fetched: 0,
-            ..fetched.clone()
-        };
-        let post = InstagramPost {
-            post_id: 18_026_193_797_707_802,
-            username: "lulaoficial".into(),
-            sample: "president_2026_round_2".into(),
-            published_at: "2026-11-24T18:55:36+0000".into(),
-            published_date: "2026-11-24".into(),
-            media_type: "CAROUSEL_ALBUM".into(),
-            media_product_type: Some("FEED".into()),
-            like_count: None,
-            comments_count: Some(1833),
-            view_count: Some(7_567_232),
-            caption: Some("Obrigado! 🇧🇷 #lula13 @alguem".into()),
-            permalink: Some("https://www.instagram.com/p/DQx_1-a/".into()),
-            carousel_item_count: Some(2),
-            carousel_media_types: Some("IMAGE,VIDEO".into()),
-        };
-        let mut sink = ParquetSink::<InstagramAccount>::for_table(&root, 2026).unwrap();
-        sink.push(&fetched).unwrap();
-        sink.push(&not_visible).unwrap();
-        sink.finish().unwrap();
-        let mut sink = ParquetSink::<InstagramPost>::for_table(&root, 2026).unwrap();
-        sink.push(&post).unwrap();
-        sink.finish().unwrap();
-        assert_eq!(
-            crate::read_all::<InstagramAccount>(&root, 2026).unwrap(),
-            vec![fetched, not_visible]
-        );
-        assert_eq!(crate::read_all::<InstagramPost>(&root, 2026).unwrap(), vec![post]);
-    }
-
-    /// The ad texts: an enum kind and texts with accents and emojis.
-    #[test]
-    fn ad_texts_read_back_equal() {
-        use crate::meta::{AdText, AdTextKind};
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let rows = vec![
-            AdText {
-                ad_id: 860_512_573_792_126,
-                text_kind: AdTextKind::Body,
-                position: 0,
-                text: "Vote 22 no domingo! 🇧🇷".into(),
-            },
-            AdText {
-                ad_id: 860_512_573_792_126,
-                text_kind: AdTextKind::LinkCaption,
-                position: 1,
-                text: "flaviobolsonaro.com.br".into(),
-            },
-        ];
-        let mut sink = ParquetSink::<AdText>::for_table(&root, 2026).unwrap();
-        for row in &rows {
-            sink.push(row).unwrap();
-        }
-        sink.finish().unwrap();
-        assert_eq!(crate::read_all::<AdText>(&root, 2026).unwrap(), rows);
-    }
-
-    /// `Candidate` has `None`s and the `null_code` columns (stored as BIGINT).
-    #[test]
-    fn candidate_reads_back_with_nulls() {
-        use crate::tse::Candidate;
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let candidate = Candidate {
-            election_year: 2026,
-            round_number: 1,
-            election_code: 6259,
-            state_abbreviation: "SP".into(),
-            electoral_unit_abbreviation: "SP".into(),
-            electoral_unit_name: "SÃO PAULO".into(),
-            office_code: 6,
-            office_name: "DEPUTADO FEDERAL".into(),
-            candidate_id: 250002538911,
-            ballot_number: 4510,
-            candidate_name: "ANA".into(),
-            ballot_name: "ANA".into(),
-            social_name: None,
-            party_number: 45,
-            party_abbreviation: "PSDB".into(),
-            party_name: "PSDB".into(),
-            federation_number: Some(100),
-            federation_abbreviation: None,
-            gender: "FEMININO".into(),
-            education_level: "SUPERIOR COMPLETO".into(),
-            occupation: "ADVOGADO".into(),
-            round_result_code: None,
-            round_result: None,
-            elected: true,
-        };
-        let mut sink = ParquetSink::<Candidate>::for_table(&root, 2026).unwrap();
-        sink.push(&candidate).unwrap();
-        sink.finish().unwrap();
-        let read_back = crate::read_all::<Candidate>(&root, 2026).unwrap();
-        assert_eq!(read_back.len(), 1);
-        let first = &read_back[0];
-        assert_eq!(
-            (first.federation_number, first.round_result_code),
-            (Some(100), None)
-        );
-        assert_eq!(
-            (first.social_name.as_deref(), first.electoral_unit_name.as_str()),
-            (None, "SÃO PAULO")
-        );
-        assert!(first.elected);
-    }
+/// The columns of `Row`, worked out from the struct by `serde_arrow`.
+fn schema_fields<Row: Serialize + DeserializeOwned>() -> Result<Vec<FieldRef>> {
+    let options = TracingOptions::default()
+        // Plain `Utf8` text columns, like the step 5 tables.
+        .strings_as_large_utf8(false)
+        // Enums like `UsernameSource::Link` are stored as the text "link".
+        .enums_without_data_as_strings(true);
+    Vec::<FieldRef>::from_type::<Row>(options).context("working out the Parquet schema from the struct")
 }
+
+/// A Parquet writer with `fields` as columns, on a fresh `part` file next to `destination`.
+fn open_part_writer(
+    root: &Path,
+    destination: &Path,
+    part: &Path,
+    fields: &[FieldRef],
+    batch_rows: usize,
+) -> Result<ArrowWriter<BufWriter<File>>> {
+    if let Some(parent) = destination.parent() {
+        safe_fs::create_dir_all(root, parent)?;
+    }
+    let part_file = safe_fs::create_fresh(root, part)?;
+    let schema = Arc::new(Schema::new(fields.to_vec()));
+    Ok(ArrowWriter::try_new(
+        part_file,
+        schema,
+        Some(writer_properties(batch_rows)),
+    )?)
+}
+
+/// Snappy compression, and one row group per batch. The default (~1M rows) made the writer
+/// hold 10 of our batches in memory before writing them out.
+fn writer_properties(batch_rows: usize) -> WriterProperties {
+    WriterProperties::builder()
+        .set_compression(Compression::SNAPPY)
+        .set_max_row_group_row_count(Some(batch_rows))
+        .build()
+}
+
+#[cfg(test)]
+mod tests;

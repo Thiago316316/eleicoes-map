@@ -1,4 +1,8 @@
 //! `rede_social_candidato_<year>`: one row per social-network link declared by a candidate.
+//!
+//! # What this file holds, type by type
+//!
+//! 1. [`SocialNetworkCsvRow`]: one declared link as read from the CSV, and its columns.
 
 use serde::Deserialize;
 use tables::tse::TseCsvColumns;

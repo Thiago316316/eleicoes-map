@@ -4,6 +4,13 @@
 //! deserializing the struct with dummy values like `""`, which these parsers
 //! rightly refuse; and reading the Parquet back would feed them ISO dates.)
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`parse_brazilian_date`]: `"04/09/2026"` → `"2026-09-04"`.
+//!    - [`brazilian_date`], [`optional_brazilian_date`]: the same as serde helpers for columns.
+//! 2. [`parse_amount_in_cents`]: `"1140,50"` → `114050` centavos.
+//!    - [`amount_in_cents`]: the same as a serde helper.
+//!
 //! - Dates: `"04/09/2026"` (day/month/year) -> `"2026-09-04"` (ISO 8601). Text,
 //!   not a date type, to keep the tables crate free of a date library; DuckDB
 //!   reads it as a date with `::date`.

@@ -2,6 +2,11 @@
 //! electoral zone**, per round. 6.7 million rows for 2026 (3.2 GB of CSV), so
 //! it is streamed row by row into Parquet, never held in memory.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`VotesByMunicipalityZone`]: the votes of one candidate in one municipality and zone,
+//!    in one round, and its CSV columns.
+//!
 //! Checked with DuckDB (2026-11-14): (round, candidate, municipality, zone) is
 //! unique; no negative or non-numeric vote counts.
 

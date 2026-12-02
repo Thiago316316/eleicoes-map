@@ -1,6 +1,12 @@
 //! The two Instagram tables (steps 4–5): every declared link, and the
 //! usernames found in them. `ingest-ig` reads [`InstagramUsername`].
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`DeclaredSocialLink`]: one link a candidate declared.
+//! 2. [`InstagramUsername`]: one Instagram username found in those links.
+//!    - [`UsernameSource`]: where it was found: a link, `INSTAGRAM: @name`, or a bare `@name`.
+//!
 //! These are built by `ingest-tse` (not read straight from a CSV), so they
 //! need no [`super::TseCsvColumns`]: see `ingest-tse/src/social_network_csv.rs` for the CSV side.
 

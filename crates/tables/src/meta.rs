@@ -1,5 +1,14 @@
 //! Tables built from Meta's data by `ingest-ads`, under `data/processed/meta/`.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. From the Report: [`CandidateAdvertiser`] (a page linked to a candidate) and
+//!    [`CandidateAdvertiserSpendByState`] (its spend per state).
+//!    - [`AdvertiserLinkMethod`]: how the page was linked to the candidate.
+//! 2. From the API: [`PoliticalAd`] (one ad), [`AdDeliveryByRegion`] and [`AdDemographic`] (who
+//!    saw it), [`AdText`] (its texts).
+//!    - [`AdTextKind`]: body, link title, link caption or link description.
+//!
 //! Two sources:
 //! - the **Meta Ad Library Report**, a ZIP of CSVs downloaded by hand from
 //!   facebook.com/ads/library/report (no API, no token). It has one row per advertiser:

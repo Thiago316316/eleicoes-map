@@ -1,5 +1,5 @@
 //! Step 9c: the raw API answers in `data/raw/meta/ads/<sample>/` → the tables `ads`,
-//! [`ad_delivery_by_region`], `ad_demographics` and `ad_texts`. Offline: only reads saved files.
+//! `ad_delivery_by_region`, `ad_demographics` and `ad_texts`. Offline: only reads saved files.
 //!
 //! # What this file does, function by function
 //!

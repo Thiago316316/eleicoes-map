@@ -1,6 +1,11 @@
 //! `prestacao_de_contas_eleitorais_candidatos_<year>`: what each campaign
 //! declared it spent ("prestação de contas"). Two tables:
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`CampaignExpense`]: one row of an expense (one line item of one document).
+//! 2. [`CampaignExpensePayment`]: one payment of an expense.
+//!
 //! - [`CampaignExpense`]: expenses **contracted** (`despesas_contratadas`): who
 //!   was hired, for what category, when, how much.
 //! - [`CampaignExpensePayment`]: **payments** of those expenses (`despesas_pagas`):

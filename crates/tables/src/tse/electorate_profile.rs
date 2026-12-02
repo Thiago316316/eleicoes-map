@@ -2,6 +2,11 @@
 //! gender, age band and schooling (roadmap step 11d). The roll closed for the election; the
 //! 2026 file was generated on 2026-07-14.
 //!
+//! # What this file holds, type by type
+//!
+//! 1. [`ElectorateProfile`]: the voters of one municipality, zone, gender, age band and
+//!    schooling.
+//!
 //! The TSE's file has one row per combination of many characteristics (also marital status,
 //! race, gender identity, quilombola, sign-language interpreter). Those are **not read**
 //! (deployment rule: race and marital status never reach `data/processed/`, even as totals),

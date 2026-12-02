@@ -1,5 +1,11 @@
 //! Step 5: the two Instagram tables (their structs are in `tables::tse`).
 //!
+//! # What this file does, function by function
+//!
+//! 1. [`usernames`]: the step 4 results → one row per (candidate, username).
+//! 2. [`write_social_links`]: every declared link, with its step 4 outcome.
+//! 3. [`write_usernames`]: the (candidate, username) table.
+//!
 //! - `declared_social_links_<year>.parquet`: every declared link plus the
 //!   step 4 outcome for it (`instagram_outcome`). One row per CSV row.
 //! - `instagram_usernames_<year>.parquet`: one row per (candidate, username),
