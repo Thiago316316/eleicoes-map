@@ -4,6 +4,7 @@
 //! # What this file does, function by function
 //!
 //! 1. [`Credentials::from_environment`]: the token and our account id.
+//!    - `samples::sample_named`: the sample a `--sample <name>` asks for ([`samples`]).
 //! 2. [`sample_folders`]: [`start_sample`] / [`start_sample_again`] before the accounts,
 //!    [`finish_sample`] after them.
 //! 3. [`fetch_account`]: one account's profile and posts, every answer saved.
@@ -35,6 +36,7 @@
 mod account_fetch;
 mod discovery_answer;
 mod sample_folders;
+mod samples;
 mod saved_progress;
 
 use std::path::Path;
@@ -48,6 +50,7 @@ use crate::calendar;
 use account_fetch::AccountFetch;
 use discovery_answer::is_valid_username;
 pub use sample_folders::{finish_sample, start_sample, start_sample_again};
+pub use samples::{PRESIDENT_ROUND_2, Sample, sample_named};
 use saved_progress::{SavedProgress, saved_progress};
 
 const GRAPH_HOST: &str = "graph.facebook.com";
@@ -68,20 +71,6 @@ const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(3);
 /// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a run.
 const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
 const MOST_RATE_LIMIT_WAITS: u32 = 8;
-
-/// One race to fetch: its folder name and how far back to go.
-pub struct Sample {
-    pub name: &'static str,
-    /// Posts are fetched newest first until one older than this day (`yyyy-mm-dd`).
-    pub posts_since: &'static str,
-}
-
-/// The president's 2nd round, like the ads sample. Posts back to the start of the year, so the
-/// campaign (from 2026-08-16) can be compared with the months before it.
-pub const PRESIDENT_ROUND_2: Sample = Sample {
-    name: "president_2026_round_2",
-    posts_since: "2026-01-01",
-};
 
 /// What happened to one username.
 #[derive(Debug, Clone, PartialEq, Eq)]

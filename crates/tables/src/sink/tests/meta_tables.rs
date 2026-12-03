@@ -129,6 +129,9 @@ fn example_linked_ad() -> PoliticalAd {
         delivery_stop_date: Some("2026-10-24".into()),
         spend_lower_reais: Some(150_000),
         spend_upper_reais: Some(174_999),
+        spend_currency: Some("BRL".into()),
+        spend_lower_reais_estimated: None,
+        spend_upper_reais_estimated: None,
         impressions_lower: Some(1_000_000),
         impressions_upper: None,
         audience_size_lower: Some(1_000_001),
@@ -138,7 +141,7 @@ fn example_linked_ad() -> PoliticalAd {
     }
 }
 
-/// A party's ad: no candidate, no spend, still running.
+/// A party's ad: no candidate, paid in dollars (spend estimated in reais), still running.
 fn example_party_ad() -> PoliticalAd {
     PoliticalAd {
         ad_id: 1,
@@ -148,6 +151,9 @@ fn example_party_ad() -> PoliticalAd {
         delivery_stop_date: None,
         spend_lower_reais: None,
         spend_upper_reais: None,
+        spend_currency: Some("USD".into()),
+        spend_lower_reais_estimated: Some(588),
+        spend_upper_reais_estimated: None,
         languages: String::new(),
         ..example_linked_ad()
     }

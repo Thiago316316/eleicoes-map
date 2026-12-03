@@ -125,9 +125,17 @@ pub struct PoliticalAd {
     pub creation_date: String,
     pub delivery_start_date: String,
     pub delivery_stop_date: Option<String>,
-    /// In whole reais (`currency` is checked to be BRL when reading).
+    /// In whole reais, as Meta reports them; `None` with no spend reported, or with spend in
+    /// another currency (see the estimate below).
     pub spend_lower_reais: Option<u64>,
     pub spend_upper_reais: Option<u64>,
+    /// The currency Meta reports the spend in (`BRL`, `USD`...); `None` with no spend.
+    pub spend_currency: Option<String>,
+    /// Only for spend in another currency: the range converted to whole reais at the Banco
+    /// Central's closing selling rate of 2026-11-25. An **estimate** (one rate for the whole
+    /// year). `None` for spend in reais, and for a currency the BCB file lacks.
+    pub spend_lower_reais_estimated: Option<u64>,
+    pub spend_upper_reais_estimated: Option<u64>,
     pub impressions_lower: Option<u64>,
     pub impressions_upper: Option<u64>,
     /// How many people the advertiser's targeting could reach (Meta's estimate).

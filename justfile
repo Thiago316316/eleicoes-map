@@ -5,6 +5,13 @@
 # the fetch recipes ask for them (security rule 6).
 set dotenv-load
 
+# The sample the fetch recipes ask for: the president's 2nd round (default), the governors' (step 11g),
+# or every candidate of one office (step 14): president_2026_round_1, governor_2026_round_1,
+# senator_2026_round_1, federal_deputy_2026_round_1, state_deputy_2026_round_1, district_deputy_2026_round_1.
+# `just sample=senator_2026_round_1 fetch-ads-sample` (also fetch-ads-name-search, fetch-instagram-sample).
+# Name search: only president, governor and senator.
+sample := "president_2026_round_2"
+
 # DuckDB checks on the Parquet tables (tools/check.just).
 mod check 'tools/check.just'
 
@@ -44,7 +51,7 @@ fetch-ads-sample:
         echo
         export META_ACCESS_TOKEN
     fi
-    cargo run --release -p ingest-ads -- fetch-sample
+    cargo run --release -p ingest-ads -- fetch-sample --sample {{sample}}
 
 # Step 11c: the ads that mention the sample race's candidates by ballot name, from any page
 # -> data/raw/meta/ads/<sample>_name_search/, then the tables (ingest-ads). Same token as fetch-ads-sample.
@@ -58,7 +65,7 @@ fetch-ads-name-search:
         echo
         export META_ACCESS_TOKEN
     fi
-    cargo run --release -p ingest-ads -- fetch-name-search
+    cargo run --release -p ingest-ads -- fetch-name-search --sample {{sample}}
     cargo run --release -p ingest-ads
 
 # Step 10a+b: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/, then the tables.
@@ -76,9 +83,9 @@ fetch-instagram-sample *usernames:
         export META_INSTAGRAM_TOKEN
     fi
     if [[ $# -gt 0 ]]; then
-        cargo run --release -p ingest-ig -- fetch-sample --again "$@"
+        cargo run --release -p ingest-ig -- fetch-sample --sample {{sample}} --again "$@"
     else
-        cargo run --release -p ingest-ig -- fetch-sample
+        cargo run --release -p ingest-ig -- fetch-sample --sample {{sample}}
     fi
     cargo run --release -p ingest-ig
 
@@ -114,8 +121,8 @@ lint-web:
     echo "web/: no banned HTML/code calls."
 
 # Size limits (docs/code_style.md). Functions: clippy warns past 30 lines of code; this fails past 40.
-# Files: warns past 300 lines; fails past 400. Older code over a limit is listed in
-# tools/size_exceptions.txt until it is split; that list can only shrink.
+# Files: warns past 300 lines; fails past 400. Older code over a limit could be listed in
+# tools/size_exceptions.txt (optional) until it is split; that list can only shrink.
 lint-sizes:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -125,7 +132,9 @@ lint-sizes:
     function_block=40
     file_warn=300
     file_block=400
+    # Optional: when the file is missing (no exceptions left), an empty list is used.
     exceptions=tools/size_exceptions.txt
+    [[ -f "$exceptions" ]] || exceptions=/dev/null
     function_tip="Tip: function too big, split its inner steps into small functions with descriptive names (docs/code_style.md)."
     failed=0
     still_needed=""

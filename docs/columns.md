@@ -198,7 +198,9 @@ bound is null for Meta's top bucket (1,000,000+), and spend/impressions are null
 | `disclaimer` | `bylines` | "Paid for by" text; joins with `candidate_advertisers.disclaimer` |
 | `candidate_id`, `link_method` | (computed) | Candidate named by the disclaimer, same rules as the Report; null for a party or other payer |
 | `creation_date`, `delivery_start_date`, `delivery_stop_date` | `ad_creation_time`, `ad_delivery_start_time`, `ad_delivery_stop_time` | ISO dates |
-| `spend_lower_reais`, `spend_upper_reais` | `spend` | Whole reais (`currency` checked to be BRL) |
+| `spend_lower_reais`, `spend_upper_reais` | `spend` | Whole reais, as Meta reports them. Empty when the ad reported no spend, or paid in another currency |
+| `spend_currency` | `currency` | `BRL`, or another code (`USD`, `EUR`...: a few name-search ads, step 11c). Empty with no spend |
+| `spend_lower_reais_estimated`, `spend_upper_reais_estimated` | `spend` × rate | **Estimate**, only for spend in another currency: converted to whole reais at the Banco Central's closing selling rate of 2026-11-25 (one rate for the year; file `crates/ingest-ads/src/ad_tables/spend_currency/`). Empty for reais, and for a currency the BCB file lacks. Total with `coalesce(spend_lower_reais, spend_lower_reais_estimated)` |
 | `impressions_lower`, `impressions_upper` | `impressions` | |
 | `audience_size_lower`, `audience_size_upper` | `estimated_audience_size` | People the targeting could reach |
 | `platforms` | `publisher_platforms` | Comma-separated: `facebook,instagram,threads` |

@@ -174,6 +174,13 @@ Consequences for the model:
   - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
     as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across
     candidates start to mean something.
+    Code ready (2026-12-02): a sample is now its races (office + round, every state), and every fetch takes
+    `--sample <name>`; in `just`, `just sample=governor_2026_round_2 fetch-ads-sample` (also `fetch-ads-name-search`
+    and `fetch-instagram-sample`). The president's stays the default. What the tables say before fetching: each of
+    the 12 has one linked page (~18,000 ads in the Report in all) and 18 declared usernames. Name search notes:
+    `ALLYSON` is one word (expect ads about other people named Allyson), `CELINA LEÃO` and `VICENTINHO JÚNIOR`
+    have accents, and RN's `CADU DE LULA` also comes back in the president's `LULA` search.
+    To do: run the three fetches with `sample=governor_2026_round_2`.
   - [x] 11h. Accounts that stopped early. After the whole-year fetch (2026-11-27), four accounts stopped on a page
     shorter than 50 posts, with posts left on the profile: `brasilcomlula` 2,365 of 2,743 (oldest 2026-06-11),
     `brasilquermais` 529 of 798 (2026-04-30), `geracaolula` 247 of 357 (2026-08-28), `tvcelular.com.br` 110 of 142
@@ -194,6 +201,14 @@ Consequences for the model:
   panel shows ads and posts per candidate. Then freeze the schema: list every column in `columns.md`, and add the new risks to the security file.
 - [ ] **14. Fetch everything:** all candidates with a username, in batches within the API rate limits,
   fetching only what changed (like the ETag check for TSE files).
+  **Plan (decided 2026-12-02):** one sample per office, round 1 (every candidate runs in it):
+  `president_`, `governor_`, `senator_`, `federal_deputy_`, `state_deputy_`, `district_deputy_2026_round_1`.
+  Estimate from the samples: ads of every linked page ~980,000 (~15 h, ~3 GB raw); name search ~1M ads (~15 h);
+  Instagram 19,615 usernames, ~60,000–130,000 calls (5–19 days, depending on Meta's real hourly limit).
+  - Name search **only for president, governor and senator** (the code refuses it for deputies: their ballot
+    names are often common, so the search finds mostly other people).
+  - Instagram **office by office, governor and senator first**: that run measures the real hourly limit
+    (the governor sample did ~750 calls/hour without being limited), then decide how to fetch the deputies.
 
 **Decisions to make along the way:** the rule for shared accounts; how to show ranges on the page; the exact cut of
 captions and ad texts (step 13).

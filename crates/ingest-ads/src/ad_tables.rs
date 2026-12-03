@@ -6,27 +6,34 @@
 //!
 //! 1. [`sample_folders`]: every finished sample folder (not `<sample>.part`).
 //! 2. [`read_samples`]: every answer of every sample → rows, each ad once.
-//!    - [`sorted_answer_files`]: a sample's `.json` answers, in name order.
+//!    - [`sorted_answer_files`]: a sample's `.json` answers, in the order they were asked.
 //!    - [`add_answer`]: one answer's ads → rows.
 //!      - [`read_saved_answer`]: one answer's request and ads.
 //!      - [`add_name_search_result`]: for a name search, whose name found the ad (step 11c).
 //!      - [`add_ad`]: one ad → its rows in the four tables.
-//!        1. [`check_currency`]: spend in reais, or the run stops.
 //!        2. [`detail_rows::add_region_shares`]: where it was seen, by state.
 //!        3. [`detail_rows::add_texts`]: its texts, by kind and position.
 //!        4. [`detail_rows::add_demographics`]: who saw it, by age and gender.
+//!        6. [`count_other_currency`]: ads paid in another currency, by currency.
 //!        5. [`political_ad`]: the ad's own row.
+//!           - [`spend_currency::spend_columns`]: spend in reais, or estimated in reais.
 //!           - [`link_to_candidate`]: its disclaimer, linked by the Report's rules.
 //!           - [`range`]: a lower–upper range sent as text.
 //! 3. [`raw_ad`]: the answers as saved; [`api_values`]: reading their numbers and dates;
-//!    [`detail_rows`]: an ad's region, text and demographic rows.
+//!    [`detail_rows`]: an ad's region, text and demographic rows; [`spend_currency`]: the spend
+//!    columns and the exchange rates.
 //!
 //! # The API's values
 //!
 //! Meta sends every number as text (`"150000"`, and shares like `"1.0E-6"`), and leaves
-//! out an upper bound for the top bucket. Anything else unexpected (another currency,
-//! a date that isn't `yyyy-mm-dd`, a share outside 0–1) stops the run, so a format
-//! change can't turn into wrong numbers.
+//! out an upper bound for the top bucket. Anything else unexpected (a currency that isn't a
+//! three-letter code, a date that isn't `yyyy-mm-dd`, a share outside 0–1) stops the run, so a
+//! format change can't turn into wrong numbers.
+//!
+//! **Other currencies:** the page samples are all in reais, but a name search finds ads from
+//! anyone, and a few paid in dollars, euros, pesos... (84 of ~110,000 on 2026-12-02, mostly
+//! pages like `Instagram User 7743756529`). Their spend is estimated in reais, in separate
+//! columns ([`spend_currency`]).
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
@@ -34,11 +41,12 @@ use std::io::BufReader;
 use std::mem;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use tables::meta::{
     AdDeliveryByRegion, AdDemographic, AdNameSearchResult, AdText, AdvertiserLinkMethod, PoliticalAd,
 };
 
+use crate::ad_library_api::answer_order;
 use crate::disclaimer_matching::{DisclaimerMatch, DisclaimerMatcher};
 
 use api_values::{iso_date, parse_id, range};
@@ -48,9 +56,7 @@ use raw_ad::{RawAd, SavedAnswer, SavedRequest};
 mod api_values;
 mod detail_rows;
 mod raw_ad;
-
-/// Every spend in the first sample was in reais. Another currency would need converting.
-const EXPECTED_CURRENCY: &str = "BRL";
+mod spend_currency;
 
 /// The rows of the three tables, plus what the summary needs.
 #[derive(Default)]
@@ -63,6 +69,8 @@ pub struct AdRows {
     pub name_search_results: Vec<AdNameSearchResult>,
     /// Ads found in more than one answer (kept once).
     pub repeated_ads: usize,
+    /// Ads paid in another currency, by currency (their spend is estimated in reais).
+    pub ads_by_other_currency: BTreeMap<String, usize>,
     /// Regions with no state, and how many ads reached each: `Unknown` and abroad.
     pub regions_without_state: BTreeMap<String, usize>,
 }
@@ -87,7 +95,7 @@ pub fn sample_folders(root: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// Reads every answer of every sample into rows. An ad found twice (two samples, or
-/// two requests) is kept once, from the first file in name order.
+/// two requests) is kept once, from the first sample in name order and its first answer asked.
 pub fn read_samples(samples: &[PathBuf], matcher: &DisclaimerMatcher) -> Result<AdRows> {
     let mut rows = AdRows::default();
     let mut seen = HashSet::new();
@@ -148,13 +156,13 @@ fn add_name_search_result(
     Ok(())
 }
 
-/// The `.json` files in a sample folder, in name order.
+/// The `.json` files in a sample folder, in the order they were asked (see `answer_order`).
 fn sorted_answer_files(sample: &Path) -> Result<Vec<PathBuf>> {
     let mut answers: Vec<PathBuf> = fs::read_dir(sample)?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<Result<_, _>>()?;
     answers.retain(|path| path.extension().is_some_and(|extension| extension == "json"));
-    answers.sort();
+    answers.sort_by_key(|path| (answer_order(path), path.clone()));
     Ok(answers)
 }
 
@@ -178,7 +186,6 @@ fn add_ad(
         rows.repeated_ads += 1;
         return Ok(());
     }
-    check_currency(raw.currency.as_deref())?;
     add_region_shares(rows, ad_id, mem::take(&mut raw.delivery_by_region))?;
     add_texts(&mut rows.texts, ad_id, texts_by_kind(&mut raw))?;
     add_demographics(
@@ -186,25 +193,25 @@ fn add_ad(
         ad_id,
         mem::take(&mut raw.demographic_distribution),
     )?;
-    rows.ads.push(political_ad(ad_id, sample, matcher, raw)?);
+    let political_ad = political_ad(ad_id, sample, matcher, raw)?;
+    count_other_currency(rows, &political_ad);
+    rows.ads.push(political_ad);
     Ok(())
 }
 
-/// Spend must be in [`EXPECTED_CURRENCY`] (an ad with no spend has no currency).
-fn check_currency(currency: Option<&str>) -> Result<()> {
-    if let Some(currency) = currency {
-        ensure!(
-            currency == EXPECTED_CURRENCY,
-            "spend in {currency}, not {EXPECTED_CURRENCY}"
-        );
+/// Counts an ad paid in a currency other than reais, for the summary.
+fn count_other_currency(rows: &mut AdRows, political_ad: &PoliticalAd) {
+    if let Some(currency) = &political_ad.spend_currency
+        && currency != spend_currency::REAIS
+    {
+        *rows.ads_by_other_currency.entry(currency.clone()).or_default() += 1;
     }
-    Ok(())
 }
 
 /// The ad's row: page, disclaimer and the candidate it links to, dates, ranges, platforms.
 fn political_ad(ad_id: u64, sample: &str, matcher: &DisclaimerMatcher, raw: RawAd) -> Result<PoliticalAd> {
     let (candidate_id, link_method) = link_to_candidate(matcher, raw.bylines.as_deref());
-    let (spend_lower_reais, spend_upper_reais) = range(raw.spend.as_ref())?;
+    let spend = spend_currency::spend_columns(raw.spend.as_ref(), raw.currency.as_deref())?;
     let (impressions_lower, impressions_upper) = range(raw.impressions.as_ref())?;
     let (audience_size_lower, audience_size_upper) = range(raw.estimated_audience_size.as_ref())?;
     Ok(PoliticalAd {
@@ -218,8 +225,11 @@ fn political_ad(ad_id: u64, sample: &str, matcher: &DisclaimerMatcher, raw: RawA
         creation_date: iso_date(&raw.ad_creation_time)?,
         delivery_start_date: iso_date(&raw.ad_delivery_start_time)?,
         delivery_stop_date: raw.ad_delivery_stop_time.as_deref().map(iso_date).transpose()?,
-        spend_lower_reais,
-        spend_upper_reais,
+        spend_lower_reais: spend.lower_reais,
+        spend_upper_reais: spend.upper_reais,
+        spend_currency: spend.currency,
+        spend_lower_reais_estimated: spend.lower_reais_estimated,
+        spend_upper_reais_estimated: spend.upper_reais_estimated,
         impressions_lower,
         impressions_upper,
         audience_size_lower,

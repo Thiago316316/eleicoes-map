@@ -15,10 +15,12 @@
 //!       4. [`ads_archive_answer::read_answer`]: the answer's ads and next cursor.
 //!       5. [`SampleFetch::save_answer`]: the answer, without `paging`, checked for tokens.
 //!       6. [`print_answer_line`]: ads and API usage of the answer.
-//!       7. [`check_not_looping`]: a cursor that never ends stops the run.
+//!       7. [`check_not_looping`]: a repeated cursor, or too many answers, stops the run (also
+//!          checked before continuing a stopped request).
 //! 2. [`ad_search`]: what a request searches (pages or a name); [`ads_archive_answer`]: the
 //!    request URL, and reading the answer.
 //! 3. [`saved_progress`]: what a stopped run left, to continue from.
+//! 4. [`samples`]: the samples (races, dates, folders) a `--sample <name>` picks from.
 //!
 //! # Pages, token, and continuing
 //!
@@ -46,25 +48,30 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use files::api::{self, AccessToken, ApiResponse, GraphError};
 use files::safe_fs;
 use serde_json::{Value, json};
 
 pub use ad_search::{AdSearch, page_searches};
 use ads_archive_answer::{AnswerPage, ads_archive_url, read_answer};
+pub use samples::{PRESIDENT_ROUND_2, Sample, sample_named};
+pub use saved_progress::answer_order;
 use saved_progress::{SavedProgress, answer_file_name, saved_progress};
 
 mod ad_search;
 mod ads_archive_answer;
+mod samples;
 mod saved_progress;
 
 /// The only host this module calls (#1, #2).
 const GRAPH_HOST: &str = "graph.facebook.com";
 pub const TOKEN_VARIABLE: &str = "META_ACCESS_TOKEN";
 
-/// A safety stop, so a cursor that never ends can't loop forever.
-const MOST_RESPONSES_PER_REQUEST: usize = 1000;
+/// A last safety stop for one request (1,000,000 ads). A looping cursor is caught earlier, when
+/// Meta sends back the cursor it was asked with. A name search can be big: `LULA` passed 1,000
+/// answers (50,000 ads) on 2026-12-02, the cap until then.
+const MOST_RESPONSES_PER_REQUEST: usize = 20_000;
 /// Time between calls, to stay far from the rate limit.
 const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(2);
 /// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a run.
@@ -94,31 +101,6 @@ const FIELDS: &[&str] = &[
     "ad_creative_link_descriptions",
     "ad_creative_link_captions",
 ];
-
-/// One race to fetch: its folder name and the dates the ads must have run in.
-pub struct Sample {
-    /// Folder under `data/raw/meta/ads/`.
-    pub name: &'static str,
-    /// Ads delivered on or after this day...
-    pub delivery_date_min: &'static str,
-    /// ...and on or before this one.
-    pub delivery_date_max: &'static str,
-}
-
-/// The first sample race: president, 2nd round. From the start of the year, so the months
-/// before the campaign (2026-08-16) can be compared with it, to a month after the 2nd round
-/// (2026-10-25), to catch thank-you and post-election ads.
-pub const PRESIDENT_ROUND_2: Sample = Sample {
-    name: "president_2026_round_2",
-    delivery_date_min: "2026-01-01",
-    delivery_date_max: "2026-11-25",
-};
-
-/// Step 11c: the ads that mention the sample race's candidates by name, in the same dates.
-pub const PRESIDENT_ROUND_2_NAME_SEARCH: Sample = Sample {
-    name: "president_2026_round_2_name_search",
-    ..PRESIDENT_ROUND_2
-};
 
 /// One sample being fetched: where answers go, the token, and the counts of the run.
 struct SampleFetch<'run> {
@@ -189,10 +171,12 @@ impl SampleFetch<'_> {
             )?;
             print_answer_line(request_number, answer_index + 1, page.ads.len(), &response.usage);
             match page.next_cursor {
-                Some(next) => cursor = Some(next),
+                Some(next) => {
+                    check_not_looping(answer_index, cursor.as_deref(), &next)?;
+                    cursor = Some(next);
+                }
                 None => break,
             }
-            check_not_looping(answer_index)?;
         }
         Ok(())
     }
@@ -211,6 +195,7 @@ impl SampleFetch<'_> {
                 None
             }
             SavedProgress::Unfinished { answers, ads, cursor } => {
+                check_not_looping(answers - 1, None, &cursor)?;
                 println!(
                     "  request {request_number}: continuing after answer {answers} ({ads} ads saved by an earlier run)"
                 );
@@ -287,10 +272,22 @@ fn print_answer_line(request_number: usize, answer_number: usize, ads: usize, us
     );
 }
 
-/// The last answer allowed for one request came with a next cursor: stop.
-fn check_not_looping(answer_index: usize) -> Result<()> {
-    if answer_index + 1 == MOST_RESPONSES_PER_REQUEST {
-        bail!("stopped after {MOST_RESPONSES_PER_REQUEST} answers for one request: is the cursor looping?");
-    }
+/// Answer `answer_index` (from 0), asked with `asked_cursor`, says there's more from `next_cursor`.
+/// Meta sending back the same cursor is a loop; past [`MOST_RESPONSES_PER_REQUEST`] answers, the run
+/// stops too (and a rerun stops again, rather than taking the request as finished).
+fn check_not_looping(answer_index: usize, asked_cursor: Option<&str>, next_cursor: &str) -> Result<()> {
+    ensure!(
+        asked_cursor != Some(next_cursor),
+        "answer {}: Meta sent back the cursor it was asked with: the cursor is looping",
+        answer_index + 1
+    );
+    ensure!(
+        answer_index + 1 < MOST_RESPONSES_PER_REQUEST,
+        "stopped after {MOST_RESPONSES_PER_REQUEST} answers for one request: raise MOST_RESPONSES_PER_REQUEST \
+         if this search really has more"
+    );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

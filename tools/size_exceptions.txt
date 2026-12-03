@@ -1,6 +1,0 @@
-# Older code over the block limits of `just lint-sizes` (docs/code_style.md), allowed for now.
-# The list can only shrink: when an item is split below its limit, `just lint-sizes` fails
-# until its line is removed here. Never add new code to this list: split it instead.
-#
-# One per line:  function <file> <function name>   (more than 40 lines of code)
-#                file <file>                       (more than 400 lines)

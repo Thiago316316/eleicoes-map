@@ -3,7 +3,8 @@
 //! # What this file does, function by function
 //!
 //! 1. [`saved_progress`]: nothing, finished, or unfinished from a cursor.
-//!    1. [`saved_answer_paths`]: the request's `request_<n>_answer_<m>.json` files, sorted.
+//!    1. [`saved_answer_paths`]: the request's `request_<n>_answer_<m>.json` files, in order.
+//!       - [`answer_order`]: (request, answer) numbers of a file (also used by `ad_tables`).
 //!    2. [`check_numbered_in_order`]: they are answers 1 to `<count>`, none missing.
 //!    3. [`count_ads_and_read_last`]: the ads in all of them, and the last answer.
 //!    4. [`check_same_request`]: the stopped run asked the same pages, dates and fields.
@@ -59,7 +60,7 @@ fn saved_answer_paths(part: &Path, request_number: usize) -> Result<Vec<PathBuf>
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".json"))
     });
-    answers.sort();
+    answers.sort_by_key(|path| answer_order(path));
     Ok(answers)
 }
 
@@ -132,7 +133,19 @@ fn start_over_hint(part: &Path) -> String {
     format!("delete {} to start over", part.display())
 }
 
-/// `request_01_answer_001.json`: digits enough that the files sort in order.
+/// `request_01_answer_1000.json` → (1, 1000): the order the answers were asked in; `None` for a
+/// file not named like an answer. Sort by this, not by name: past 999, name order is wrong
+/// (`answer_1000` comes before `answer_101`; `LULA` passed 1,000 answers on 2026-12-02).
+pub fn answer_order(path: &Path) -> Option<(usize, usize)> {
+    let name = path.file_name()?.to_str()?;
+    let (request, answer) = name
+        .strip_prefix("request_")?
+        .strip_suffix(".json")?
+        .split_once("_answer_")?;
+    Some((request.parse().ok()?, answer.parse().ok()?))
+}
+
+/// `request_01_answer_001.json`: three digits, four from answer 1,000 (see [`answer_order`]).
 pub(super) fn answer_file_name(request_number: usize, answer_number: usize) -> String {
     format!("request_{request_number:02}_answer_{answer_number:03}.json")
 }
@@ -162,6 +175,20 @@ mod tests {
             body.to_string().as_bytes(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn answers_sort_by_number_past_999() {
+        let mut paths: Vec<PathBuf> = [1000, 101, 999, 2]
+            .map(|number| PathBuf::from(answer_file_name(1, number)))
+            .to_vec();
+        paths.sort_by_key(|path| answer_order(path));
+        let numbers: Vec<usize> = paths
+            .iter()
+            .filter_map(|path| answer_order(path).map(|(_, answer)| answer))
+            .collect();
+        assert_eq!(numbers, [2, 101, 999, 1000]);
+        assert_eq!(answer_order(Path::new("notes.json")), None);
     }
 
     #[test]

@@ -119,9 +119,21 @@ fn an_ad_without_spend_or_regions_is_kept() {
 }
 
 #[test]
+fn spend_in_another_currency_is_estimated_apart() {
+    let dollars = AD_JSON.replace(r#""currency": "BRL""#, r#""currency": "USD""#);
+    let rows = rows_from(&[&dollars]).unwrap();
+    assert_eq!(rows.ads.len(), 1);
+    assert_eq!(rows.ads[0].spend_lower_reais, None);
+    assert_eq!(rows.ads[0].spend_currency.as_deref(), Some("USD"));
+    // 150,000 dollars at 5.8825 reais.
+    assert_eq!(rows.ads[0].spend_lower_reais_estimated, Some(882_375));
+    assert_eq!(rows.ads_by_other_currency["USD"], 1);
+}
+
+#[test]
 fn unexpected_formats_stop_the_run() {
     for (original, replacement) in [
-        (r#""currency": "BRL""#, r#""currency": "USD""#),
+        (r#""currency": "BRL""#, r#""currency": "R$""#),
         (
             r#""ad_delivery_start_time": "2026-10-22""#,
             r#""ad_delivery_start_time": "22/10/2026""#,

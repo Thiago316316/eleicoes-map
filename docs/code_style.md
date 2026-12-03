@@ -98,7 +98,7 @@ Every `.rs` file starts with this:
 - The limits are the variables at the top of the `lint-sizes` recipe in the `justfile`.
   `function_warn` must match `too-many-lines-threshold` in `clippy.toml`.
 - **Exceptions:** `tools/size_exceptions.txt` can list items allowed over a fail limit (then
-  they only warn). It is **empty** since the refactor of the whole codebase, and it should stay
-  that way. The list can only shrink: once an item is split below its limit, the check fails
+  they only warn). Since the refactor of the whole codebase there are none, and the file was
+  removed (`just lint-sizes` treats a missing file as an empty list). It should stay that way. The list can only shrink: once an item is split below its limit, the check fails
   until its line is removed. New code never goes on the list.
 - **The doc list** (section 3) can't be checked by a tool. Check it in review.
