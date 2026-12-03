@@ -3,6 +3,7 @@
 //! # What this file holds, type by type
 //!
 //! 1. [`SavedAnswer`]: one saved answer, holding its ads.
+//!    - [`SavedRequest`]: for a name search (step 11c), whose name was searched.
 //! 2. [`RawAd`]: one ad, with the fields we asked for.
 //!    - [`RawRange`]: a lower–upper range (spend, impressions, audience).
 //!    - [`RawRegionShare`]: the share of impressions in one region.
@@ -10,10 +11,19 @@
 
 use serde::Deserialize;
 
-/// One saved answer: what we asked (kept for the record) and the ads.
+/// One saved answer: what we asked and the ads.
 #[derive(Debug, Deserialize)]
 pub(super) struct SavedAnswer {
+    #[serde(default)]
+    pub(super) request: SavedRequest,
     pub(super) data: Vec<RawAd>,
+}
+
+/// The part of the saved request the tables read. Both are missing for a search by page.
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct SavedRequest {
+    pub(super) searched_candidate_id: Option<u64>,
+    pub(super) search_terms: Option<String>,
 }
 
 /// One ad as the API sends it. Only the fields we asked for (see `ad_library_api::FIELDS`).

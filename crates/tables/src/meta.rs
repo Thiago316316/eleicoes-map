@@ -8,6 +8,8 @@
 //! 2. From the API: [`PoliticalAd`] (one ad), [`AdDeliveryByRegion`] and [`AdDemographic`] (who
 //!    saw it), [`AdText`] (its texts).
 //!    - [`AdTextKind`]: body, link title, link caption or link description.
+//! 3. From the API's name search (step 11c): [`AdNameSearchResult`] (an ad that came back when
+//!    searching a candidate's ballot name).
 //!
 //! Two sources:
 //! - the **Meta Ad Library Report**, a ZIP of CSVs downloaded by hand from
@@ -22,7 +24,9 @@
 //! Privacy (risk #11): small advertisers in the Report can be private people. Only rows
 //! linked to a candidate are written; every other advertiser stays in `data/raw/`. The
 //! API is only asked about candidates' pages; an ad there paid by someone else (a party)
-//! is kept with no candidate, so it isn't credited to the page's owner.
+//! is kept with no candidate, so it isn't credited to the page's owner. The name search (step 11c)
+//! brings ads from **any** page, a private person's too: those stay in `data/` (never deployed),
+//! and the site shows no page name or disclaimer of a page not linked to a candidate (step 13).
 
 use serde::{Deserialize, Serialize};
 
@@ -202,4 +206,22 @@ pub struct AdText {
 
 impl Table for AdText {
     const NAME: &'static str = "meta/ad_texts";
+}
+
+/// One row of `ad_name_search_results_<year>.parquet` (step 11c): an ad the Ad Library returned
+/// when searched for a candidate's ballot name (`search_terms`, exact phrase). The ad **mentions**
+/// the candidate, for or against: it is not the candidate's own ad. Who paid is in `ads`
+/// (`disclaimer`, and `candidate_id` when the disclaimer links). One row per (ad, candidate):
+/// an ad naming both candidates has two.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdNameSearchResult {
+    pub ad_id: u64,
+    /// The candidate whose name was searched.
+    pub candidate_id: u64,
+    /// The name as searched: the candidate's `ballot_name` (`LULA`).
+    pub search_terms: String,
+}
+
+impl Table for AdNameSearchResult {
+    const NAME: &'static str = "meta/ad_name_search_results";
 }

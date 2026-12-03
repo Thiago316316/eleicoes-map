@@ -7,8 +7,8 @@
 //! The tests write them with `write_and_read_back` (see `sink/tests.rs`).
 
 use crate::meta::{
-    AdDeliveryByRegion, AdDemographic, AdText, AdTextKind, AdvertiserLinkMethod, CandidateAdvertiser,
-    CandidateAdvertiserSpendByState, PoliticalAd,
+    AdDeliveryByRegion, AdDemographic, AdNameSearchResult, AdText, AdTextKind, AdvertiserLinkMethod,
+    CandidateAdvertiser, CandidateAdvertiserSpendByState, PoliticalAd,
 };
 
 use super::{temporary_root, write_and_read_back};
@@ -61,6 +61,25 @@ fn ad_texts_read_back_equal() {
             text_kind: AdTextKind::LinkCaption,
             position: 1,
             text: "flaviobolsonaro.com.br".into(),
+        },
+    ];
+    assert_eq!(write_and_read_back(&root, &rows), rows);
+}
+
+/// The name search results: one ad found for both candidates' names.
+#[test]
+fn ad_name_search_results_read_back_equal() {
+    let (_temporary_folder, root) = temporary_root();
+    let rows = vec![
+        AdNameSearchResult {
+            ad_id: 860_512_573_792_126,
+            candidate_id: 280_002_542_548,
+            search_terms: "LULA".into(),
+        },
+        AdNameSearchResult {
+            ad_id: 860_512_573_792_126,
+            candidate_id: 280_002_551_544,
+            search_terms: "FLAVIO BOLSONARO".into(),
         },
     ];
     assert_eq!(write_and_read_back(&root, &rows), rows);

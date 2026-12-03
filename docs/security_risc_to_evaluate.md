@@ -208,6 +208,13 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   `just check report ads` (query 2) checks that every row has a candidate. A page linked to a candidate can still
   be someone else's (a supporter boosting the campaign): the page name is kept for auditing, and showing it on
   the site is a decision for step 13. The Report is downloaded by hand, so no new host or token is involved.
+- **Ad Library name search (step 11c, 2026-12-02):** searching a candidate's ballot name brings ads from **any**
+  page that mentions it, so also pages of private people (a supporter or critic boosting a post), with their page
+  name and "paid for by" text. Unlike the Report, these are written to `data/processed/meta/ads` (they are what
+  11c is for: the pages around a candidate), but `data/` is never deployed (rule 3). **Rule for step 13:** the
+  site shows no page name or disclaimer of a page that isn't linked to a candidate; at most counts and spend
+  ranges. Same host and token as step 9b; the name goes in the URL percent-encoded, and comes from the TSE's
+  `ballot_name`, not from user input.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

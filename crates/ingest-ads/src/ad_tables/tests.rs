@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::disclaimer_matching::CampaignCandidate;
-use tables::meta::AdvertiserLinkMethod;
+use tables::meta::{AdTextKind, AdvertiserLinkMethod};
 
 fn matcher() -> DisclaimerMatcher {
     DisclaimerMatcher::new([CampaignCandidate {
@@ -133,4 +133,40 @@ fn unexpected_formats_stop_the_run() {
         let changed = AD_JSON.replace(original, replacement);
         assert!(rows_from(&[&changed]).is_err(), "{replacement}");
     }
+}
+
+/// Saves one answer holding [`AD_JSON`] as `<sample>/request_01_answer_001.json`, with `request`.
+fn write_sample_answer(root: &Path, sample: &str, request: &str) -> PathBuf {
+    let folder = root.join(sample);
+    files::safe_fs::create_dir_all(root, &folder).unwrap();
+    let body = format!(r#"{{"request": {request}, "data": [{AD_JSON}], "next_after": null}}"#);
+    files::safe_fs::write_atomic(root, &folder.join("request_01_answer_001.json"), body.as_bytes()).unwrap();
+    folder
+}
+
+#[test]
+fn a_name_search_records_whose_name_found_the_ad_even_if_already_kept() {
+    let temporary_folder = tempfile::tempdir().unwrap();
+    let root = temporary_folder.path().canonicalize().unwrap();
+    let samples = [
+        write_sample_answer(&root, "race", r#"{"search_page_ids": [156951837773645]}"#),
+        write_sample_answer(
+            &root,
+            "race_name_search",
+            r#"{"search_terms": "FLAVIO BOLSONARO", "searched_candidate_id": 7}"#,
+        ),
+    ];
+    let rows = read_samples(&samples, &matcher()).unwrap();
+    // The ad is kept once, from the page search (first in name order)...
+    assert_eq!((rows.ads.len(), rows.repeated_ads), (1, 1));
+    assert_eq!(rows.ads[0].sample, "race");
+    // ...and the name search still says it named candidate 7.
+    assert_eq!(
+        rows.name_search_results,
+        [AdNameSearchResult {
+            ad_id: 860_512_573_792_126,
+            candidate_id: 7,
+            search_terms: "FLAVIO BOLSONARO".into(),
+        }]
+    );
 }

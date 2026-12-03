@@ -1,28 +1,35 @@
-//! Step 9b: fetch the ads of known pages from Meta's Ad Library API (`ads_archive`) and
-//! keep the raw answers under `data/raw/meta/ads/<sample>/`.
+//! Steps 9b and 11c: fetch ads from Meta's Ad Library API (`ads_archive`), by page or by a
+//! candidate's name, and keep the raw answers under `data/raw/meta/ads/<sample>/`.
 //!
 //! # What this file does, function by function
 //!
 //! 1. [`fetch_sample`]: every request of the sample, then the `.part` folder swapped in.
 //!    1. [`start_or_continue_part`]: a new `<sample>.part/`, or the one a stopped run left.
-//!    2. [`SampleFetch::fetch_request`]: one request (up to 10 pages), answer after answer.
-//!       1. [`request_record`]: what the request asks, saved with each answer.
+//!    2. [`SampleFetch::fetch_request`]: one request (up to 10 pages, or one name), answer after
+//!       answer.
+//!       1. [`ad_search::AdSearch::request_record`]: what the request asks, saved with each answer.
 //!       2. [`SampleFetch::where_to_start`]: skip it, continue it, or start it
 //!          (`saved_progress::saved_progress`).
 //!       3. [`SampleFetch::ask_until_not_rate_limited`]: one call, again after a rate-limit wait.
 //!          - [`SampleFetch::wait_out_rate_limit`]: counts the waits and sleeps.
-//!       4. `ads_archive_answer::read_answer`: the answer's ads and next cursor.
+//!       4. [`ads_archive_answer::read_answer`]: the answer's ads and next cursor.
 //!       5. [`SampleFetch::save_answer`]: the answer, without `paging`, checked for tokens.
 //!       6. [`print_answer_line`]: ads and API usage of the answer.
 //!       7. [`check_not_looping`]: a cursor that never ends stops the run.
-//! 2. [`ads_archive_answer`]: the request URL, and reading the answer.
+//! 2. [`ad_search`]: what a request searches (pages or a name); [`ads_archive_answer`]: the
+//!    request URL, and reading the answer.
 //! 3. [`saved_progress`]: what a stopped run left, to continue from.
 //!
 //! # Pages, token, and continuing
 //!
-//! The pages come from the Report links (step 9d), so we ask by **page id**
-//! (`search_page_ids`, up to 10 per request) and campaign dates, never by search terms
-//! (those match ad text). Tables come later (9c), from these saved files.
+//! The candidates' own ads: the pages come from the Report links (step 9d), so we ask by **page
+//! id** (`search_page_ids`, up to 10 per request) and campaign dates. Search terms match ad
+//! text, so they would also bring ads that only mention the candidate.
+//!
+//! Those are what step 11c wants: the ads that **mention** a candidate's name, from any page
+//! (party, supporters, opponents), in their own sample folder (`<sample>_name_search`). Which
+//! candidate's name each request searched is saved with it. Tables come later (9c), from these
+//! saved files.
 //!
 //! The token (deployment rule 6):
 //! - read from `META_ACCESS_TOKEN` only, sent in the `Authorization` header (`files::api`);
@@ -44,9 +51,11 @@ use files::api::{self, AccessToken, ApiResponse, GraphError};
 use files::safe_fs;
 use serde_json::{Value, json};
 
+pub use ad_search::{AdSearch, page_searches};
 use ads_archive_answer::{AnswerPage, ads_archive_url, read_answer};
 use saved_progress::{SavedProgress, answer_file_name, saved_progress};
 
+mod ad_search;
 mod ads_archive_answer;
 mod saved_progress;
 
@@ -54,8 +63,6 @@ mod saved_progress;
 const GRAPH_HOST: &str = "graph.facebook.com";
 pub const TOKEN_VARIABLE: &str = "META_ACCESS_TOKEN";
 
-/// `search_page_ids` takes at most 10 pages per request.
-const PAGES_PER_REQUEST: usize = 10;
 /// A safety stop, so a cursor that never ends can't loop forever.
 const MOST_RESPONSES_PER_REQUEST: usize = 1000;
 /// Time between calls, to stay far from the rate limit.
@@ -107,6 +114,12 @@ pub const PRESIDENT_ROUND_2: Sample = Sample {
     delivery_date_max: "2026-11-25",
 };
 
+/// Step 11c: the ads that mention the sample race's candidates by name, in the same dates.
+pub const PRESIDENT_ROUND_2_NAME_SEARCH: Sample = Sample {
+    name: "president_2026_round_2_name_search",
+    ..PRESIDENT_ROUND_2
+};
+
 /// One sample being fetched: where answers go, the token, and the counts of the run.
 struct SampleFetch<'run> {
     root: &'run Path,
@@ -117,10 +130,10 @@ struct SampleFetch<'run> {
     rate_limit_waits: u32,
 }
 
-/// Fetches every ad of `page_ids` in the sample's dates and saves the answers.
-/// The sample's folder is replaced only when every answer has been saved.
+/// Fetches every ad each search finds in the sample's dates, one request per search, and saves
+/// the answers. The sample's folder is replaced only when every answer has been saved.
 /// Returns the number of ads saved (with those an earlier, stopped run saved).
-pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<usize> {
+pub fn fetch_sample(root: &Path, sample: &Sample, searches: &[AdSearch]) -> Result<usize> {
     let token = AccessToken::from_environment(TOKEN_VARIABLE)?;
     let folder = root.join("raw/meta/ads").join(sample.name);
     let part = start_or_continue_part(root, &folder)?;
@@ -132,8 +145,8 @@ pub fn fetch_sample(root: &Path, sample: &Sample, page_ids: &[u64]) -> Result<us
         ads_saved: 0,
         rate_limit_waits: 0,
     };
-    for (request_index, request_pages) in page_ids.chunks(PAGES_PER_REQUEST).enumerate() {
-        fetch.fetch_request(request_index + 1, request_pages)?;
+    for (request_index, search) in searches.iter().enumerate() {
+        fetch.fetch_request(request_index + 1, search)?;
     }
     safe_fs::replace_folder(root, &part, &folder)?;
     println!("saved {} ads in {}", fetch.ads_saved, folder.display());
@@ -153,20 +166,10 @@ fn start_or_continue_part(root: &Path, folder: &Path) -> Result<PathBuf> {
     Ok(part)
 }
 
-/// What a request asks, as saved with each answer (with its `after` cursor added).
-fn request_record(request_pages: &[u64], sample: &Sample) -> Value {
-    json!({
-        "search_page_ids": request_pages,
-        "ad_delivery_date_min": sample.delivery_date_min,
-        "ad_delivery_date_max": sample.delivery_date_max,
-        "fields": FIELDS,
-    })
-}
-
 impl SampleFetch<'_> {
     /// Asks one request answer after answer, following the cursor, saving each answer.
-    fn fetch_request(&mut self, request_number: usize, request_pages: &[u64]) -> Result<()> {
-        let request = request_record(request_pages, self.sample);
+    fn fetch_request(&mut self, request_number: usize, search: &AdSearch) -> Result<()> {
+        let request = search.request_record(self.sample);
         let Some((first_answer, mut cursor)) = self.where_to_start(request_number, &request)? else {
             return Ok(());
         };
@@ -174,7 +177,7 @@ impl SampleFetch<'_> {
             if request_number > 1 || answer_index > 0 {
                 thread::sleep(PAUSE_BETWEEN_CALLS);
             }
-            let url = ads_archive_url(request_pages, self.sample, cursor.as_deref());
+            let url = ads_archive_url(search, self.sample, cursor.as_deref());
             let response = self.ask_until_not_rate_limited(&url)?;
             let page = read_answer(response.status, &response.body)?;
             self.save_answer(

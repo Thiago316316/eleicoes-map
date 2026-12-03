@@ -46,6 +46,21 @@ fetch-ads-sample:
     fi
     cargo run --release -p ingest-ads -- fetch-sample
 
+# Step 11c: the ads that mention the sample race's candidates by ballot name, from any page
+# -> data/raw/meta/ads/<sample>_name_search/, then the tables (ingest-ads). Same token as fetch-ads-sample.
+# A stopped run continues where it stopped.
+fetch-ads-name-search:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same as fetch-ads-sample: the token exists only while this recipe runs.
+    if [[ -z "${META_ACCESS_TOKEN:-}" ]]; then
+        read -rsp "Paste the Ad Library token (app eleicoes-map), then Enter: " META_ACCESS_TOKEN
+        echo
+        export META_ACCESS_TOKEN
+    fi
+    cargo run --release -p ingest-ads -- fetch-name-search
+    cargo run --release -p ingest-ads
+
 # Step 10a+b: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/, then the tables.
 # Asks for the token (app eleicoes-map-itgran) and starts: paste it at the prompt, nothing shows.
 # A stopped run continues where it stopped. With usernames, only those accounts are asked again

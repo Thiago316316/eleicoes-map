@@ -1,22 +1,25 @@
 //! Step 9c: the raw API answers in `data/raw/meta/ads/<sample>/` → the tables `ads`,
-//! `ad_delivery_by_region`, `ad_demographics` and `ad_texts`. Offline: only reads saved files.
+//! `ad_delivery_by_region`, `ad_demographics`, `ad_texts` and `ad_name_search_results` (step 11c).
+//! Offline: only reads saved files.
 //!
 //! # What this file does, function by function
 //!
 //! 1. [`sample_folders`]: every finished sample folder (not `<sample>.part`).
 //! 2. [`read_samples`]: every answer of every sample → rows, each ad once.
 //!    - [`sorted_answer_files`]: a sample's `.json` answers, in name order.
-//!    - [`read_saved_answer`]: one answer's ads.
-//!    - [`add_ad`]: one ad → its rows in the four tables.
-//!      1. [`check_currency`]: spend in reais, or the run stops.
-//!      2. [`add_region_shares`]: where it was seen, by state.
-//!      3. [`add_texts`]: its texts, by kind and position.
-//!         - [`texts_by_kind`]: the four text lists of the ad.
-//!      4. [`add_demographics`]: who saw it, by age and gender.
-//!      5. [`political_ad`]: the ad's own row.
-//!         - [`link_to_candidate`]: its disclaimer, linked by the Report's rules.
-//!         - [`range`]: a lower–upper range sent as text.
-//! 3. [`raw_ad`]: the answers as saved; [`api_values`]: reading their numbers and dates.
+//!    - [`add_answer`]: one answer's ads → rows.
+//!      - [`read_saved_answer`]: one answer's request and ads.
+//!      - [`add_name_search_result`]: for a name search, whose name found the ad (step 11c).
+//!      - [`add_ad`]: one ad → its rows in the four tables.
+//!        1. [`check_currency`]: spend in reais, or the run stops.
+//!        2. [`detail_rows::add_region_shares`]: where it was seen, by state.
+//!        3. [`detail_rows::add_texts`]: its texts, by kind and position.
+//!        4. [`detail_rows::add_demographics`]: who saw it, by age and gender.
+//!        5. [`political_ad`]: the ad's own row.
+//!           - [`link_to_candidate`]: its disclaimer, linked by the Report's rules.
+//!           - [`range`]: a lower–upper range sent as text.
+//! 3. [`raw_ad`]: the answers as saved; [`api_values`]: reading their numbers and dates;
+//!    [`detail_rows`]: an ad's region, text and demographic rows.
 //!
 //! # The API's values
 //!
@@ -33,16 +36,17 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use tables::meta::{
-    AdDeliveryByRegion, AdDemographic, AdText, AdTextKind, AdvertiserLinkMethod, PoliticalAd,
+    AdDeliveryByRegion, AdDemographic, AdNameSearchResult, AdText, AdvertiserLinkMethod, PoliticalAd,
 };
 
 use crate::disclaimer_matching::{DisclaimerMatch, DisclaimerMatcher};
-use crate::report_files::REGION_STATES;
 
-use api_values::{iso_date, parse_id, parse_share, range};
-use raw_ad::{RawAd, RawDemographicShare, RawRegionShare, SavedAnswer};
+use api_values::{iso_date, parse_id, range};
+use detail_rows::{add_demographics, add_region_shares, add_texts, texts_by_kind};
+use raw_ad::{RawAd, SavedAnswer, SavedRequest};
 
 mod api_values;
+mod detail_rows;
 mod raw_ad;
 
 /// Every spend in the first sample was in reais. Another currency would need converting.
@@ -55,6 +59,8 @@ pub struct AdRows {
     pub regions: Vec<AdDeliveryByRegion>,
     pub demographics: Vec<AdDemographic>,
     pub texts: Vec<AdText>,
+    /// Ads found by a search for a candidate's name (step 11c), each (ad, candidate) once.
+    pub name_search_results: Vec<AdNameSearchResult>,
     /// Ads found in more than one answer (kept once).
     pub repeated_ads: usize,
     /// Regions with no state, and how many ads reached each: `Unknown` and abroad.
@@ -91,14 +97,55 @@ pub fn read_samples(samples: &[PathBuf], matcher: &DisclaimerMatcher) -> Result<
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         for answer in sorted_answer_files(sample)? {
-            for raw in read_saved_answer(&answer)?.data {
-                let ad_id = raw.ad_id.clone();
-                add_ad(&mut rows, &mut seen, &sample_name, matcher, raw)
-                    .with_context(|| format!("ad {ad_id} in {}", answer.display()))?;
-            }
+            add_answer(&mut rows, &mut seen, &sample_name, matcher, &answer)?;
         }
     }
+    // The same ad can come back in two answers of one search.
+    rows.name_search_results
+        .sort_by_key(|result| (result.candidate_id, result.ad_id));
+    rows.name_search_results
+        .dedup_by_key(|result| (result.candidate_id, result.ad_id));
     Ok(rows)
+}
+
+/// Every ad of one saved answer → rows; for a name search, also which candidate it was found for
+/// (even when the ad itself was already kept from another answer).
+fn add_answer(
+    rows: &mut AdRows,
+    seen: &mut HashSet<u64>,
+    sample_name: &str,
+    matcher: &DisclaimerMatcher,
+    answer: &Path,
+) -> Result<()> {
+    let SavedAnswer { request, data } = read_saved_answer(answer)?;
+    for raw in data {
+        let ad_id = raw.ad_id.clone();
+        add_name_search_result(&mut rows.name_search_results, &request, &ad_id)
+            .and_then(|()| add_ad(rows, seen, sample_name, matcher, raw))
+            .with_context(|| format!("ad {ad_id} in {}", answer.display()))?;
+    }
+    Ok(())
+}
+
+/// For an answer of a name search: the ad was found for that candidate's name.
+fn add_name_search_result(
+    results: &mut Vec<AdNameSearchResult>,
+    request: &SavedRequest,
+    ad_id: &str,
+) -> Result<()> {
+    let Some(candidate_id) = request.searched_candidate_id else {
+        return Ok(());
+    };
+    let search_terms = request
+        .search_terms
+        .clone()
+        .context("a name search saved without its search_terms")?;
+    results.push(AdNameSearchResult {
+        ad_id: parse_id(ad_id)?,
+        candidate_id,
+        search_terms,
+    });
+    Ok(())
 }
 
 /// The `.json` files in a sample folder, in name order.
@@ -150,78 +197,6 @@ fn check_currency(currency: Option<&str>) -> Result<()> {
             currency == EXPECTED_CURRENCY,
             "spend in {currency}, not {EXPECTED_CURRENCY}"
         );
-    }
-    Ok(())
-}
-
-/// One row per region the ad reached. Regions with no state (`Unknown`, abroad) are kept
-/// with no state, and counted for the summary.
-fn add_region_shares(rows: &mut AdRows, ad_id: u64, shares: Vec<RawRegionShare>) -> Result<()> {
-    for share in shares {
-        let state_abbreviation = REGION_STATES
-            .iter()
-            .find(|(name, _)| *name == share.region)
-            .and_then(|(_, state)| *state);
-        if state_abbreviation.is_none() {
-            *rows
-                .regions_without_state
-                .entry(share.region.clone())
-                .or_default() += 1;
-        }
-        rows.regions.push(AdDeliveryByRegion {
-            ad_id,
-            state_abbreviation: state_abbreviation.map(str::to_owned),
-            impression_share: parse_share(&share.percentage)?,
-            region_name: share.region,
-        });
-    }
-    Ok(())
-}
-
-/// The ad's four text lists, taken out of it, with their kind.
-fn texts_by_kind(raw: &mut RawAd) -> [(AdTextKind, Vec<String>); 4] {
-    [
-        (AdTextKind::Body, mem::take(&mut raw.ad_creative_bodies)),
-        (AdTextKind::LinkTitle, mem::take(&mut raw.ad_creative_link_titles)),
-        (
-            AdTextKind::LinkDescription,
-            mem::take(&mut raw.ad_creative_link_descriptions),
-        ),
-        (
-            AdTextKind::LinkCaption,
-            mem::take(&mut raw.ad_creative_link_captions),
-        ),
-    ]
-}
-
-/// One row per text, numbered by its position in its list (one per version of the creative).
-fn add_texts(texts: &mut Vec<AdText>, ad_id: u64, by_kind: [(AdTextKind, Vec<String>); 4]) -> Result<()> {
-    for (text_kind, kind_texts) in by_kind {
-        for (position, text) in kind_texts.into_iter().enumerate() {
-            texts.push(AdText {
-                ad_id,
-                text_kind,
-                position: u32::try_from(position)?,
-                text,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// One row per (age range, gender) the ad reached.
-fn add_demographics(
-    demographics: &mut Vec<AdDemographic>,
-    ad_id: u64,
-    shares: Vec<RawDemographicShare>,
-) -> Result<()> {
-    for share in shares {
-        demographics.push(AdDemographic {
-            ad_id,
-            impression_share: parse_share(&share.percentage)?,
-            age_range: share.age,
-            gender: share.gender,
-        });
     }
     Ok(())
 }

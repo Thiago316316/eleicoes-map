@@ -56,3 +56,7 @@ CREATE OR REPLACE VIEW instagram_posts AS
 -- Empty until an ads fetch made after step 11b.
 CREATE OR REPLACE VIEW ad_texts AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/ad_texts_' || getenv('YEAR') || '.parquet');
+-- Name search (ingest-ads, step 11c): the ads found by searching a candidate's ballot name; they mention
+-- the candidate, for or against (not the candidate's own ads). Join ads on ad_id. Empty until fetched.
+CREATE OR REPLACE VIEW ad_name_search_results AS
+    FROM read_parquet(getenv('DATA') || '/processed/meta/ad_name_search_results_' || getenv('YEAR') || '.parquet');

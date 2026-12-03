@@ -2,7 +2,8 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`ads_archive_url`]: the request URL for some pages, the sample's dates, and a cursor.
+//! 1. [`ads_archive_url`]: the request URL for one search (pages or a name), the sample's dates,
+//!    and a cursor.
 //! 2. [`read_answer`]: one answer → its ads and the next cursor, or an error that stops the run.
 //!    - [`hint_for_error`]: what to do about the error.
 
@@ -10,7 +11,7 @@ use anyhow::{Context, Result, bail};
 use files::api::{self, GraphError};
 use serde_json::Value;
 
-use super::{FIELDS, GRAPH_HOST, Sample};
+use super::{AdSearch, FIELDS, GRAPH_HOST, Sample};
 
 const GRAPH_API_VERSION: &str = "v27.0";
 /// Ads per answer. Meta answers "reduce the amount of data" (code 1) when a page of
@@ -26,23 +27,21 @@ pub(super) struct AnswerPage {
 
 /// The request URL. Every value is percent-encoded, including the cursor that came
 /// back from the API. There is no token in it: that goes in the header.
-pub(super) fn ads_archive_url(page_ids: &[u64], sample: &Sample, after: Option<&str>) -> String {
-    let page_list = page_ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-    let ads_per_response = ADS_PER_RESPONSE.to_string();
-    let fields = FIELDS.join(",");
-    let page_list = format!("[{page_list}]");
-    let mut parameters: Vec<(&str, &str)> = vec![
-        ("ad_reached_countries", "['BR']"),
-        ("ad_type", "POLITICAL_AND_ISSUE_ADS"),
-        ("ad_active_status", "ALL"),
-        ("search_page_ids", &page_list),
-        ("ad_delivery_date_min", sample.delivery_date_min),
-        ("ad_delivery_date_max", sample.delivery_date_max),
-        ("fields", &fields),
-        ("limit", &ads_per_response),
+pub(super) fn ads_archive_url(search: &AdSearch, sample: &Sample, after: Option<&str>) -> String {
+    let mut parameters: Vec<(&str, String)> = vec![
+        ("ad_reached_countries", "['BR']".to_owned()),
+        ("ad_type", "POLITICAL_AND_ISSUE_ADS".to_owned()),
+        ("ad_active_status", "ALL".to_owned()),
     ];
+    parameters.extend(search.search_parameters());
+    parameters.extend([
+        ("ad_delivery_date_min", sample.delivery_date_min.to_owned()),
+        ("ad_delivery_date_max", sample.delivery_date_max.to_owned()),
+        ("fields", FIELDS.join(",")),
+        ("limit", ADS_PER_RESPONSE.to_string()),
+    ]);
     if let Some(cursor) = after {
-        parameters.push(("after", cursor));
+        parameters.push(("after", cursor.to_owned()));
     }
     let query = parameters
         .iter()
@@ -96,7 +95,7 @@ mod tests {
     #[test]
     fn the_url_has_the_pages_and_dates_but_no_token() {
         let url = ads_archive_url(
-            &[267_949_976_607_343, 1_176_267_865_563_271],
+            &AdSearch::Pages(vec![267_949_976_607_343, 1_176_267_865_563_271]),
             &PRESIDENT_ROUND_2,
             None,
         );
@@ -110,8 +109,23 @@ mod tests {
     }
 
     #[test]
+    fn a_name_search_asks_for_the_exact_phrase() {
+        let search = AdSearch::CandidateName {
+            candidate_id: 1,
+            ballot_name: "FLAVIO BOLSONARO".to_owned(),
+        };
+        let url = ads_archive_url(&search, &PRESIDENT_ROUND_2, None);
+        assert!(url.contains("&search_terms=FLAVIO%20BOLSONARO&search_type=KEYWORD_EXACT_PHRASE&"));
+        assert!(!url.contains("search_page_ids"));
+    }
+
+    #[test]
     fn a_cursor_from_the_api_is_encoded() {
-        let url = ads_archive_url(&[1], &PRESIDENT_ROUND_2, Some("QVFI&access_token=x"));
+        let url = ads_archive_url(
+            &AdSearch::Pages(vec![1]),
+            &PRESIDENT_ROUND_2,
+            Some("QVFI&access_token=x"),
+        );
         assert!(url.ends_with("&after=QVFI%26access_token%3Dx"));
     }
 

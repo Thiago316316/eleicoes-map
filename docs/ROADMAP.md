@@ -121,7 +121,7 @@ Consequences for the model:
 - [ ] **11. Fetch what the correlations need** (the inputs listed in `docs/CORRELATIONS.md`). Each fetch saves raw
   answers and a table, like steps 9 and 10. Texts are kept in `data/raw/` and `data/processed/`, which are never
   deployed; what the site may show of them is decided in step 13.
-  - [ ] 11a. Instagram: add `caption`, `permalink` and `children{media_type}` (carousel parts) to the posts. Test
+  - [x] 11a. Instagram: add `caption`, `permalink` and `children{media_type}` (carousel parts) to the posts. Test
     once in the Explorer whether `view_count`, `collaborators` and `category` work on other accounts.
     Code ready (2026-11-26): the fields are asked, and `instagram_posts` has `caption`, `permalink` (only
     `https://www.instagram.com/` links accepted), `carousel_item_count`, `carousel_media_types`, `view_count`. Explorer test (2026-11-26):
@@ -135,14 +135,22 @@ Consequences for the model:
     Delete the `.part` folder to start over.
     Followers before the campaign can't be recovered (a snapshot of the fetch day); posts and their dates can.
     Pre-campaign ads may carry a disclaimer without "2026": they're fetched (by page), but may not link to a
-    candidate (`candidate_id` null). To do: re-run `just fetch-instagram-sample` and `just fetch-ads-sample`.
-  - [ ] 11b. Ad Library: add the ad texts (`ad_creative_bodies`, `ad_creative_link_titles`,
+    candidate (`candidate_id` null). **Fetched (2026-11-27):** 13 visible accounts, posts since 2026-01-01.
+  - [x] 11b. Ad Library: add the ad texts (`ad_creative_bodies`, `ad_creative_link_titles`,
     `ad_creative_link_descriptions`).
     Code ready (2026-11-26): the four `ad_creative_*` text fields are asked, into the new table `meta/ad_texts`
     (one row per text and version; view `ad_texts`). The ads fetch also waits on rate limits now, like Instagram.
-    To do: run `just fetch-ads-sample`.
+    **Fetched (2026-11-27):** 396 answers, ads delivered 2026-01-01 .. 2026-11-25: 19,741 ads (18,635 linked to a
+    candidate by their disclaimer), 37,492 text rows.
   - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
     see the pages around them (party, supporters).
+    Code ready (2026-12-02): `just fetch-ads-name-search` searches each candidate's `ballot_name` as an exact phrase
+    (`LULA`, `FLAVIO BOLSONARO`), same dates as 9b, into `data/raw/meta/ads/president_2026_round_2_name_search/`.
+    The ads go into the same tables (kept once; an ad the page fetch already has keeps that sample), and the new
+    table `meta/ad_name_search_results` says whose name found each ad (view `ad_name_search_results`). Found by
+    name means **mentions**, for or against: never counted as the candidate's ad. Pages of private people come
+    with it (security file, #11). To do: run it, then check how many ads `LULA` brings (a request stops at 1,000
+    answers = 50,000 ads) and whether the search ignores accents and case.
   - [x] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
     **Done (2026-11-27):** table `electorate_profile` (`just ingest-tse`). 28 CSVs (27 states + ZZ abroad), 11.0 million
     rows summed into 1.65 million groups (municipality × zone × gender × age band × schooling), 158,745,463 voters

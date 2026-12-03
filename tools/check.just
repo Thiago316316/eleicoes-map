@@ -32,7 +32,7 @@ tables:
 
 # Views: social_links, instagram_usernames, candidates, votes, electorate_profile, census_municipalities, municipality_codes, municipalities,
 # campaign_expenses, campaign_expense_payments, candidate_advertisers, candidate_advertiser_spend_by_state,
-# ads, ad_delivery_by_region, ad_demographics, ad_texts, instagram_accounts, instagram_posts.
+# ads, ad_delivery_by_region, ad_demographics, ad_texts, ad_name_search_results, instagram_accounts, instagram_posts.
 # Columns and types of a view (list in tools/sql/views.sql).
 schema $view:
     {{ duckdb_with_views }} -c "DESCRIBE FROM query_table(getenv('view'))"

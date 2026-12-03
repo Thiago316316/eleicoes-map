@@ -193,7 +193,7 @@ bound is null for Meta's top bucket (1,000,000+), and spend/impressions are null
 | Column | API field | Meaning |
 |---|---|---|
 | `ad_id` | `id` | Meta's ad id ("Library ID") |
-| `sample` | (folder name) | Which fetch it came from, e.g. `president_2026_round_2` |
+| `sample` | (folder name) | Which fetch it came from, e.g. `president_2026_round_2`, or `president_2026_round_2_name_search` (step 11c). An ad found by both is kept once, from the first in name order |
 | `page_id`, `page_name` | `page_id`, `page_name` | The page that ran it |
 | `disclaimer` | `bylines` | "Paid for by" text; joins with `candidate_advertisers.disclaimer` |
 | `candidate_id`, `link_method` | (computed) | Candidate named by the disclaimer, same rules as the Report; null for a party or other payer |
@@ -277,6 +277,19 @@ Kept in `data/` only; the site shows texts cut, with `@mentions` removed (step 1
 | `text_kind` | (which field) | `body` (`ad_creative_bodies`), `link_title`, `link_description`, `link_caption` (`ad_creative_link_*`) |
 | `position` | (place in the list) | An ad with several versions of its creative has one row per version, from 0 |
 | `text` | | As published |
+
+### `ad_name_search_results_<year>` (view `ad_name_search_results`), from the name search (step 11c)
+
+The ads Meta returned when searched for a candidate's ballot name (`search_terms`, `KEYWORD_EXACT_PHRASE`), from
+`just fetch-ads-name-search`. The ad **mentions** the candidate, for or against: it is not the candidate's ad (who
+paid is `ads.disclaimer`, and `ads.candidate_id` when that links). Join `ads` on `ad_id` for the page and the spend.
+Empty until a name search was fetched.
+
+| Column | API field | Meaning |
+|---|---|---|
+| `ad_id` | `id` | Joins with `ads` |
+| `candidate_id` | (our request) | The candidate whose name was searched; one row per (ad, candidate), so an ad naming both candidates has two |
+| `search_terms` | (our request) | The name as searched: the candidate's `ballot_name` (`LULA`, `FLAVIO BOLSONARO`) |
 
 ## IBGE table (`data/processed/ibge/`)
 
