@@ -11,7 +11,7 @@ use super::*;
 use crate::tse_csv::read_from;
 
 /// Real header (2026-11-20, `despesas_contratadas_candidatos_2026_BR.csv`); values made up.
-const HEADER: &str = "\"DT_GERACAO\";\"HH_GERACAO\";\"AA_ELEICAO\";\"CD_TIPO_ELEICAO\";\"NM_TIPO_ELEICAO\";\"CD_ELEICAO\";\
+pub(crate) const HEADER: &str = "\"DT_GERACAO\";\"HH_GERACAO\";\"AA_ELEICAO\";\"CD_TIPO_ELEICAO\";\"NM_TIPO_ELEICAO\";\"CD_ELEICAO\";\
     \"DS_ELEICAO\";\"DT_ELEICAO\";\"ST_TURNO\";\"TP_PRESTACAO_CONTAS\";\"DT_PRESTACAO_CONTAS\";\"SQ_PRESTADOR_CONTAS\";\
     \"SG_UF\";\"SG_UE\";\"NM_UE\";\"NR_CNPJ_PRESTADOR_CONTA\";\"CD_CARGO\";\"DS_CARGO\";\"SQ_CANDIDATO\";\"NR_CANDIDATO\";\
     \"NM_CANDIDATO\";\"NR_CPF_CANDIDATO\";\"NR_CPF_VICE_CANDIDATO\";\"NR_PARTIDO\";\"SG_PARTIDO\";\"NM_PARTIDO\";\
@@ -24,7 +24,7 @@ const HEADER: &str = "\"DT_GERACAO\";\"HH_GERACAO\";\"AA_ELEICAO\";\"CD_TIPO_ELE
 
 /// One CSV line with the supplier columns (type code, type, document, name, registered name)
 /// and the expense columns (id, date, amount) filled in.
-fn line(supplier: [&str; 5], expense: [&str; 3]) -> String {
+pub(crate) fn line(supplier: [&str; 5], expense: [&str; 3]) -> String {
     let [type_code, type_name, document, name, registered_name] = supplier;
     let [expense_id, expense_date, amount] = expense;
     format!(

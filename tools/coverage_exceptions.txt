@@ -1,0 +1,45 @@
+# Functions `just coverage` doesn't count: no test runs them, on purpose. One per line:
+# `<file> <function name>`. Everything else must be run by a test (minimum in the justfile).
+# A function listed here that a test runs, or that no longer exists, fails the check.
+#
+# Only two kinds belong here; everything they call is tested on its own:
+# - they go online (a download, a call to Meta's or the IBGE's API), or read the token;
+# - `main`: reads the data folder and the arguments, then calls a tested function.
+
+# Downloads: HTTPS to the TSE, IBGE and Meta hosts. The checks on what comes back are tested
+# with answers built in memory (`files/src/download/tests.rs`).
+crates/files/src/download.rs fetch
+crates/files/src/download.rs ask_if_changed
+
+# The TSE ZIPs: download, then extract (both tested in `files`).
+crates/ingest-tse/src/tse_zip.rs fetch_csv
+crates/ingest-tse/src/tse_zip.rs fetch_csvs
+crates/ingest-tse/src/tse_zip.rs fetch_matching_csvs
+crates/ingest-tse/src/main.rs fetch_every_csv
+crates/ingest-tse/src/main.rs fetch_state_profile_csvs
+
+# The IBGE: the census tables API and the mesh ZIP.
+crates/ingest-census/src/census_api.rs fetch_and_save_answer
+crates/ingest-ibge/src/main.rs fetch_mesh
+
+# tippecanoe, an outside program (installed with apt, not by the project).
+crates/ingest-ibge/src/tiles.rs build
+crates/ingest-ibge/src/tiles.rs print_tippecanoe_version
+crates/ingest-ibge/src/tiles.rs run_tippecanoe
+
+# Meta: these read the token and ask Meta. The fetch loops they hand over to are tested with
+# answers given by the tests (`fetch_sample_with` in ingest-ads and ingest-ig).
+crates/ingest-ads/src/main.rs fetch_sample
+crates/ingest-ads/src/main.rs fetch_name_search
+crates/ingest-ig/src/main.rs fetch_sample
+crates/ingest-ig/src/business_discovery.rs from_environment
+crates/ingest-ig/src/business_discovery.rs ask_meta
+crates/ingest-ig/src/business_discovery.rs asker
+
+# `main` of each program.
+crates/build-site/src/main.rs main
+crates/ingest-ads/src/main.rs main
+crates/ingest-census/src/main.rs main
+crates/ingest-ibge/src/main.rs main
+crates/ingest-ig/src/main.rs main
+crates/ingest-tse/src/main.rs main

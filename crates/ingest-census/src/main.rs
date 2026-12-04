@@ -2,7 +2,8 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`main`]: the three steps below, then prints how many municipalities were written.
+//! 1. [`main`]: the data folder, then [`ingest_census`].
+//! 2. [`ingest_census`]: the three steps below, then prints how many municipalities were written.
 //!    1. [`census_api::fetch_missing`]: four answers of the IBGE's tables API
 //!       (`servicodados.ibge.gov.br`, the API behind SIDRA), saved raw in
 //!       `data/raw/ibge/census_2022/`. Asked only when missing: the census doesn't change (delete a
@@ -21,14 +22,19 @@ use tables::ibge::CensusMunicipality;
 
 const CENSUS_YEAR: u16 = 2022;
 
-/// Fetches what's missing, builds the rows, writes the table.
+/// The census table, in the data folder.
 fn main() -> Result<()> {
-    let root = files::data_root()?;
-    let answers = census_api::fetch_missing(&root)?;
-    let municipalities = census_tables::municipalities(&answers)?;
-    write_census_table(&root, &municipalities)?;
-    println!("census {CENSUS_YEAR}: {} municipalities", municipalities.len());
+    ingest_census(&files::data_root()?)?;
     Ok(())
+}
+
+/// Fetches what's missing, builds the rows, writes the table; returns how many rows.
+fn ingest_census(root: &Path) -> Result<usize> {
+    let answers = census_api::fetch_missing(root)?;
+    let municipalities = census_tables::municipalities(&answers)?;
+    write_census_table(root, &municipalities)?;
+    println!("census {CENSUS_YEAR}: {} municipalities", municipalities.len());
+    Ok(municipalities.len())
 }
 
 /// Writes every row to the census table of [`CENSUS_YEAR`].
@@ -40,3 +46,6 @@ fn write_census_table(root: &Path, municipalities: &[CensusMunicipality]) -> Res
     sink.finish()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

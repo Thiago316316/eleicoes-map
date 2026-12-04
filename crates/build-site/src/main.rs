@@ -2,7 +2,8 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`main`]: the steps below, in order.
+//! 1. [`main`]: the data folder and `web/`, then [`build_site`].
+//! 2. [`build_site`]: the steps below, in order.
 //!    1. [`start_empty_site_folder`]: the previous site is deleted.
 //!    2. [`site_files::copy_page`]: the page and its hash-checked libraries ([`site_files`]).
 //!    3. [`copy_tiles`]: the map tiles.
@@ -30,7 +31,7 @@
 mod race_results;
 mod site_files;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use files::safe_fs;
@@ -46,20 +47,26 @@ const PRESIDENT_ROUND_2: Race = Race {
     round_number: 2,
 };
 
-/// Rebuilds `data/site/`: the page, the tiles, the results.
+/// Rebuilds `data/site/` from the data folder and the repository's `web/`.
 fn main() -> Result<()> {
-    let root = files::data_root()?;
-    let site_folder = root.join("site");
-    start_empty_site_folder(&root, &site_folder)?;
-    // The page and its libraries. `web/` is in the repository: <workspace>/web.
+    // `web/` is in the repository: <workspace>/web.
     let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    site_files::copy_page(&root, &web_folder, &site_folder)?;
-    copy_tiles(&root, &site_folder)?;
-    let results = president_round_2_results(&root)?;
-    print_results_summary(&results);
-    write_results(&root, &site_folder, &results)?;
-    println!("wrote {}", site_folder.display());
+    build_site(&files::data_root()?, &web_folder)?;
     Ok(())
+}
+
+/// `<root>/site/`: the page and libraries from `web_folder`, the tiles, the results. Returns
+/// the site folder.
+fn build_site(root: &Path, web_folder: &Path) -> Result<PathBuf> {
+    let site_folder = root.join("site");
+    start_empty_site_folder(root, &site_folder)?;
+    site_files::copy_page(root, web_folder, &site_folder)?;
+    copy_tiles(root, &site_folder)?;
+    let results = president_round_2_results(root)?;
+    print_results_summary(&results);
+    write_results(root, &site_folder, &results)?;
+    println!("wrote {}", site_folder.display());
+    Ok(site_folder)
 }
 
 /// Deletes the previous `data/site/` and makes it again, empty.
@@ -106,3 +113,6 @@ fn write_results(root: &Path, site_folder: &Path, results: &RaceResults) -> Resu
     // serde_json escapes every text value, so names can't break the file.
     safe_fs::write_atomic(root, &results_path, &serde_json::to_vec(results)?)
 }
+
+#[cfg(test)]
+mod tests;

@@ -184,11 +184,12 @@ fn ordered_candidates(race_candidates: &[&Candidate], totals: &[u64], order: &[u
         .collect()
 }
 
+/// Example rows, also used by `main.rs`'s tests.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn candidate(candidate_id: u64, ballot_name: &str) -> Candidate {
+    pub(crate) fn candidate(candidate_id: u64, ballot_name: &str) -> Candidate {
         Candidate {
             election_year: 2026,
             round_number: 2,
@@ -217,7 +218,13 @@ mod tests {
         }
     }
 
-    fn vote(state: &str, tse_code: u32, zone: u16, candidate_id: u64, valid: u32) -> VotesByMunicipalityZone {
+    pub(crate) fn vote(
+        state: &str,
+        tse_code: u32,
+        zone: u16,
+        candidate_id: u64,
+        valid: u32,
+    ) -> VotesByMunicipalityZone {
         VotesByMunicipalityZone {
             round_number: 2,
             office_code: 1,
@@ -233,7 +240,7 @@ mod tests {
         }
     }
 
-    fn codes(tse_code: u32, ibge_code: u32) -> MunicipalityCodes {
+    pub(crate) fn codes(tse_code: u32, ibge_code: u32) -> MunicipalityCodes {
         MunicipalityCodes {
             state_abbreviation: "SP".into(),
             ibge_state_code: 35,

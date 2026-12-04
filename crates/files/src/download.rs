@@ -242,17 +242,4 @@ pub(crate) fn redirect_error(url: &str, status: u16, response: &Response<Body>) 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_https_urls_on_the_allowed_host_pass() {
-        const TSE_HOST: &str = "cdn.tse.jus.br";
-        assert!(check_url(TSE_HOST, "https://cdn.tse.jus.br/estatistica/x.zip").is_ok());
-        assert!(check_url(TSE_HOST, "http://cdn.tse.jus.br/estatistica/x.zip").is_err());
-        assert!(check_url(TSE_HOST, "https://cdn.tse.jus.br.evil.com/x.zip").is_err());
-        assert!(check_url(TSE_HOST, "https://evil.com/cdn.tse.jus.br/x.zip").is_err());
-        assert!(check_url(TSE_HOST, "https://cdn.tse.jus.br@evil.com/x.zip").is_err());
-        assert!(check_url(TSE_HOST, "https://cdn.tse.jus.br:8443/x.zip").is_err());
-    }
-}
+mod tests;

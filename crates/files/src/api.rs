@@ -229,6 +229,34 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_token_says_how_to_set_it() {
+        let error = AccessToken::from_environment("ELEICOES_MAP_TOKEN_NEVER_SET_IN_TESTS").unwrap_err();
+        assert!(error.to_string().contains("read -rs"), "{error}");
+    }
+
+    #[test]
+    fn usage_headers_and_json_bodies_are_read() {
+        let answer = |headers: &[(&str, &str)], body: &str| {
+            let mut builder = Response::builder().status(200);
+            for (name, value) in headers {
+                builder = builder.header(*name, *value);
+            }
+            builder
+                .body(Body::builder().data(body.as_bytes().to_vec()))
+                .unwrap()
+        };
+        let response = answer(&[("x-app-usage", r#"{"call_count":9}"#), ("etag", "x")], "{}");
+        assert_eq!(
+            read_usage_headers(&response),
+            [("x-app-usage", r#"{"call_count":9}"#.to_owned())]
+        );
+        let url = "https://graph.facebook.com/v27.0/ads_archive";
+        let body = read_json_body(url, 200, answer(&[], r#"{"data": [1]}"#)).unwrap();
+        assert_eq!(body["data"][0], 1);
+        assert!(read_json_body(url, 500, answer(&[], "<html>down</html>")).is_err());
+    }
+
+    #[test]
     fn other_hosts_and_plain_http_are_refused() {
         let token = AccessToken("abc".into());
         for url in [
@@ -238,5 +266,6 @@ mod tests {
         ] {
             assert!(get_json("graph.facebook.com", url, &token).is_err(), "{url}");
         }
+        assert!(get_public_json("servicodados.ibge.gov.br", "http://servicodados.ibge.gov.br/x").is_err());
     }
 }

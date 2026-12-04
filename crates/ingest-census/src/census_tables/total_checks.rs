@@ -14,7 +14,7 @@ use super::CensusColumns;
 
 /// Religion comes from a sample: each estimate is rounded on its own, so the religions may add up to
 /// a few people more or less than the total (2022: at most 3, in 1 of 5,570 municipalities).
-const MOST_ROUNDING_GAP: u64 = 5;
+pub(super) const MOST_ROUNDING_GAP: u64 = 5;
 
 /// Urban and rural are counted in full (not a sample), so they add up to the population exactly.
 pub(super) fn check_urban_plus_rural_is_population(row: &CensusMunicipality) -> Result<()> {

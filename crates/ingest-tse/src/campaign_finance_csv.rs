@@ -241,4 +241,4 @@ fn has_document_number(text: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

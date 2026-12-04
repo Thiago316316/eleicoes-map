@@ -102,3 +102,28 @@ Every `.rs` file starts with this:
   removed (`just lint-sizes` treats a missing file as an empty list). It should stay that way. The list can only shrink: once an item is split below its limit, the check fails
   until its line is removed. New code never goes on the list.
 - **The doc list** (section 3) can't be checked by a tool. Check it in review.
+
+## 5. Tests: every function is run by one
+
+`just coverage` (part of `just ci`) runs every test with Rust's own coverage tools (`-C
+instrument-coverage`, then `llvm-profdata` and `llvm-cov` from the toolchain's `llvm-tools`:
+nothing to install). It lists every `fn` declared in `crates/*/src` (not tests), and fails when
+fewer than **90%** of them run in a test (`minimum_percent` at the top of the recipe). On
+04/12/2026: 360 of 360.
+
+- **Not counted:** the functions in `tools/coverage_exceptions.txt`, one `<file> <function>` per
+  line, each group with why. Only two kinds go there:
+  - functions that **go online** (downloads, Meta's and the IBGE's APIs) or read a token;
+  - each program's `main`.
+- The list can only be right: a listed function that a test now runs, or that no longer exists,
+  fails the check until its line is removed.
+- **How code stays testable without the network:**
+  - the online step is a small function apart from the work on what it brings
+    (`fetch_every_csv` → `ingest_every_dataset` in ingest-tse);
+  - `main` only finds the data folder and calls a function the tests call with a temporary one
+    (`build_site`, `ingest_census`);
+  - a fetch loop takes the call as an argument (`fetch_sample_with` and its `AskApi` in
+    ingest-ads and ingest-ig): the real run passes Meta, the tests pass their own answers
+    (rate limits and dropped connections included) and zero waits.
+- A test builds its data in a temporary folder (`tempfile::tempdir()`): small Parquet tables
+  written with `ParquetSink`, CSVs, a ZIP, a shapefile. Never the real `data/`.

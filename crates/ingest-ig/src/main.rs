@@ -3,14 +3,16 @@
 //! # What this file does, function by function
 //!
 //! 1. [`main`]: picks the command from the arguments.
-//!    - [`read_fetch_arguments`]: `fetch-sample`'s sample and usernames to ask again.
+//!    - [`read_fetch_arguments`]: `fetch-sample`'s sample, `--refresh`, and usernames to ask again.
 //! 2. [`write_tables`] (`ingest-ig`, step 10b, offline): the raw answers → the tables
 //!    `instagram/accounts` and `instagram/posts` ([`account_tables`]).
 //!    - [`write_table`]: one table's rows → its Parquet file.
 //!    - [`print_tables_summary`]: samples, accounts, visible accounts, posts.
-//! 3. [`fetch_sample`] (`ingest-ig fetch-sample [--sample <name>] [--again <username>...]`, step
-//!    10a, online): the usernames the sample's candidates declared to the TSE → Business
-//!    Discovery ([`business_discovery`]) → raw answers under
+//! 3. [`fetch_sample`] (`ingest-ig fetch-sample [--sample <name>] [--refresh] [--again <username>...]`,
+//!    step 10a, online; a finished sample is refused unless `--refresh`): the token, then
+//!    [`fetch_sample_with`] asking Meta.
+//! 4. [`fetch_sample_with`]: the usernames the sample's candidates declared to the TSE → Business
+//!    Discovery ([`business_discovery`], or a test's answers) → raw answers under
 //!    `data/raw/meta/instagram/<sample>/<username>/`.
 //!    1. [`race_candidate_ids`]: the candidates of the sample's race.
 //!    2. [`declared_usernames`]: their declared usernames, each asked once.
@@ -22,8 +24,8 @@
 //! `fetch-sample` needs `META_INSTAGRAM_TOKEN` (app `eleicoes-map-itgran`) and
 //! `META_INSTAGRAM_ACCOUNT_ID` (`.env`); `just fetch-instagram-sample` asks for the token, then
 //! also builds the tables. Samples: `president_2026_round_2` (the default), `governor_2026_round_2`
-//! (step 11g), and one per office for step 14 (`senator_2026_round_1`...; see
-//! `business_discovery::samples`): `just sample=governor_2026_round_1 fetch-instagram-sample`.
+//! (step 11g), and one per office for step 14 (`senator_2026_round_1_elected_and_runners_up`...;
+//! see `business_discovery::samples`): `just sample=governor_2026_round_1 fetch-instagram-sample`.
 
 mod account_tables;
 mod business_discovery;
@@ -36,14 +38,22 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use tables::instagram::{InstagramAccount, InstagramPost};
-use tables::tse::{Candidate, InstagramUsername};
+use tables::tse::InstagramUsername;
 use tables::{ParquetSink, Table};
 
 use account_tables::AccountRows;
-use business_discovery::{AccountOutcome, Credentials, Sample};
+use business_discovery::{AccountOutcome, Credentials, DiscoveryAsker, Sample};
 
 const ELECTION_YEAR: u16 = 2026;
-const USAGE: &str = "usage: ingest-ig [fetch-sample [--sample <name>] [--again <username>...]]";
+const USAGE: &str = "usage: ingest-ig [fetch-sample [--sample <name>] [--refresh] [--again <username>...]]";
+
+/// What `fetch-sample` was asked: the sample, whether to fetch a finished one again, and the
+/// usernames to ask again (lowercase; none asks the whole sample).
+struct FetchArguments {
+    sample: &'static Sample,
+    refresh: bool,
+    again: Vec<String>,
+}
 
 /// Username → the candidates who declared it (one request per username, even if two did).
 type DeclaredUsernames = BTreeMap<String, BTreeSet<u64>>;
@@ -61,19 +71,22 @@ fn main() -> Result<()> {
     {
         [] => write_tables(&root),
         ["fetch-sample", fetch_arguments @ ..] => {
-            let (sample, again) = read_fetch_arguments(fetch_arguments)?;
-            fetch_sample(&root, sample, &again)
+            fetch_sample(&root, &read_fetch_arguments(fetch_arguments)?)
         }
         _ => bail!(USAGE),
     }
 }
 
-/// `[--sample <name>] [--again <username>...]` → the sample (the president's by default) and
-/// the usernames to ask again (lowercase).
-fn read_fetch_arguments(arguments: &[&str]) -> Result<(&'static Sample, Vec<String>)> {
+/// `[--sample <name>] [--refresh] [--again <username>...]` → the sample (the president's by
+/// default), whether to fetch it again if finished, and the usernames to ask again (lowercase).
+fn read_fetch_arguments(arguments: &[&str]) -> Result<FetchArguments> {
     let (sample_name, rest) = match arguments {
         ["--sample", name, rest @ ..] => (*name, rest),
         rest => (business_discovery::PRESIDENT_ROUND_2.name, rest),
+    };
+    let (refresh, rest) = match rest {
+        ["--refresh", rest @ ..] => (true, rest),
+        rest => (false, rest),
     };
     let again = match rest {
         [] => Vec::new(),
@@ -82,7 +95,11 @@ fn read_fetch_arguments(arguments: &[&str]) -> Result<(&'static Sample, Vec<Stri
         }
         _ => bail!(USAGE),
     };
-    Ok((business_discovery::sample_named(sample_name)?, again))
+    Ok(FetchArguments {
+        sample: business_discovery::sample_named(sample_name)?,
+        refresh,
+        again,
+    })
 }
 
 /// Step 10b: raw answers → `instagram/accounts` and `instagram/posts`.
@@ -124,11 +141,22 @@ fn print_tables_summary(sample_count: usize, rows: &AccountRows) {
     );
 }
 
-/// Step 10a: Business Discovery → raw answers. With `again` usernames, only those accounts are
-/// asked again (from their first post); the others are kept from the finished fetch.
-fn fetch_sample(root: &Path, sample: &Sample, again: &[String]) -> Result<()> {
+/// Step 10a: Business Discovery → raw answers, asked with the token of the environment.
+fn fetch_sample(root: &Path, arguments: &FetchArguments) -> Result<()> {
+    if arguments.again.is_empty() {
+        let folder = root.join("raw/meta/instagram").join(arguments.sample.name);
+        files::safe_fs::check_fetch_may_start(&folder, arguments.refresh)?;
+    }
     // Checked first, so a missing token stops the run before anything is deleted.
     let credentials = Credentials::from_environment()?;
+    let mut ask_meta = |url: &str| credentials.ask_meta(url);
+    fetch_sample_with(root, arguments, &mut credentials.asker(&mut ask_meta))
+}
+
+/// Every declared username of the sample, asked with `asker`. With `again` usernames, only those
+/// accounts are asked again (from their first post); the others are kept from the finished fetch.
+fn fetch_sample_with(root: &Path, arguments: &FetchArguments, asker: &mut DiscoveryAsker) -> Result<()> {
+    let (sample, again) = (arguments.sample, arguments.again.as_slice());
     let race = race_candidate_ids(root, sample)?;
     let usernames = declared_usernames(root, &race)?;
     println!(
@@ -140,19 +168,24 @@ fn fetch_sample(root: &Path, sample: &Sample, again: &[String]) -> Result<()> {
     );
     check_declared(again, &usernames, sample)?;
     let sample_part = open_sample_part(root, sample, again)?;
-    let outcomes = fetch_every_account(root, sample, &sample_part, &credentials, &usernames)?;
+    let outcomes = fetch_every_account(root, sample, &sample_part, asker, &usernames)?;
     business_discovery::finish_sample(root, sample, &sample_part)?;
     println!("{outcomes:?}");
     Ok(())
 }
 
-/// The ids of the sample's candidates: its office, in its round, in every state.
+/// The ids of the sample's candidates: its office, in its round, in every state, kept by its
+/// selection (everyone, or the elected and the runners-up: `tables::race_selection`).
 fn race_candidate_ids(root: &Path, sample: &Sample) -> Result<BTreeSet<u64>> {
-    Ok(tables::read_all::<Candidate>(root, ELECTION_YEAR)?
+    let candidates = tables::race_selection::race_candidates(
+        root,
+        ELECTION_YEAR,
+        sample.office_code,
+        sample.round_number,
+        sample.selection,
+    )?;
+    Ok(candidates
         .into_iter()
-        .filter(|candidate| {
-            candidate.office_code == sample.office_code && candidate.round_number == sample.round_number
-        })
         .map(|candidate| candidate.candidate_id)
         .collect())
 }
@@ -203,12 +236,12 @@ fn fetch_every_account(
     root: &Path,
     sample: &Sample,
     sample_part: &Path,
-    credentials: &Credentials,
+    asker: &mut DiscoveryAsker,
     usernames: &DeclaredUsernames,
 ) -> Result<BTreeMap<String, usize>> {
     let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
     for username in usernames.keys() {
-        let outcome = business_discovery::fetch_account(root, sample, sample_part, credentials, username)?;
+        let outcome = business_discovery::fetch_account(root, sample, sample_part, asker, username)?;
         let label = print_outcome(username, &outcome);
         *outcomes.entry(label.to_owned()).or_default() += 1;
     }
@@ -244,21 +277,4 @@ fn print_outcome(username: &str, outcome: &AccountOutcome) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fetch_arguments_pick_the_sample_and_the_usernames() {
-        let (sample, again) = read_fetch_arguments(&[]).unwrap();
-        assert_eq!((sample.name, again.len()), ("president_2026_round_2", 0));
-        let (sample, again) =
-            read_fetch_arguments(&["--sample", "governor_2026_round_2", "--again", "AllysonOficial"])
-                .unwrap();
-        assert_eq!((sample.office_code, sample.round_number), (3, 2));
-        assert_eq!(again, ["allysonoficial"]);
-        let (senators, _) = read_fetch_arguments(&["--sample", "senator_2026_round_1"]).unwrap();
-        assert_eq!((senators.office_code, senators.round_number), (5, 1));
-        assert!(read_fetch_arguments(&["--sample", "mayor_2026"]).is_err());
-        assert!(read_fetch_arguments(&["--again"]).is_err());
-    }
-}
+mod tests;

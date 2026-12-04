@@ -113,6 +113,15 @@ mod tests {
     }
 
     #[test]
+    fn a_library_with_another_hash_or_not_listed_is_refused() {
+        let vendor_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/vendor");
+        let wrong = HashMap::from([("pmtiles.js".to_owned(), "0".repeat(64))]);
+        let error = read_checked_library(&vendor_folder, "pmtiles.js", &wrong).unwrap_err();
+        assert!(error.to_string().contains("refusing"), "{error}");
+        assert!(read_checked_library(&vendor_folder, "pmtiles.js", &HashMap::new()).is_err());
+    }
+
+    #[test]
     fn vendored_files_match_their_checksums() {
         // The real web/vendor folder: fails if a library was changed without
         // updating SHA256SUMS (or SHA256SUMS without the library).

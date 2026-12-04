@@ -102,3 +102,34 @@ fn is_csv_with_wanted_stem(path: &Path, wanted_stem: &impl Fn(&str) -> bool) -> 
             .file_stem()
             .is_some_and(|stem| wanted_stem(&stem.to_string_lossy()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csvs_are_picked_by_the_end_of_their_name() {
+        let extracted = [
+            PathBuf::from("a/despesas_BRASIL.csv"),
+            PathBuf::from("a/pagas_BRASIL.csv"),
+        ];
+        let found = the_only_csv_ending_with(&extracted, "x.zip", "pagas_BRASIL").unwrap();
+        assert_eq!(found, extracted[1]);
+        assert!(
+            the_only_csv_ending_with(&extracted, "x.zip", "_BRASIL").is_err(),
+            "two match"
+        );
+        assert!(
+            the_only_csv_ending_with(&extracted, "x.zip", "_SP").is_err(),
+            "none match"
+        );
+    }
+
+    #[test]
+    fn only_csv_files_with_a_wanted_name_are_extracted() {
+        let is_state = |stem: &str| stem.ends_with("_SP");
+        assert!(is_csv_with_wanted_stem(Path::new("perfil_SP.CSV"), &is_state));
+        assert!(!is_csv_with_wanted_stem(Path::new("perfil_RJ.csv"), &is_state));
+        assert!(!is_csv_with_wanted_stem(Path::new("leiame_SP.pdf"), &is_state));
+    }
+}

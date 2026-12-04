@@ -183,3 +183,6 @@ fn number(record: &Record, column: &str) -> Result<f64> {
         other => bail!("{column}: expected a number, got {other:?}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

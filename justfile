@@ -6,11 +6,16 @@
 set dotenv-load
 
 # The sample the fetch recipes ask for: the president's 2nd round (default), the governors' (step 11g),
-# or every candidate of one office (step 14): president_2026_round_1, governor_2026_round_1,
-# senator_2026_round_1, federal_deputy_2026_round_1, state_deputy_2026_round_1, district_deputy_2026_round_1.
-# `just sample=senator_2026_round_1 fetch-ads-sample` (also fetch-ads-name-search, fetch-instagram-sample).
+# or one office in round 1 (step 14): president_2026_round_1 and governor_2026_round_1 (everyone);
+# senator_, federal_deputy_, state_deputy_, district_deputy_2026_round_1_elected_and_runners_up
+# (those elected plus the 2 most voted who weren't, per state).
+# `just sample=governor_2026_round_1 fetch-ads-sample` (also fetch-ads-name-search, fetch-instagram-sample).
 # Name search: only president, governor and senator.
 sample := "president_2026_round_2"
+
+# A fetch refuses a sample that is already finished (it would ask everything again and spend the
+# hourly quota). To really fetch it again: `just refresh=true sample=... fetch-ads-sample`.
+refresh := "false"
 
 # DuckDB checks on the Parquet tables (tools/check.just).
 mod check 'tools/check.just'
@@ -51,7 +56,9 @@ fetch-ads-sample:
         echo
         export META_ACCESS_TOKEN
     fi
-    cargo run --release -p ingest-ads -- fetch-sample --sample {{sample}}
+    refresh_argument=()
+    if [[ "{{refresh}}" == "true" ]]; then refresh_argument=(--refresh); fi
+    cargo run --release -p ingest-ads -- fetch-sample --sample {{sample}} "${refresh_argument[@]}"
 
 # Step 11c: the ads that mention the sample race's candidates by ballot name, from any page
 # -> data/raw/meta/ads/<sample>_name_search/, then the tables (ingest-ads). Same token as fetch-ads-sample.
@@ -65,7 +72,9 @@ fetch-ads-name-search:
         echo
         export META_ACCESS_TOKEN
     fi
-    cargo run --release -p ingest-ads -- fetch-name-search --sample {{sample}}
+    refresh_argument=()
+    if [[ "{{refresh}}" == "true" ]]; then refresh_argument=(--refresh); fi
+    cargo run --release -p ingest-ads -- fetch-name-search --sample {{sample}} "${refresh_argument[@]}"
     cargo run --release -p ingest-ads
 
 # Step 10a+b: the sample race's Instagram profiles and posts (Business Discovery) -> data/raw/meta/instagram/, then the tables.
@@ -85,7 +94,9 @@ fetch-instagram-sample *usernames:
     if [[ $# -gt 0 ]]; then
         cargo run --release -p ingest-ig -- fetch-sample --sample {{sample}} --again "$@"
     else
-        cargo run --release -p ingest-ig -- fetch-sample --sample {{sample}}
+        refresh_argument=()
+        if [[ "{{refresh}}" == "true" ]]; then refresh_argument=(--refresh); fi
+        cargo run --release -p ingest-ig -- fetch-sample --sample {{sample}} "${refresh_argument[@]}"
     fi
     cargo run --release -p ingest-ig
 
@@ -206,9 +217,97 @@ lint-sizes:
     fi
     echo "sizes: no function over $function_block lines and no file over $file_block lines (except the list)."
 
+# Test coverage (docs/code_style.md): runs every test with Rust's coverage instrumentation, then checks that
+# the tests run at least `minimum_percent` of the functions. Functions that only talk to the internet (or run
+# an outside program) can't run in a test: they are listed, with the reason, in tools/coverage_exceptions.txt.
+# That list can only shrink: a listed function that a test now runs must be removed from it.
+# Uses llvm-profdata and llvm-cov from the toolchain's llvm-tools (`rustup component add llvm-tools`).
+coverage:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    minimum_percent=90
+    exceptions=tools/coverage_exceptions.txt
+    [[ -f "$exceptions" ]] || exceptions=/dev/null
+    coverage_folder="$PWD/target/coverage"
+    llvm_tools="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
+    rm -rf "$coverage_folder/profiles"
+    mkdir -p "$coverage_folder/profiles"
+    # A separate build folder, so the normal (and release) builds are left alone. Every instrumented
+    # program, build scripts included, writes its profile there, never in the working folder.
+    export RUSTFLAGS="-C instrument-coverage" CARGO_TARGET_DIR="$coverage_folder/build"
+    export LLVM_PROFILE_FILE="$coverage_folder/profiles/%p-%m.profraw"
+    cargo test --workspace --quiet 2>&1 | grep -E "^test result|FAILED|panicked|^error" || true
+    test_binaries=$(cargo test --workspace --no-run --message-format=json 2>/dev/null \
+        | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | "-object=" + .executable')
+    "$llvm_tools/llvm-profdata" merge -sparse "$coverage_folder"/profiles/*.profraw -o "$coverage_folder/merged.profdata"
+
+    # Every function a test ran, as <file>:<line of its `fn`> (relative to the workspace).
+    # shellcheck disable=SC2086
+    "$llvm_tools/llvm-cov" export --format=text --skip-expansions $test_binaries \
+        -instr-profile="$coverage_folder/merged.profdata" 2>/dev/null \
+        | jq -r --arg workspace "$PWD/" '.data[].functions[] | select(.count > 0)
+                 | "\(.filenames[0] | ltrimstr($workspace)):\(.regions[0][0])"' \
+        | sort -u > "$coverage_folder/functions_run.txt"
+
+    # Every function of the code (not of the tests): each `fn` line before `#[cfg(test)]`, outside
+    # tests.rs files and tests/ folders. Each line: <file>:<line> <name>.
+    find crates -path '*/src/*' -name '*.rs' ! -name tests.rs ! -path '*/tests/*' | sort | while read -r file; do
+        awk -v file="$file" '
+            /^#\[cfg\(test\)\]/ { exit }
+            match($0, /^[ \t]*(pub(\([^)]*\))?[ \t]+)?(const[ \t]+)?fn[ \t]+[A-Za-z0-9_]+/) {
+                name = substr($0, RSTART, RLENGTH); sub(/.*fn[ \t]+/, "", name)
+                print file ":" NR " " name
+            }' "$file"
+    done > "$coverage_folder/functions_declared.txt"
+
+    failed=0
+    total=0
+    run=0
+    excepted=0
+    not_run=""
+    while read -r location name; do
+        file="${location%%:*}"
+        listed=0
+        grep -qxF "$file $name" "$exceptions" && listed=1
+        if grep -qxF "$location" "$coverage_folder/functions_run.txt"; then
+            if (( listed )); then
+                echo "error: $location fn $name is run by a test now: remove '$file $name' from $exceptions." >&2
+                failed=1
+            fi
+            total=$((total + 1)); run=$((run + 1))
+        elif (( listed )); then
+            excepted=$((excepted + 1))
+        else
+            total=$((total + 1))
+            not_run+="  $location fn $name"$'\n'
+        fi
+    done < "$coverage_folder/functions_declared.txt"
+
+    # A listed function that no longer exists (renamed, removed) must leave the list too.
+    while read -r entry; do
+        case "$entry" in ''|'#'*) continue ;; esac
+        read -r file name <<< "$entry"
+        if ! grep -qE "^$file:[0-9]+ $name\$" "$coverage_folder/functions_declared.txt"; then
+            echo "error: '$entry' in $exceptions is not a function anymore: remove it." >&2
+            failed=1
+        fi
+    done < "$exceptions"
+
+    percent=$(( run * 100 / total ))
+    if [[ -n "$not_run" ]]; then
+        echo "functions no test runs (write a test, or list it in $exceptions if it only goes online or is a main function):"
+        printf '%s' "$not_run"
+    fi
+    echo "coverage: tests run $run of $total functions ($percent%; minimum $minimum_percent%), $excepted listed in $exceptions."
+    if (( percent < minimum_percent )); then
+        echo "error: coverage below $minimum_percent%." >&2
+        failed=1
+    fi
+    exit $failed
+
 # Known vulnerabilities in dependencies (risk #10).
 audit:
     cargo audit
 
-# Everything to run before a commit.
-ci: lint lint-web lint-sizes test audit
+# Everything to run before a commit (`coverage` runs the tests, instrumented).
+ci: lint lint-web lint-sizes coverage audit

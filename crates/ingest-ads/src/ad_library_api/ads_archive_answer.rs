@@ -6,12 +6,37 @@
 //!    and a cursor.
 //! 2. [`read_answer`]: one answer → its ads and the next cursor, or an error that stops the run.
 //!    - [`hint_for_error`]: what to do about the error.
+//! 3. [`print_answer_line`]: the answer's ads and API usage, in the terminal.
 
 use anyhow::{Context, Result, bail};
 use files::api::{self, GraphError};
 use serde_json::Value;
 
-use super::{AdSearch, FIELDS, GRAPH_HOST, Sample};
+use super::{AdSearch, GRAPH_HOST, Sample};
+
+/// What we ask for each ad. Not `ad_snapshot_url` (it contains our token). The texts since
+/// step 11b (kept in `data/`; the site shows them cut, with `@mentions` removed: step 13).
+pub(super) const FIELDS: &[&str] = &[
+    "id",
+    "page_id",
+    "page_name",
+    "bylines",
+    "ad_creation_time",
+    "ad_delivery_start_time",
+    "ad_delivery_stop_time",
+    "currency",
+    "spend",
+    "impressions",
+    "estimated_audience_size",
+    "publisher_platforms",
+    "languages",
+    "delivery_by_region",
+    "demographic_distribution",
+    "ad_creative_bodies",
+    "ad_creative_link_titles",
+    "ad_creative_link_descriptions",
+    "ad_creative_link_captions",
+];
 
 const GRAPH_API_VERSION: &str = "v27.0";
 /// Ads per answer. Meta answers "reduce the amount of data" (code 1) when a page of
@@ -83,6 +108,23 @@ fn hint_for_error(error: &GraphError) -> &'static str {
         10 if error.subcode == 2_332_002 => "identity confirmation at facebook.com/ads/library/api",
         _ => "see Meta's error code list",
     }
+}
+
+/// `request 1 answer 3: 50 ads   <usage headers>`.
+pub(super) fn print_answer_line(
+    request_number: usize,
+    answer_number: usize,
+    ads: usize,
+    usage: &[(&str, String)],
+) {
+    let usage: Vec<String> = usage
+        .iter()
+        .map(|(name, value)| format!("{name} {value}"))
+        .collect();
+    println!(
+        "  request {request_number} answer {answer_number}: {ads} ads   {}",
+        usage.join("  ")
+    );
 }
 
 #[cfg(test)]

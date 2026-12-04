@@ -20,6 +20,8 @@
 //! 3. Replacing a whole folder only once its new version is complete:
 //!    1. [`start_folder_replacement`]: an empty `<folder>.part` to fill.
 //!    2. [`continue_folder_replacement`]: the same, but an unfinished `.part` is kept to continue.
+//!       - [`check_fetch_may_start`]: called before it by the fetches: a finished folder with
+//!         nothing to continue is refused, unless asked to refresh (only reads: no symlink check).
 //!    3. [`replace_folder`]: the complete `.part` takes the folder's place.
 //! 4. [`clear_for_external_writer`]: makes room for a file another program creates (tippecanoe).
 //!
@@ -38,7 +40,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 /// Fails if `path` or any of its parents up to `root` is a symlink.
 /// Missing components are fine (they'll be created as real folders).
@@ -152,6 +154,20 @@ pub fn continue_folder_replacement(root: &Path, folder: &Path) -> Result<(std::p
     Ok((part, kept))
 }
 
+/// A fetch about to start in `folder`: refused when `folder` is already finished and there is no
+/// `<folder>.part` to continue, unless `refresh`. Without this, a fetch run on a finished sample
+/// (a forgotten `sample=`) silently starts over, and spends the API's hourly quota on data we have.
+pub fn check_fetch_may_start(folder: &Path, refresh: bool) -> Result<()> {
+    let nothing_to_continue = folder.is_dir() && !part_path(folder).is_dir();
+    ensure!(
+        refresh || !nothing_to_continue,
+        "{} is already fetched, and there is no unfinished fetch to continue. To fetch it all \
+         again, add --refresh (in just: `just refresh=true ...`)",
+        folder.display()
+    );
+    Ok(())
+}
+
 /// Puts the complete `<folder>.part` from [`start_folder_replacement`] or
 /// [`continue_folder_replacement`] in place of `folder`.
 pub fn replace_folder(root: &Path, part: &Path, folder: &Path) -> Result<()> {
@@ -188,80 +204,4 @@ pub fn part_path(path: &Path) -> std::path::PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_folder_is_replaced_only_when_the_new_one_is_complete() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let folder = root.join("raw/sample");
-        create_dir_all(&root, &folder).unwrap();
-        write_atomic(&root, &folder.join("old.json"), b"old").unwrap();
-
-        // A run that fails half way: the old folder is untouched.
-        let part = start_folder_replacement(&root, &folder).unwrap();
-        write_atomic(&root, &part.join("new.json"), b"half").unwrap();
-        assert!(folder.join("old.json").exists());
-
-        // The next run starts from an empty .part and, once done, takes the old one's place.
-        let part = start_folder_replacement(&root, &folder).unwrap();
-        assert!(!part.join("new.json").exists());
-        write_atomic(&root, &part.join("new.json"), b"new").unwrap();
-        replace_folder(&root, &part, &folder).unwrap();
-        assert!(folder.join("new.json").exists() && !folder.join("old.json").exists());
-        assert!(!part.exists());
-    }
-
-    #[test]
-    fn an_unfinished_folder_is_kept_to_continue() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let folder = root.join("raw/sample");
-
-        let (part, kept) = continue_folder_replacement(&root, &folder).unwrap();
-        assert!(!kept);
-        write_atomic(&root, &part.join("answer_001.json"), b"half").unwrap();
-        // The run stopped; the next one finds what it saved.
-        let (part, kept) = continue_folder_replacement(&root, &folder).unwrap();
-        assert!(kept && part.join("answer_001.json").exists());
-        replace_folder(&root, &part, &folder).unwrap();
-        // Finished: the run after that starts from nothing.
-        let (_, kept) = continue_folder_replacement(&root, &folder).unwrap();
-        assert!(!kept);
-    }
-
-    #[test]
-    fn refuses_symlinked_folder_below_root() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(outside.path(), root.join("raw")).unwrap();
-
-        let error = create_fresh(&root, &root.join("raw/file.csv")).unwrap_err();
-        assert!(error.to_string().contains("symlink"), "{error:#}");
-    }
-
-    #[test]
-    fn replaces_a_symlinked_file_instead_of_writing_through_it() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        let victim = root.join("victim.txt");
-        fs::write(&victim, "keep me").unwrap();
-        let link = root.join("dir/link.csv");
-        fs::create_dir(root.join("dir")).unwrap();
-        std::os::unix::fs::symlink(&victim, &link).unwrap();
-
-        // The leaf being a symlink is caught by ensure_no_symlinks...
-        assert!(create_fresh(&root, &link).is_err());
-        // ...and the file it pointed to is untouched.
-        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep me");
-    }
-
-    #[test]
-    fn refuses_paths_outside_root() {
-        let temporary_folder = tempfile::tempdir().unwrap();
-        let root = temporary_folder.path().canonicalize().unwrap();
-        assert!(ensure_no_symlinks(&root, Path::new("/etc/passwd")).is_err());
-    }
-}
+mod tests;

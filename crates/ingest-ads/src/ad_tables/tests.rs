@@ -14,7 +14,7 @@ fn matcher() -> DisclaimerMatcher {
 }
 
 /// The first ad of the 2026-11-21 sample, shortened.
-const AD_JSON: &str = r#"{
+pub(crate) const AD_JSON: &str = r#"{
     "id": "860512573792126", "page_id": "156951837773645", "page_name": "Flavio Bolsonaro",
     "bylines": "ELEIÇÃO 2026 FLAVIO NANTES BOLSONARO PRESIDENTE",
     "ad_creation_time": "2026-10-22", "ad_delivery_start_time": "2026-10-22",

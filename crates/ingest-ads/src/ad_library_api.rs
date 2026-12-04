@@ -3,7 +3,10 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`fetch_sample`]: every request of the sample, then the `.part` folder swapped in.
+//! 1. [`fetch_sample`]: refuses a finished sample unless asked to refresh
+//!    (`safe_fs::check_fetch_may_start`), reads the token, then [`fetch_sample_with`] asking Meta.
+//! 2. [`fetch_sample_with`]: every request, through any way of asking (the tests give answers
+//!    themselves), then the `.part` folder swapped in.
 //!    1. [`start_or_continue_part`]: a new `<sample>.part/`, or the one a stopped run left.
 //!    2. [`SampleFetch::fetch_request`]: one request (up to 10 pages, or one name), answer after
 //!       answer.
@@ -14,13 +17,13 @@
 //!          - [`SampleFetch::wait_out_rate_limit`]: counts the waits and sleeps.
 //!       4. [`ads_archive_answer::read_answer`]: the answer's ads and next cursor.
 //!       5. [`SampleFetch::save_answer`]: the answer, without `paging`, checked for tokens.
-//!       6. [`print_answer_line`]: ads and API usage of the answer.
+//!       6. [`ads_archive_answer::print_answer_line`]: ads and API usage of the answer.
 //!       7. [`check_not_looping`]: a repeated cursor, or too many answers, stops the run (also
 //!          checked before continuing a stopped request).
-//! 2. [`ad_search`]: what a request searches (pages or a name); [`ads_archive_answer`]: the
+//! 3. [`ad_search`]: what a request searches (pages or a name); [`ads_archive_answer`]: the
 //!    request URL, and reading the answer.
-//! 3. [`saved_progress`]: what a stopped run left, to continue from.
-//! 4. [`samples`]: the samples (races, dates, folders) a `--sample <name>` picks from.
+//! 4. [`saved_progress`]: what a stopped run left, to continue from.
+//! 5. [`samples`]: the samples (races, dates, folders) a `--sample <name>` picks from.
 //!
 //! # Pages, token, and continuing
 //!
@@ -54,7 +57,7 @@ use files::safe_fs;
 use serde_json::{Value, json};
 
 pub use ad_search::{AdSearch, page_searches};
-use ads_archive_answer::{AnswerPage, ads_archive_url, read_answer};
+use ads_archive_answer::{AnswerPage, FIELDS, ads_archive_url, print_answer_line, read_answer};
 pub use samples::{PRESIDENT_ROUND_2, Sample, sample_named};
 pub use saved_progress::answer_order;
 use saved_progress::{SavedProgress, answer_file_name, saved_progress};
@@ -78,52 +81,60 @@ const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(2);
 const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
 const MOST_RATE_LIMIT_WAITS: u32 = 8;
 
-/// What we ask for each ad. Not `ad_snapshot_url` (it contains our token). The texts since
-/// step 11b (kept in `data/`; the site shows them cut, with `@mentions` removed: step 13).
-const FIELDS: &[&str] = &[
-    "id",
-    "page_id",
-    "page_name",
-    "bylines",
-    "ad_creation_time",
-    "ad_delivery_start_time",
-    "ad_delivery_stop_time",
-    "currency",
-    "spend",
-    "impressions",
-    "estimated_audience_size",
-    "publisher_platforms",
-    "languages",
-    "delivery_by_region",
-    "demographic_distribution",
-    "ad_creative_bodies",
-    "ad_creative_link_titles",
-    "ad_creative_link_descriptions",
-    "ad_creative_link_captions",
-];
+/// One call to the API: the URL → its answer. Meta in a real run; a test's answers in tests.
+pub(crate) type AskApi<'run> = &'run mut dyn FnMut(&str) -> Result<ApiResponse>;
 
-/// One sample being fetched: where answers go, the token, and the counts of the run.
+/// How long a fetch waits: between calls, and on a rate limit (zero in tests).
+#[derive(Clone, Copy)]
+pub(crate) struct Waits {
+    pub between_calls: Duration,
+    pub on_rate_limit: Duration,
+}
+
+/// The waits of a real run.
+const META_WAITS: Waits = Waits {
+    between_calls: PAUSE_BETWEEN_CALLS,
+    on_rate_limit: RATE_LIMIT_WAIT,
+};
+
+/// One sample being fetched: where answers go, how to ask, and the counts of the run.
 struct SampleFetch<'run> {
     root: &'run Path,
     sample: &'run Sample,
     part: &'run Path,
-    token: &'run AccessToken,
+    ask: AskApi<'run>,
+    waits: Waits,
     ads_saved: usize,
     rate_limit_waits: u32,
 }
 
-/// Fetches every ad each search finds in the sample's dates, one request per search, and saves
-/// the answers. The sample's folder is replaced only when every answer has been saved.
-/// Returns the number of ads saved (with those an earlier, stopped run saved).
-pub fn fetch_sample(root: &Path, sample: &Sample, searches: &[AdSearch]) -> Result<usize> {
+/// Fetches every ad each search finds in the sample's dates from Meta, with the token of
+/// [`TOKEN_VARIABLE`]. Returns the number of ads saved (see [`fetch_sample_with`]).
+pub fn fetch_sample(root: &Path, sample: &Sample, searches: &[AdSearch], refresh: bool) -> Result<usize> {
+    safe_fs::check_fetch_may_start(&root.join("raw/meta/ads").join(sample.name), refresh)?;
     let token = AccessToken::from_environment(TOKEN_VARIABLE)?;
+    let mut ask_meta = |url: &str| api::get_json(GRAPH_HOST, url, &token);
+    fetch_sample_with(root, sample, searches, &mut ask_meta, META_WAITS)
+}
+
+/// One request per search, asked with `ask`; the answers are saved in `<sample>.part/`, and the
+/// sample's folder is replaced only when every answer has been saved. Returns the number of ads
+/// saved (with those an earlier, stopped run saved).
+pub(crate) fn fetch_sample_with(
+    root: &Path,
+    sample: &Sample,
+    searches: &[AdSearch],
+    ask: AskApi,
+    waits: Waits,
+) -> Result<usize> {
     let folder = root.join("raw/meta/ads").join(sample.name);
     let part = start_or_continue_part(root, &folder)?;
     let mut fetch = SampleFetch {
         root,
         sample,
         part: &part,
-        token: &token,
+        ask,
+        waits,
         ads_saved: 0,
         rate_limit_waits: 0,
     };
@@ -157,7 +168,7 @@ impl SampleFetch<'_> {
         };
         for answer_index in first_answer..MOST_RESPONSES_PER_REQUEST {
             if request_number > 1 || answer_index > 0 {
-                thread::sleep(PAUSE_BETWEEN_CALLS);
+                thread::sleep(self.waits.between_calls);
             }
             let url = ads_archive_url(search, self.sample, cursor.as_deref());
             let response = self.ask_until_not_rate_limited(&url)?;
@@ -209,7 +220,7 @@ impl SampleFetch<'_> {
     /// The same call again after a rate-limit wait; what was saved stays in the `.part` folder.
     fn ask_until_not_rate_limited(&mut self, url: &str) -> Result<ApiResponse> {
         loop {
-            let response = api::get_json(GRAPH_HOST, url, self.token)?;
+            let response = (self.ask)(url)?;
             match GraphError::in_answer(&response.body) {
                 Some(error) if error.is_rate_limit() => self.wait_out_rate_limit(&error)?,
                 _ => return Ok(response),
@@ -217,7 +228,7 @@ impl SampleFetch<'_> {
         }
     }
 
-    /// Waits [`RATE_LIMIT_WAIT`]; after [`MOST_RATE_LIMIT_WAITS`] in a run, stops instead.
+    /// Waits [`Waits::on_rate_limit`] ([`RATE_LIMIT_WAIT`] in a real run); after [`MOST_RATE_LIMIT_WAITS`] in a run, stops instead.
     fn wait_out_rate_limit(&mut self, error: &GraphError) -> Result<()> {
         self.rate_limit_waits += 1;
         ensure!(
@@ -227,10 +238,10 @@ impl SampleFetch<'_> {
         );
         println!(
             "  rate limit ({error}): waiting {} minutes ({} of {MOST_RATE_LIMIT_WAITS})",
-            RATE_LIMIT_WAIT.as_secs() / 60,
+            self.waits.on_rate_limit.as_secs() / 60,
             self.rate_limit_waits
         );
-        thread::sleep(RATE_LIMIT_WAIT);
+        thread::sleep(self.waits.on_rate_limit);
         Ok(())
     }
 
@@ -260,18 +271,6 @@ impl SampleFetch<'_> {
     }
 }
 
-/// `request 1 answer 3: 50 ads   <usage headers>`.
-fn print_answer_line(request_number: usize, answer_number: usize, ads: usize, usage: &[(&str, String)]) {
-    let usage: Vec<String> = usage
-        .iter()
-        .map(|(name, value)| format!("{name} {value}"))
-        .collect();
-    println!(
-        "  request {request_number} answer {answer_number}: {ads} ads   {}",
-        usage.join("  ")
-    );
-}
-
 /// Answer `answer_index` (from 0), asked with `asked_cursor`, says there's more from `next_cursor`.
 /// Meta sending back the same cursor is a loop; past [`MOST_RESPONSES_PER_REQUEST`] answers, the run
 /// stops too (and a rerun stops again, rather than taking the request as finished).
@@ -290,4 +289,4 @@ fn check_not_looping(answer_index: usize, asked_cursor: Option<&str>, next_curso
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

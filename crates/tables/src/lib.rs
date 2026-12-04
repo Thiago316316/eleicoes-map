@@ -7,6 +7,8 @@
 //! 2. [`sink`]: writes a table, one row at a time ([`ParquetSink`]).
 //! 3. [`read`]: reads it back ([`read_all`], [`read_batches`]).
 //! 4. The tables, one module per source: [`tse`], [`ibge`], [`meta`], [`instagram`].
+//! 5. [`race_selection`]: which candidates of a race the fetches ask about (everyone, or the
+//!    elected and the runners-up).
 //!
 //! Each table is **one struct** that implements [`Table`]. The struct is the
 //! schema (see [`sink`]), and [`Table::NAME`] says where its file lives. So the
@@ -23,6 +25,7 @@
 pub mod ibge;
 pub mod instagram;
 pub mod meta;
+pub mod race_selection;
 pub mod read;
 pub mod sink;
 pub mod tse;

@@ -3,7 +3,12 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`main`]: runs the six datasets below, in order.
+//! 1. [`main`]: every CSV, then every dataset.
+//! 2. [`fetch_every_csv`]: downloads each ZIP if it changed and extracts the CSVs the steps read
+//!    ([`tse_zip`]); the only part that goes online.
+//!    - [`fetch_state_profile_csvs`]: the profile's CSVs, one per state.
+//!      - [`check_a_csv_per_state`]: fewer than [`FEWEST_STATE_CSVS`] stops the run.
+//! 3. [`ingest_every_dataset`]: the six datasets below, in order, from those CSVs.
 //!    1. [`ingest_social_networks`]: declared social networks → links and Instagram usernames
 //!       (steps 2–5).
 //!       - [`print_summary`]: links, candidates and usernames found, in the terminal.
@@ -16,9 +21,8 @@
 //!    5. [`ingest_campaign_finance`]: contracted expenses and their payments.
 //!       - [`write_expenses`]: the expenses, without the "no expenses declared" placeholders.
 //!    6. [`ingest_electorate_profile`]: the registered voters' profile, summed (step 11d).
-//!       - [`fetch_state_profile_csvs`]: the profile's CSVs, one per state.
 //!       - [`sum_state_profile`]: one state's rows summed into groups.
-//! 2. [`write_table`]: writes rows as the table of [`ELECTION_YEAR`] (used by every step).
+//! 4. [`write_table`]: writes rows as the table of [`ELECTION_YEAR`] (used by every step).
 //!
 //! # Where each step's work happens
 //!
@@ -80,23 +84,63 @@ const ELECTORATE_PROFILE_STEM: &str = "perfil_eleitorado_2026_";
 /// The profile must have at least a CSV per state (27, plus ZZ abroad).
 const FEWEST_STATE_CSVS: usize = 27;
 
-/// Every dataset, in order; the first error stops the run.
+/// The extracted CSVs every step reads.
+struct TseCsvs {
+    social_networks: PathBuf,
+    candidates: PathBuf,
+    votes_by_municipality_zone: PathBuf,
+    municipality_codes: PathBuf,
+    contracted_expenses: PathBuf,
+    paid_expenses: PathBuf,
+    /// One per state, `perfil_eleitorado_2026_<UF>.csv`.
+    state_profiles: Vec<PathBuf>,
+}
+
+/// Every CSV, then every dataset; the first error stops the run.
 fn main() -> Result<()> {
     let root = files::data_root()?;
-    ingest_social_networks(&root)?;
-    ingest_candidates(&root)?;
-    ingest_votes(&root)?;
-    ingest_municipality_codes(&root)?;
-    ingest_campaign_finance(&root)?;
-    ingest_electorate_profile(&root)?;
-    Ok(())
+    let csvs = fetch_every_csv(&root)?;
+    ingest_every_dataset(&root, &csvs)
+}
+
+/// Downloads each ZIP if it changed and extracts the CSVs the steps read.
+fn fetch_every_csv(root: &Path) -> Result<TseCsvs> {
+    let social_networks = tse_zip::fetch_csv(root, SOCIAL_NETWORKS_ZIP, WHOLE_COUNTRY_SUFFIX)?;
+    let candidates = tse_zip::fetch_csv(root, CANDIDATES_ZIP, WHOLE_COUNTRY_SUFFIX)?;
+    let votes_by_municipality_zone =
+        tse_zip::fetch_csv(root, VOTES_BY_MUNICIPALITY_ZONE_ZIP, WHOLE_COUNTRY_SUFFIX)?;
+    // This ZIP has a single CSV (no `_BRASIL`).
+    let municipality_codes = tse_zip::fetch_csv(root, MUNICIPALITY_CODES_ZIP, "municipio_tse_ibge")?;
+    let [contracted_expenses, paid_expenses] = tse_zip::fetch_csvs(
+        root,
+        CAMPAIGN_FINANCE_ZIP,
+        [CONTRACTED_EXPENSES_CSV, PAID_EXPENSES_CSV],
+    )?;
+    Ok(TseCsvs {
+        social_networks,
+        candidates,
+        votes_by_municipality_zone,
+        municipality_codes,
+        contracted_expenses,
+        paid_expenses,
+        state_profiles: fetch_state_profile_csvs(root)?,
+    })
+}
+
+/// The six datasets, in order, from the extracted CSVs.
+fn ingest_every_dataset(root: &Path, csvs: &TseCsvs) -> Result<()> {
+    ingest_social_networks(root, &csvs.social_networks)?;
+    ingest_candidates(root, &csvs.candidates)?;
+    ingest_votes(root, &csvs.votes_by_municipality_zone)?;
+    ingest_municipality_codes(root, &csvs.municipality_codes)?;
+    ingest_campaign_finance(root, &csvs.contracted_expenses, &csvs.paid_expenses)?;
+    ingest_electorate_profile(root, &csvs.state_profiles)
 }
 
 /// Steps 2–5: every declared link, what [`instagram::extract`] made of it, and the
 /// usernames found, as two tables to inspect with DuckDB (`just check`).
-fn ingest_social_networks(root: &Path) -> Result<()> {
-    let social_networks_csv = tse_zip::fetch_csv(root, SOCIAL_NETWORKS_ZIP, WHOLE_COUNTRY_SUFFIX)?;
-    let links: Vec<SocialNetworkCsvRow> = tse_csv::read_all(&social_networks_csv)?;
+fn ingest_social_networks(root: &Path, social_networks_csv: &Path) -> Result<()> {
+    let links: Vec<SocialNetworkCsvRow> = tse_csv::read_all(social_networks_csv)?;
     let extractions: Vec<Extraction> = links
         .iter()
         .map(|link| instagram::extract(&link.declared_url))
@@ -147,9 +191,8 @@ fn print_links_by_outcome(links: &[SocialNetworkCsvRow], extractions: &[Extracti
 }
 
 /// Step 6: one row per candidate per round.
-fn ingest_candidates(root: &Path) -> Result<()> {
-    let candidates_csv = tse_zip::fetch_csv(root, CANDIDATES_ZIP, WHOLE_COUNTRY_SUFFIX)?;
-    let candidates = tse_csv::rows::<Candidate>(&candidates_csv)?.map(|row| row.map(with_derived_fields));
+fn ingest_candidates(root: &Path, candidates_csv: &Path) -> Result<()> {
+    let candidates = tse_csv::rows::<Candidate>(candidates_csv)?.map(|row| row.map(with_derived_fields));
     write_table(root, candidates)
 }
 
@@ -160,28 +203,20 @@ fn with_derived_fields(mut candidate: Candidate) -> Candidate {
 }
 
 /// Step 6: 6.7 million rows, streamed from the CSV into the table.
-fn ingest_votes(root: &Path) -> Result<()> {
-    let votes_csv = tse_zip::fetch_csv(root, VOTES_BY_MUNICIPALITY_ZONE_ZIP, WHOLE_COUNTRY_SUFFIX)?;
-    write_table(root, tse_csv::rows::<VotesByMunicipalityZone>(&votes_csv)?)
+fn ingest_votes(root: &Path, votes_csv: &Path) -> Result<()> {
+    write_table(root, tse_csv::rows::<VotesByMunicipalityZone>(votes_csv)?)
 }
 
-/// Step 7a: TSE <-> IBGE municipality codes. This ZIP has a single CSV (no `_BRASIL`).
-fn ingest_municipality_codes(root: &Path) -> Result<()> {
-    let codes_csv = tse_zip::fetch_csv(root, MUNICIPALITY_CODES_ZIP, "municipio_tse_ibge")?;
-    write_table(root, tse_csv::rows::<MunicipalityCodes>(&codes_csv)?)
+/// Step 7a: TSE <-> IBGE municipality codes.
+fn ingest_municipality_codes(root: &Path, codes_csv: &Path) -> Result<()> {
+    write_table(root, tse_csv::rows::<MunicipalityCodes>(codes_csv)?)
 }
 
 /// Campaign finance: contracted expenses and their payments, two CSVs of one ZIP.
-fn ingest_campaign_finance(root: &Path) -> Result<()> {
-    let [contracted_csv, paid_csv] = tse_zip::fetch_csvs(
-        root,
-        CAMPAIGN_FINANCE_ZIP,
-        [CONTRACTED_EXPENSES_CSV, PAID_EXPENSES_CSV],
-    )?;
-    let placeholders = write_expenses(root, &contracted_csv)?;
+fn ingest_campaign_finance(root: &Path, contracted_csv: &Path, paid_csv: &Path) -> Result<()> {
+    let placeholders = write_expenses(root, contracted_csv)?;
     println!("  skipped {placeholders} \"no expenses declared\" placeholder rows");
-    let payments =
-        tse_csv::rows::<PaymentCsvRow>(&paid_csv)?.map(|row| row.map(CampaignExpensePayment::from));
+    let payments = tse_csv::rows::<PaymentCsvRow>(paid_csv)?.map(|row| row.map(CampaignExpensePayment::from));
     write_table(root, payments)
 }
 
@@ -201,11 +236,10 @@ fn write_expenses(root: &Path, contracted_csv: &Path) -> Result<usize> {
 
 /// Step 11d: the electorate profile, summed a state at a time (a state's sums fit in memory,
 /// the whole country's 11 million rows needn't).
-fn ingest_electorate_profile(root: &Path) -> Result<()> {
-    let state_csvs = fetch_state_profile_csvs(root)?;
+fn ingest_electorate_profile(root: &Path, state_csvs: &[PathBuf]) -> Result<()> {
     let mut sink = ParquetSink::<ElectorateProfile>::for_table(root, ELECTION_YEAR)?;
     let (mut rows_read, mut groups, mut voters) = (0, 0, 0);
-    for state_csv in &state_csvs {
+    for state_csv in state_csvs {
         let sums = sum_state_profile(state_csv)?;
         rows_read += sums.rows_read;
         for group in sums.into_groups() {
@@ -222,20 +256,25 @@ fn ingest_electorate_profile(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The profile's CSVs, `perfil_eleitorado_2026_<UF>.csv`; fewer than [`FEWEST_STATE_CSVS`]
-/// stops the run.
+/// The profile's CSVs, `perfil_eleitorado_2026_<UF>.csv`, checked by [`check_a_csv_per_state`].
 fn fetch_state_profile_csvs(root: &Path) -> Result<Vec<PathBuf>> {
     let state_csvs = tse_zip::fetch_matching_csvs(root, ELECTORATE_PROFILE_ZIP, |stem| {
         stem.strip_prefix(ELECTORATE_PROFILE_STEM)
             .is_some_and(|state| state.len() == 2)
     })?;
+    check_a_csv_per_state(&state_csvs)?;
+    Ok(state_csvs)
+}
+
+/// Fewer than [`FEWEST_STATE_CSVS`] profile CSVs stops the run.
+fn check_a_csv_per_state(state_csvs: &[PathBuf]) -> Result<()> {
     if state_csvs.len() < FEWEST_STATE_CSVS {
         bail!(
             "{ELECTORATE_PROFILE_ZIP}: expected a CSV per state (27, plus ZZ abroad), found {}",
             state_csvs.len()
         );
     }
-    Ok(state_csvs)
+    Ok(())
 }
 
 /// Every row of one state's CSV, added into its group.
@@ -256,3 +295,6 @@ fn write_table<Row: Table>(root: &Path, rows: impl IntoIterator<Item = Result<Ro
     sink.finish()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

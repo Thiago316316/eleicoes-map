@@ -24,21 +24,47 @@
     in parallel on 02/12.
   - To check afterwards: whether the search ignores accents (`CELINA LEÃO`, `VICENTINHO JÚNIOR`), noise from
     `ALLYSON`, and `CADU DE LULA` also matching `LULA`.
-  - `data/raw/meta/ads/governor_2026_round_2_name_search.part/` is a duplicate run of a finished sample: to delete.
 - **03/12/2026** — Instagram rate limit measured: about 70 calls/hour (bursts of 59–75 calls, then blocked for 60 min).
   All Instagram fetches share it.
-- **02/12/2026** — Fetch everything (step 14).
-  - Per-office samples ready (see Implementation 02/12/2026).
-  - Estimate at 70 calls/hour: the Instagram fetch for every candidate (60–130k calls) is not doable.
-  - To decide: cut senator and deputies to those elected plus the two most voted who weren't, per race (1,971
-    candidates, 2,233 usernames, ~19k calls, ~11 days).
-  - To decide: a `--refresh` guard, so a fetch on a finished sample refuses to start instead of fetching it again.
+- **03/12/2026** — Fetch everything (step 14): samples ready (see Implementation 03/12/2026), no fetch started.
+  Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
+  search ~500,000 ads (~8 h).
 - **26/11/2026** — Hand-written lists in `config/` (step 11f).
   - `config/themes.toml` version 2: 22 themes, 317 terms, 114 without a bubble label.
   - `config/events.toml` not started.
 
 ## Implementation
 
+- **04/12/2026** — Test coverage gate: `just coverage`, part of `just ci` (in place of `just test`).
+  - Measures which functions the tests run (`-C instrument-coverage`, `llvm-cov`); fails under 90%
+    (`minimum_percent`). Now 360 of 360.
+  - New `tools/coverage_exceptions.txt`: 24 functions not counted (online steps, token reading, tippecanoe,
+    the six `main`).
+  - Rules in `docs/code_style.md` section 5.
+- **04/12/2026** — New tests, one or more for every function outside the exceptions list.
+  - New test files: `crates/build-site/src/tests.rs`, `crates/files/src/download/tests.rs`,
+    `crates/files/src/safe_fs/tests.rs`, `crates/ingest-ads/src/tests.rs`, `crates/ingest-census/src/tests.rs`,
+    `crates/ingest-ibge/src/mesh/tests.rs`, `crates/ingest-ig/src/tests.rs`, `crates/ingest-tse/src/tests.rs`.
+  - Whole runs in a temporary data folder: the site; the census table; the mesh from a 2-municipality
+    shapefile; the 6 TSE datasets from small CSVs; the ads Report from a ZIP with every region; a Meta ads
+    fetch and an Instagram fetch on answers given by the tests (rate limit, stop and continue, `--again`).
+  - `tempfile` dev-dependency in `build-site`, `ingest-census`, `ingest-ibge`; `zip` in `ingest-ads`.
+
+- **03/12/2026** — Cut samples for senator and deputies (step 14).
+  - New `crates/tables/src/race_selection.rs`, shared by `ingest-ads` and `ingest-ig`: `CandidateSelection`
+    (`Everyone`, `ElectedAndRunnersUp`), `race_candidates`, `valid_votes_by_candidate`, `elected_and_runners_up`,
+    `runners_up`.
+  - Rule: per race (`electoral_unit_abbreviation`), everyone elected plus the 2 most voted who weren't (round-1
+    `valid_nominal_votes`); candidates without valid votes are never runners-up.
+  - Samples `senator_2026_round_1_elected_and_runners_up` (108 candidates, with name search),
+    `federal_deputy_2026_round_1_elected_and_runners_up` (557), `state_deputy_2026_round_1_elected_and_runners_up`
+    (1,061), `district_deputy_2026_round_1_elected_and_runners_up` (26); new field `Sample::selection`, functions
+    `elected_and_runners_up` in both `samples.rs`.
+- **03/12/2026** — Finished samples are not fetched again by accident.
+  - New `safe_fs::check_fetch_may_start` in `crates/files/src/safe_fs.rs`: refuses a finished folder with no
+    `.part` to continue, before the token is read.
+  - `--refresh` argument (`read_fetch_arguments` in both `main.rs`, struct `FetchArguments`); `justfile` variable
+    `refresh` (`just refresh=true sample=... fetch-ads-sample`).
 - **03/12/2026** — Governor sample, Instagram fetched: `data/raw/meta/instagram/governor_2026_round_2/`, 16
   accounts, 14 visible, 14,158 posts.
 - **02/12/2026** — Spend in other currencies estimated in reais.
@@ -117,6 +143,25 @@
 
 ## Alteration
 
+- **04/12/2026** — `docs/ROADMAP.md` step 14: Meta error code 4 is an app-level limit with no legitimate way to
+  raise it.
+- **04/12/2026** — Programs split so tests can run them without the network.
+  - `build-site`: `main` → `build_site(root, web_folder)`. `ingest-census`: `main` → `ingest_census(root)`.
+  - `ingest-tse`: `fetch_every_csv` (online, returns `TseCsvs`) then `ingest_every_dataset`; each `ingest_*`
+    takes its CSV path; new `check_a_csv_per_state`.
+  - `ingest-ads`: `ad_library_api::fetch_sample` reads the token and calls `fetch_sample_with(.., ask, waits)`
+    (`AskApi`, `Waits`); new `page_searches_of_sample`, `name_searches_of_sample` in `main.rs`. `FIELDS` and
+    `print_answer_line` moved to `ad_library_api/ads_archive_answer.rs`.
+  - `ingest-ig`: `business_discovery::fetch_account` takes a `DiscoveryAsker` (account id, `AskApi`, `Waits`)
+    instead of `Credentials`; new `Credentials::ask_meta`, `Credentials::asker`; `main.rs` `fetch_sample`
+    → `fetch_sample_with`. Tests of `main.rs` moved to `crates/ingest-ig/src/tests.rs`.
+  - `files::download::save_body`: `check_announced_length`, `check_received_length`, `check_is_zip` now
+    `pub(super)` (tested). `ingest-census` `MOST_ROUNDING_GAP` now `pub(super)`.
+- **03/12/2026** — Samples `senator_`, `federal_deputy_`, `state_deputy_`, `district_deputy_2026_round_1` (every
+  candidate) removed, replaced by the `_elected_and_runners_up` ones. `race_candidates` (ingest-ads) and
+  `race_candidate_ids` (ingest-ig) now call `tables::race_selection::race_candidates`.
+- **03/12/2026** — Tests of `crates/ingest-ads/src/main.rs` moved to `crates/ingest-ads/src/tests.rs` (file over
+  300 lines).
 - **02/12/2026** — `meta/ads` spend: a currency other than BRL no longer stops `just ingest-ads`
   (`check_currency` removed). `spend_lower_reais`/`spend_upper_reais` stay BRL-only; other currencies go to the
   estimate columns.

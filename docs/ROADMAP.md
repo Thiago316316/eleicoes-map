@@ -201,14 +201,20 @@ Consequences for the model:
   panel shows ads and posts per candidate. Then freeze the schema: list every column in `columns.md`, and add the new risks to the security file.
 - [ ] **14. Fetch everything:** all candidates with a username, in batches within the API rate limits,
   fetching only what changed (like the ETag check for TSE files).
-  **Plan (decided 2026-12-02):** one sample per office, round 1 (every candidate runs in it):
-  `president_`, `governor_`, `senator_`, `federal_deputy_`, `state_deputy_`, `district_deputy_2026_round_1`.
-  Estimate from the samples: ads of every linked page ~980,000 (~15 h, ~3 GB raw); name search ~1M ads (~15 h);
-  Instagram 19,615 usernames, ~60,000–130,000 calls (5–19 days, depending on Meta's real hourly limit).
+  **Plan (decided 2026-12-02, cut 2026-12-03):** one sample per office, round 1 (every candidate runs in it).
+  President and governor: everyone (`president_2026_round_1`, `governor_2026_round_1`). Senator and deputies:
+  those elected plus the 2 most voted who weren't, per state (`senator_`, `federal_deputy_`, `state_deputy_`,
+  `district_deputy_2026_round_1_elected_and_runners_up`; `tables::race_selection`): 108 + 557 + 1,061 + 26
+  candidates. Why the cut: Business Discovery allows **~70 calls/hour** (measured 2026-12-03: bursts of 59–75
+  calls, then blocked 60 min), so everyone (60–130k calls) would take months. The block is Meta's error code 4,
+  "Application request limit reached": a limit on our app, shared by every fetch that uses it, with no
+  legitimate way to raise it. With the cut: 1,967 candidates,
+  2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name search ~500,000 ads (~8 h).
+  A race without results (Amapá's deputies) brings only its elected (none yet), no runners-up.
+  A fetch on a finished sample is refused unless `just refresh=true` (two quota-wasting restarts on 2026-12-02/03).
   - Name search **only for president, governor and senator** (the code refuses it for deputies: their ballot
     names are often common, so the search finds mostly other people).
-  - Instagram **office by office, governor and senator first**: that run measures the real hourly limit
-    (the governor sample did ~750 calls/hour without being limited), then decide how to fetch the deputies.
+  - Instagram **office by office, governor and senator first** (all Instagram fetches share one quota).
 
 **Decisions to make along the way:** the rule for shared accounts; how to show ranges on the page; the exact cut of
 captions and ad texts (step 13).

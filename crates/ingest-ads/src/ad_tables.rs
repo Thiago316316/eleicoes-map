@@ -253,4 +253,4 @@ fn link_to_candidate(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -96,3 +96,29 @@ fn the_only_shp(extracted: &[PathBuf], zip_path: &Path) -> Result<PathBuf> {
         ),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mesh_address_and_its_parts() {
+        assert!(
+            mesh_url(2025, "BR_Municipios_2025").ends_with("/municipio_2025/Brasil/BR_Municipios_2025.zip")
+        );
+        assert!(is_shapefile_part(Path::new("a/BR.SHP")) && is_shapefile_part(Path::new("BR.cpg")));
+        assert!(!is_shapefile_part(Path::new("BR.pdf")) && !is_shapefile_part(Path::new("BR")));
+    }
+
+    #[test]
+    fn exactly_one_shp_is_expected() {
+        let zip_path = Path::new("BR.zip");
+        let shp = PathBuf::from("BR.shp");
+        assert_eq!(
+            the_only_shp(&[shp.clone(), PathBuf::from("BR.dbf")], zip_path).unwrap(),
+            shp
+        );
+        assert!(the_only_shp(&[PathBuf::from("BR.dbf")], zip_path).is_err());
+        assert!(the_only_shp(&[shp.clone(), PathBuf::from("other.shp")], zip_path).is_err());
+    }
+}

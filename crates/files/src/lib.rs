@@ -40,3 +40,15 @@ pub fn data_root() -> Result<PathBuf> {
         .canonicalize()
         .with_context(|| format!("resolving {}", folder.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_data_root_is_a_resolved_folder() {
+        let root = data_root().unwrap();
+        assert!(root.is_absolute() && root.is_dir());
+        assert_eq!(root, root.canonicalize().unwrap());
+    }
+}

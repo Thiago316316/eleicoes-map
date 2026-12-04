@@ -4,6 +4,8 @@
 //! # What this file does, function by function
 //!
 //! 1. [`Credentials::from_environment`]: the token and our account id.
+//!    - [`Credentials::ask_meta`]: one call to Meta with the token; [`Credentials::asker`]: that,
+//!      as the [`DiscoveryAsker`] the fetch uses (tests make theirs with their own answers).
 //!    - `samples::sample_named`: the sample a `--sample <name>` asks for ([`samples`]).
 //! 2. [`sample_folders`]: [`start_sample`] / [`start_sample_again`] before the accounts,
 //!    [`finish_sample`] after them.
@@ -43,7 +45,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, ensure};
-use files::api::AccessToken;
+use files::api::{self, AccessToken, ApiResponse};
 use files::safe_fs;
 
 use crate::calendar;
@@ -85,6 +87,24 @@ pub enum AccountOutcome {
     InvalidUsername,
 }
 
+/// One call to the API: the URL → its answer. Meta in a real run; a test's answers in tests.
+pub type AskApi<'ask> = &'ask mut dyn FnMut(&str) -> Result<ApiResponse>;
+
+/// How long a fetch waits: between calls, and on a rate limit (zero in tests).
+#[derive(Clone, Copy)]
+pub struct Waits {
+    pub between_calls: Duration,
+    pub on_rate_limit: Duration,
+}
+
+/// How the accounts are asked: as which account, through which call, with which waits.
+pub struct DiscoveryAsker<'ask> {
+    /// Our account id: digits only (it goes in the URL path).
+    pub account_id: String,
+    pub ask: AskApi<'ask>,
+    pub waits: Waits,
+}
+
 /// The token and our account id, both from the environment.
 pub struct Credentials {
     token: AccessToken,
@@ -109,6 +129,23 @@ impl Credentials {
             account_id,
         })
     }
+
+    /// One call to Meta, the token in the header.
+    pub fn ask_meta(&self, url: &str) -> Result<ApiResponse> {
+        api::get_json(GRAPH_HOST, url, &self.token)
+    }
+
+    /// The asker of a real run: our account, `ask_meta` (passed in as `ask`), and the real waits.
+    pub fn asker<'ask>(&self, ask: AskApi<'ask>) -> DiscoveryAsker<'ask> {
+        DiscoveryAsker {
+            account_id: self.account_id.clone(),
+            ask,
+            waits: Waits {
+                between_calls: PAUSE_BETWEEN_CALLS,
+                on_rate_limit: RATE_LIMIT_WAIT,
+            },
+        }
+    }
 }
 
 /// Where an account's fetch starts: the answer number, the cursor to ask from, and the posts
@@ -132,7 +169,7 @@ pub fn fetch_account(
     root: &Path,
     sample: &Sample,
     sample_part: &Path,
-    credentials: &Credentials,
+    asker: &mut DiscoveryAsker,
     username: &str,
 ) -> Result<AccountOutcome> {
     // The day of the fetch, saved in every answer: followers are a snapshot of that day.
@@ -150,7 +187,7 @@ pub fn fetch_account(
         root,
         sample,
         folder,
-        credentials,
+        asker,
         username,
         fetched_date,
         rate_limit_waits: 0,

@@ -3,15 +3,17 @@
 //! # What this file does, function by function
 //!
 //! 1. [`main`]: picks the command from the arguments.
-//!    - [`read_sample_argument`]: the sample a `--sample <name>` asks for.
+//!    - [`read_fetch_arguments`]: the sample a `--sample <name>` asks for, and `--refresh`.
 //! 2. [`fetch_sample`] (`ingest-ads fetch-sample`, step 9b, online): the sample race's linked
 //!    pages → the Ad Library API ([`ad_library_api`]).
-//!    1. [`race_candidate_ids`]: the candidates of the sample's race.
-//!       - [`race_candidates`]: their rows in `candidates`.
-//!    2. [`linked_pages`]: the pages linked to them, each once.
-//!    3. [`print_sample_pages`]: the sample and its pages.
+//!    - [`page_searches_of_sample`]: those pages, as searches.
+//!      1. [`race_candidate_ids`]: the candidates of the sample's race.
+//!         - [`race_candidates`]: their rows in `candidates`.
+//!      2. [`linked_pages`]: the pages linked to them, each once.
+//!      3. [`print_sample_pages`]: the sample and its pages.
 //! 3. [`fetch_name_search`] (`ingest-ads fetch-name-search`, step 11c, online): each candidate's
-//!    ballot name → the ads that mention it, from any page (see [`race_candidates`] above).
+//!    ballot name → the ads that mention it, from any page.
+//!    - [`name_searches_of_sample`]: one search per candidate (see [`race_candidates`] above).
 //! 4. [`link_report`] (`ingest-ads`, step 9d, offline): the Report → `candidate_advertisers` and
 //!    `candidate_advertiser_spend_by_state` ([`report_files`], [`report_links`]).
 //!    - [`write_ad_tables`] (step 9c): the saved API answers → the ad tables ([`ad_tables`]).
@@ -35,8 +37,10 @@
 //!   candidate's name found each ad into `ad_name_search_results`.
 //!
 //! Both fetches take `--sample <name>`: `president_2026_round_2` (the default),
-//! `governor_2026_round_2` (step 11g), or one per office for step 14 (`senator_2026_round_1`...;
-//! see `ad_library_api::samples`). Name search only for president, governor and senator.
+//! `governor_2026_round_2` (step 11g), or one per office for step 14
+//! (`senator_2026_round_1_elected_and_runners_up`...; see `ad_library_api::samples`). Name search
+//! only for president, governor and senator. A finished sample is refused unless `--refresh`
+//! (fetch it all again).
 //!
 //! Security measures: see docs/security_risc_to_evaluate.md (#11 for privacy, rule 6 for the token).
 
@@ -63,7 +67,13 @@ use disclaimer_matching::DisclaimerMatcher;
 
 /// The election year of the TSE tables we read, and of the tables we write.
 const ELECTION_YEAR: u16 = 2026;
-const USAGE: &str = "usage: ingest-ads [fetch-sample | fetch-name-search] [--sample <name>]";
+const USAGE: &str = "usage: ingest-ads [fetch-sample | fetch-name-search] [--sample <name>] [--refresh]";
+
+/// What a fetch command was asked: which sample, and whether to fetch a finished one again.
+struct FetchArguments {
+    sample: &'static Sample,
+    refresh: bool,
+}
 
 /// `ingest-ads` links the Report; `ingest-ads fetch-sample` and `fetch-name-search` fetch from
 /// the API.
@@ -77,28 +87,41 @@ fn main() -> Result<()> {
         .as_slice()
     {
         [] => link_report(&root),
-        ["fetch-sample", sample_arguments @ ..] => {
-            fetch_sample(&root, read_sample_argument(sample_arguments)?)
+        ["fetch-sample", fetch_arguments @ ..] => {
+            fetch_sample(&root, &read_fetch_arguments(fetch_arguments)?)
         }
-        ["fetch-name-search", sample_arguments @ ..] => {
-            fetch_name_search(&root, read_sample_argument(sample_arguments)?)
+        ["fetch-name-search", fetch_arguments @ ..] => {
+            fetch_name_search(&root, &read_fetch_arguments(fetch_arguments)?)
         }
         _ => bail!(USAGE),
     }
 }
 
-/// `[--sample <name>]` → that sample; the president's by default.
-fn read_sample_argument(arguments: &[&str]) -> Result<&'static Sample> {
-    match arguments {
-        [] => Ok(&ad_library_api::PRESIDENT_ROUND_2),
-        ["--sample", name] => ad_library_api::sample_named(name),
+/// `[--sample <name>] [--refresh]` → that sample (the president's by default), and whether to
+/// fetch it again if it is finished.
+fn read_fetch_arguments(arguments: &[&str]) -> Result<FetchArguments> {
+    let (refresh, sample_arguments) = match arguments {
+        [sample_arguments @ .., "--refresh"] => (true, sample_arguments),
+        sample_arguments => (false, sample_arguments),
+    };
+    let sample = match sample_arguments {
+        [] => &ad_library_api::PRESIDENT_ROUND_2,
+        ["--sample", name] => ad_library_api::sample_named(name)?,
         _ => bail!(USAGE),
-    }
+    };
+    Ok(FetchArguments { sample, refresh })
 }
 
 /// Step 9b on a sample's races: the pages linked to its candidates in
 /// `candidate_advertisers`, fetched from the API.
-fn fetch_sample(root: &Path, sample: &Sample) -> Result<()> {
+fn fetch_sample(root: &Path, arguments: &FetchArguments) -> Result<()> {
+    let searches = page_searches_of_sample(root, arguments.sample)?;
+    ad_library_api::fetch_sample(root, arguments.sample, &searches, arguments.refresh)?;
+    Ok(())
+}
+
+/// The pages linked to the sample's candidates, as searches; none stops the run.
+fn page_searches_of_sample(root: &Path, sample: &Sample) -> Result<Vec<AdSearch>> {
     let race = race_candidate_ids(root, sample)?;
     let pages = linked_pages(root, &race)?;
     if pages.is_empty() {
@@ -106,15 +129,21 @@ fn fetch_sample(root: &Path, sample: &Sample) -> Result<()> {
     }
     print_sample_pages(sample, race.len(), &pages);
     let page_ids: Vec<u64> = pages.iter().map(|(page_id, _)| *page_id).collect();
-    ad_library_api::fetch_sample(root, sample, &ad_library_api::page_searches(&page_ids))?;
-    Ok(())
+    Ok(ad_library_api::page_searches(&page_ids))
 }
 
 /// Step 11c on a sample's races: the ads that mention each candidate's ballot name, from any
 /// page, fetched from the API into the sample's name search folder.
-fn fetch_name_search(root: &Path, races: &Sample) -> Result<()> {
-    let sample = races.name_search()?;
-    let searches: Vec<AdSearch> = race_candidates(root, races)?
+fn fetch_name_search(root: &Path, arguments: &FetchArguments) -> Result<()> {
+    let sample = arguments.sample.name_search()?;
+    let searches = name_searches_of_sample(root, &sample)?;
+    ad_library_api::fetch_sample(root, &sample, &searches, arguments.refresh)?;
+    Ok(())
+}
+
+/// One search per candidate of the name search sample (same races as its sample), by ballot name.
+fn name_searches_of_sample(root: &Path, sample: &Sample) -> Result<Vec<AdSearch>> {
+    let searches: Vec<AdSearch> = race_candidates(root, sample)?
         .into_iter()
         .map(|candidate| AdSearch::CandidateName {
             candidate_id: candidate.candidate_id,
@@ -130,19 +159,19 @@ fn fetch_name_search(root: &Path, races: &Sample) -> Result<()> {
             println!("  {ballot_name:?}");
         }
     }
-    ad_library_api::fetch_sample(root, &sample, &searches)?;
-    Ok(())
+    Ok(searches)
 }
 
-/// The sample's candidates: its office, in its round, in every state (one row each: the table
-/// has a row per round).
+/// The sample's candidates: its office, in its round, in every state, kept by its selection
+/// (everyone, or the elected and the runners-up: `tables::race_selection`).
 fn race_candidates(root: &Path, sample: &Sample) -> Result<Vec<Candidate>> {
-    Ok(tables::read_all::<Candidate>(root, ELECTION_YEAR)?
-        .into_iter()
-        .filter(|candidate| {
-            candidate.office_code == sample.office_code && candidate.round_number == sample.round_number
-        })
-        .collect())
+    tables::race_selection::race_candidates(
+        root,
+        ELECTION_YEAR,
+        sample.office_code,
+        sample.round_number,
+        sample.selection,
+    )
 }
 
 /// The ids of the sample's candidates.
@@ -258,33 +287,13 @@ fn print_other_currencies(ads_by_currency: &BTreeMap<String, usize>) {
         .iter()
         .map(|(currency, ads)| format!("{currency} {ads}"))
         .collect();
-    println!(
-        "  paid in another currency (spend estimated in reais, in separate columns): {}",
-        if counts.is_empty() {
-            "none".to_owned()
-        } else {
-            counts.join(", ")
-        }
-    );
+    let listed = if counts.is_empty() {
+        "none".to_owned()
+    } else {
+        counts.join(", ")
+    };
+    println!("  paid in another currency (spend estimated in reais, in separate columns): {listed}");
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sample_argument_picks_the_races() {
-        assert_eq!(read_sample_argument(&[]).unwrap().name, "president_2026_round_2");
-        let governors = read_sample_argument(&["--sample", "governor_2026_round_2"]).unwrap();
-        assert_eq!((governors.office_code, governors.round_number), (3, 2));
-        assert_eq!(
-            governors.name_search().unwrap().name,
-            "governor_2026_round_2_name_search"
-        );
-        let deputies = read_sample_argument(&["--sample", "federal_deputy_2026_round_1"]).unwrap();
-        assert_eq!((deputies.office_code, deputies.round_number), (6, 1));
-        assert!(deputies.name_search().is_err());
-        assert!(read_sample_argument(&["--sample", "mayor_2026"]).is_err());
-        assert!(read_sample_argument(&["governor_2026_round_2"]).is_err());
-    }
-}
+mod tests;

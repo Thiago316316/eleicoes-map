@@ -48,7 +48,7 @@ pub(super) fn save_body(
 }
 
 /// #3: refuses early if the server announces something too big. Returns the announced size.
-fn check_announced_length(url: &str, response: &Response<Body>) -> Result<Option<u64>> {
+pub(super) fn check_announced_length(url: &str, response: &Response<Body>) -> Result<Option<u64>> {
     let expected_length = header(response, "content-length")
         .map(|value| value.parse::<u64>())
         .transpose()
@@ -83,7 +83,7 @@ fn stream_to_part_file(
 }
 
 /// #3: a connection cut short must not pass as a complete file.
-fn check_received_length(url: &str, bytes: u64, expected_length: Option<u64>) -> Result<()> {
+pub(super) fn check_received_length(url: &str, bytes: u64, expected_length: Option<u64>) -> Result<()> {
     if let Some(length) = expected_length {
         ensure!(
             bytes == length,
@@ -94,7 +94,7 @@ fn check_received_length(url: &str, bytes: u64, expected_length: Option<u64>) ->
 }
 
 /// Catches an HTML error page or garbage before it replaces a good file.
-fn check_is_zip(url: &str, part: &Path) -> Result<()> {
+pub(super) fn check_is_zip(url: &str, part: &Path) -> Result<()> {
     zip::ZipArchive::new(File::open(part)?).with_context(|| format!("{url} did not return a valid ZIP"))?;
     Ok(())
 }

@@ -25,24 +25,23 @@ use serde_json::{Value, json};
 use super::discovery_answer::{AccountPage, Answer, discovery_url, read_answer};
 use super::saved_progress::{answer_file_name, reached_the_start};
 use super::{
-    AccountOutcome, Credentials, GRAPH_HOST, MOST_ANSWERS_PER_ACCOUNT, MOST_RATE_LIMIT_WAITS,
-    PAUSE_BETWEEN_CALLS, RATE_LIMIT_WAIT, ResumePoint, Sample,
+    AccountOutcome, DiscoveryAsker, MOST_ANSWERS_PER_ACCOUNT, MOST_RATE_LIMIT_WAITS, ResumePoint, Sample,
 };
 use crate::saved_files::NOT_VISIBLE_FILE;
 
 /// One account's fetch in progress: where its answers go, who asks, and the rate-limit
 /// waits so far.
-pub(super) struct AccountFetch<'run> {
+pub(super) struct AccountFetch<'run, 'ask> {
     pub(super) root: &'run Path,
     pub(super) sample: &'run Sample,
     pub(super) folder: PathBuf,
-    pub(super) credentials: &'run Credentials,
+    pub(super) asker: &'run mut DiscoveryAsker<'ask>,
     pub(super) username: &'run str,
     pub(super) fetched_date: String,
     pub(super) rate_limit_waits: u32,
 }
 
-impl AccountFetch<'_> {
+impl AccountFetch<'_, '_> {
     /// Asks page after page from `resume`, saving each, until there's no next cursor (the end,
     /// or the sample's start reached). More than [`MOST_ANSWERS_PER_ACCOUNT`] stops the run.
     pub(super) fn fetch_answers_from(&mut self, resume: ResumePoint) -> Result<AccountOutcome> {
@@ -53,7 +52,7 @@ impl AccountFetch<'_> {
         } = resume;
         let mut posts_saved = from_earlier_run;
         for answer_index in first_answer..MOST_ANSWERS_PER_ACCOUNT {
-            let url = discovery_url(&self.credentials.account_id, self.username, cursor.as_deref())?;
+            let url = discovery_url(&self.asker.account_id, self.username, cursor.as_deref())?;
             let Some(page) = self.ask_for_page(&url)? else {
                 return Ok(AccountOutcome::NotVisible);
             };
@@ -87,8 +86,8 @@ impl AccountFetch<'_> {
     /// saved so far stays in the `.part` folder). `None`: the account is not visible (saved).
     fn ask_for_page(&mut self, url: &str) -> Result<Option<AccountPage>> {
         loop {
-            thread::sleep(PAUSE_BETWEEN_CALLS);
-            let response = api::get_json(GRAPH_HOST, url, &self.credentials.token)?;
+            thread::sleep(self.asker.waits.between_calls);
+            let response = (self.asker.ask)(url)?;
             match read_answer(&response.body)? {
                 Answer::RateLimited(error) => self.wait_out_rate_limit(&error)?,
                 Answer::NotVisible(error) => {
@@ -100,7 +99,7 @@ impl AccountFetch<'_> {
         }
     }
 
-    /// Waits [`RATE_LIMIT_WAIT`]; past [`MOST_RATE_LIMIT_WAITS`] in this run, stops instead.
+    /// Waits [`super::Waits::on_rate_limit`] (15 minutes in a real run); past [`MOST_RATE_LIMIT_WAITS`] in this run, stops instead.
     fn wait_out_rate_limit(&mut self, error: &GraphError) -> Result<()> {
         self.rate_limit_waits += 1;
         ensure!(
@@ -110,10 +109,10 @@ impl AccountFetch<'_> {
         );
         println!(
             "  rate limit ({error}): waiting {} minutes ({} of {MOST_RATE_LIMIT_WAITS})",
-            RATE_LIMIT_WAIT.as_secs() / 60,
+            self.asker.waits.on_rate_limit.as_secs() / 60,
             self.rate_limit_waits
         );
-        thread::sleep(RATE_LIMIT_WAIT);
+        thread::sleep(self.asker.waits.on_rate_limit);
         Ok(())
     }
 
