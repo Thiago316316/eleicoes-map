@@ -10,7 +10,7 @@ use tables::instagram::InstagramAccountOutcome;
 use tables::tse::{Candidate, UsernameSource};
 
 use super::*;
-use business_discovery::{PRESIDENT_ROUND_2, Waits};
+use business_discovery::{MOST_RATE_LIMIT_WAITS, PRESIDENT_ROUND_2, Waits};
 
 #[test]
 fn fetch_arguments_pick_the_sample_refresh_and_usernames() {
@@ -183,4 +183,30 @@ fn a_stopped_fetch_keeps_what_it_saved_and_nothing_is_written_before_a_fetch() {
     let error = fetch_with_answers(&root, &[], answers()[..2].to_vec()).unwrap_err();
     assert!(error.to_string().contains("connection dropped"), "{error}");
     fetch_with_answers(&root, &[], answers()[2..].to_vec()).unwrap();
+}
+
+/// `count` rate-limit answers in a row.
+fn rate_limits(count: u32) -> Vec<Value> {
+    (0..count)
+        .map(|_| json!({"error": {"message": "(#4) Application request limit reached", "code": 4}}))
+        .collect()
+}
+
+#[test]
+fn each_rate_limit_block_gets_all_its_waits() {
+    let (_temporary_folder, root) = example_data_folder();
+    // Two long blocks inside Ana's account, a page between them: the count starts again.
+    let mut answers = rate_limits(MOST_RATE_LIMIT_WAITS);
+    answers.push(page(1, 2, Some("QVFI")));
+    answers.extend(rate_limits(MOST_RATE_LIMIT_WAITS));
+    answers.push(page(3, 1, None));
+    answers.push(json!({"error": {"message": "Invalid user id", "code": 100, "error_subcode": 2207013}}));
+    fetch_with_answers(&root, &[], answers).unwrap();
+}
+
+#[test]
+fn a_block_longer_than_every_wait_stops_the_run() {
+    let (_temporary_folder, root) = example_data_folder();
+    let error = fetch_with_answers(&root, &[], rate_limits(MOST_RATE_LIMIT_WAITS + 1)).unwrap_err();
+    assert!(error.to_string().contains("still rate-limited"), "{error}");
 }

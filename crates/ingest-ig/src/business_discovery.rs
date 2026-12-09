@@ -70,9 +70,10 @@ const POSTS_PER_ANSWER: u32 = 50;
 const MOST_ANSWERS_PER_ACCOUNT: usize = 400;
 /// Time between calls. Business Discovery allows about 200 calls an hour per account.
 const PAUSE_BETWEEN_CALLS: Duration = Duration::from_secs(3);
-/// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a run.
+/// On a rate-limit error, wait this long and ask again, up to [`MOST_RATE_LIMIT_WAITS`] times in a row
+/// (the count starts again after any answer that is not a rate limit).
 const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
-const MOST_RATE_LIMIT_WAITS: u32 = 8;
+pub(crate) const MOST_RATE_LIMIT_WAITS: u32 = 8;
 
 /// What happened to one username.
 #[derive(Debug, Clone, PartialEq, Eq)]

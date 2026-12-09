@@ -7,7 +7,7 @@
 //!    - `discovery_answer::discovery_url`: the request URL.
 //!    - [`AccountFetch::ask_for_page`]: one page, waiting out rate limits.
 //!      - `discovery_answer::read_answer`: a page, "not visible", or "rate-limited".
-//!      - [`AccountFetch::wait_out_rate_limit`]: waits, or stops after too many waits.
+//!      - [`AccountFetch::wait_out_rate_limit`]: waits, or stops after too many waits in a row.
 //!      - [`AccountFetch::save_not_visible`]: saves Meta's message for that account.
 //!    - [`AccountFetch::next_cursor_unless_at_start`]: the next cursor, unless the page reached
 //!      the sample's start day.
@@ -30,7 +30,7 @@ use super::{
 use crate::saved_files::NOT_VISIBLE_FILE;
 
 /// One account's fetch in progress: where its answers go, who asks, and the rate-limit
-/// waits so far.
+/// waits in a row (back to 0 after any other answer).
 pub(super) struct AccountFetch<'run, 'ask> {
     pub(super) root: &'run Path,
     pub(super) sample: &'run Sample,
@@ -94,12 +94,17 @@ impl AccountFetch<'_, '_> {
                     self.save_not_visible(&error)?;
                     return Ok(None);
                 }
-                Answer::Page(page) => return Ok(Some(page)),
+                Answer::Page(page) => {
+                    // The block is over: the next one gets all its waits again.
+                    self.rate_limit_waits = 0;
+                    return Ok(Some(page));
+                }
             }
         }
     }
 
-    /// Waits [`super::Waits::on_rate_limit`] (15 minutes in a real run); past [`MOST_RATE_LIMIT_WAITS`] in this run, stops instead.
+    /// Waits [`super::Waits::on_rate_limit`] (15 minutes in a real run); past [`MOST_RATE_LIMIT_WAITS`] in a
+    /// row (a block of 2 hours: Meta's last 60 minutes), stops instead.
     fn wait_out_rate_limit(&mut self, error: &GraphError) -> Result<()> {
         self.rate_limit_waits += 1;
         ensure!(

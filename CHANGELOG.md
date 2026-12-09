@@ -17,24 +17,40 @@
 
 ## In progress
 
-- **03/12/2026** — Ad Library name search, president (step 11c).
-  - `data/raw/meta/ads/president_2026_round_2_name_search.part/`: 2,234 answers of `LULA` saved; `FLAVIO BOLSONARO`
-    not started. Continue with `just fetch-ads-name-search`.
-  - Blocked all of 03/12 by Meta's Ad Library rate limit, probably a daily quota used up by three fetches run
-    in parallel on 02/12.
-  - To check afterwards: whether the search ignores accents (`CELINA LEÃO`, `VICENTINHO JÚNIOR`), noise from
-    `ALLYSON`, and `CADU DE LULA` also matching `LULA`.
-- **03/12/2026** — Instagram rate limit measured: about 70 calls/hour (bursts of 59–75 calls, then blocked for 60 min).
-  All Instagram fetches share it.
-- **03/12/2026** — Fetch everything (step 14): samples ready (see Implementation 03/12/2026), no fetch started.
+- **09/12/2026** — Fetch everything (step 14).
+  - Instagram `governor_2026_round_1`: stopped on 04/12 at 20:29 (62 of 249 usernames) and on 06/12 at 21:35 (74
+    usernames, 672 answers, in `eduardopaes`), probably both by the rate-limit count (see Alteration 07/12/2026).
+  - Instagram, continued on 07/12 at 21:32 (new count): stopped after 22:44, 84 usernames, 794 answers (in `fabiotrad`).
+    Continued on 08/12 at 19:29: went through 4 rate-limit blocks, stopped after 09/12 00:22 (127 usernames,
+    1,164 answers, in `leandrograss`).
+  - Ads: `president_2026_round_1` and `governor_2026_round_1` done (see Implementation);
+    `senator_2026_round_1_elected_and_runners_up` not started.
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
   search ~500,000 ads (~8 h).
+- **03/12/2026** — Instagram rate limit measured: about 70 calls/hour (bursts of 59–75 calls, then blocked for 60 min).
+  All Instagram fetches share it.
 - **26/11/2026** — Hand-written lists in `config/` (step 11f).
   - `config/themes.toml` version 2: 22 themes, 317 terms, 114 without a bubble label.
   - `config/events.toml` not started.
 
 ## Implementation
 
+- **08/12/2026** — Ads `governor_2026_round_1` fetched (step 14), 07/12 21:30 – 08/12 19:39 with a stop at 23:00:
+  `data/raw/meta/ads/governor_2026_round_1/`, 2,011 answers (10 requests), 99,889 ads from 99 pages; 66,210 linked
+  to a candidate. Of the 33,679 not linked, 32,340 started before 2026-08-16 (disclaimer without the campaign).
+  `governor_2026_round_2` ads now carry `sample` `governor_2026_round_1` (kept once).
+- **06/12/2026** — Ads `president_2026_round_1` fetched (step 14): `data/raw/meta/ads/president_2026_round_1/`, 543
+  answers, 27,012 ads; `just ingest-ads`: 27,011 ads in `meta/ads`, 23,961 linked to a candidate. Its pages include
+  Lula's and Flávio Bolsonaro's, so the 19,740 `president_2026_round_2` ads now carry `sample`
+  `president_2026_round_1` (kept once, first sample in name order).
+- **04/12/2026** — Name search results checked (steps 11c, 11g; both marked done in `docs/ROADMAP.md`).
+  - Accents and case ignored by Meta; exact phrase holds (0–3% with the words apart).
+  - 69,963 `LULA` ads (42%) without the name in text, page name or disclaimer (governors 2–30%).
+  - `CADU DE LULA`: 878 ads, all also in `LULA`, 517 with no other `LULA`. `ALLYSON`: 1,549 of 2,432 say
+    `ALLYSON BEZERRA`, 159 with nothing about RN.
+- **04/12/2026** — Ad Library name search, president, fetched (step 11c):
+  `data/raw/meta/ads/president_2026_round_2_name_search/`, 3,446 answers: `LULA` 3,318 (165,835 ads),
+  `FLAVIO BOLSONARO` 128 (6,317 ads). Table `meta/ad_name_search_results` rebuilt.
 - **04/12/2026** — Test coverage gate: `just coverage`, part of `just ci` (in place of `just test`).
   - Measures which functions the tests run (`-C instrument-coverage`, `llvm-cov`); fails under 90%
     (`minimum_percent`). Now 360 of 360.
@@ -143,6 +159,12 @@
 
 ## Alteration
 
+- **07/12/2026** — Instagram rate limit: `MOST_RATE_LIMIT_WAITS` (8 × 15 min) now counts waits in a row; the
+  count goes back to 0 after a page (`AccountFetch::ask_for_page` in
+  `crates/ingest-ig/src/business_discovery/account_fetch.rs`). Before, it added up every wait of an account, so an
+  account crossing two 60-minute blocks stopped the run. New tests `each_rate_limit_block_gets_all_its_waits`,
+  `a_block_longer_than_every_wait_stops_the_run` in `crates/ingest-ig/src/tests.rs`.
+- **07/12/2026** — `serde_json` 1.0.154 → 1.0.157 in `Cargo.lock` (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
 - **04/12/2026** — `docs/ROADMAP.md` step 14: Meta error code 4 is an app-level limit with no legitimate way to
   raise it.
 - **04/12/2026** — Programs split so tests can run them without the network.

@@ -142,7 +142,7 @@ Consequences for the model:
     (one row per text and version; view `ad_texts`). The ads fetch also waits on rate limits now, like Instagram.
     **Fetched (2026-11-27):** 396 answers, ads delivered 2026-01-01 .. 2026-11-25: 19,741 ads (18,635 linked to a
     candidate by their disclaimer), 37,492 text rows.
-  - [ ] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
+  - [x] 11c. Ad Library: ads from pages not linked to a candidate, by `search_terms` (the candidate's name), to
     see the pages around them (party, supporters).
     Code ready (2026-12-02): `just fetch-ads-name-search` searches each candidate's `ballot_name` as an exact phrase
     (`LULA`, `FLAVIO BOLSONARO`), same dates as 9b, into `data/raw/meta/ads/president_2026_round_2_name_search/`.
@@ -151,6 +151,17 @@ Consequences for the model:
     name means **mentions**, for or against: never counted as the candidate's ad. Pages of private people come
     with it (security file, #11). To do: run it, then check how many ads `LULA` brings (a request stops at 1,000
     answers = 50,000 ads) and whether the search ignores accents and case.
+    **Fetched and checked (2026-12-04):** president: `LULA` 3,318 answers (165,835 ads), `FLAVIO BOLSONARO` 128
+    (6,317); both end on an empty page, under the 20,000-answer cap. Governors (2026-12-02): 622 answers. Findings:
+    - **Accents and case are ignored:** `FLAVIO BOLSONARO` finds 2,767 ads with the name in the text, only 1,874
+      of them spelled without the accent; `VICENTINHO JÚNIOR` 370 and 264.
+    - **The exact phrase holds:** ads where only the separate words appear are 0–3%.
+    - **Meta finds names we can't see:** 69,963 of the `LULA` ads (42%) have it in neither the text nor the page
+      name or disclaimer (governors: 2–30%). Probably text in the image, video or audio, which the API doesn't
+      give. A mention we can't show is still counted as found by name, never as seen in the text.
+    - **`CADU DE LULA`:** all 878 of his ads come back in `LULA`; in 517 the only `LULA` is his name. Step 12
+      must drop those from Lula's mentions.
+    - **`ALLYSON`:** 1,549 of 2,432 ads say `ALLYSON BEZERRA`; 159 have nothing about RN (other Allysons, ~7%).
   - [x] 11d. TSE electorate profile per municipality and zone (age, gender, schooling), from `cdn.tse.jus.br`.
     **Done (2026-11-27):** table `electorate_profile` (`just ingest-tse`). 28 CSVs (27 states + ZZ abroad), 11.0 million
     rows summed into 1.65 million groups (municipality × zone × gender × age band × schooling), 158,745,463 voters
@@ -171,7 +182,7 @@ Consequences for the model:
     114 still unlabeled; open: the direction of
     the corruption labels) and `events.toml` (dated events, each with a source
     link).
-  - [ ] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
+  - [x] 11g. Second sample: the six governor races with a 2nd round (AC, AM, DF, ES, RN, TO; 12 candidates),
     as `governor_2026_round_2`, through the same fetches (ads, Instagram). More candidates, so comparisons across
     candidates start to mean something.
     Code ready (2026-12-02): a sample is now its races (office + round, every state), and every fetch takes
@@ -180,7 +191,8 @@ Consequences for the model:
     the 12 has one linked page (~18,000 ads in the Report in all) and 18 declared usernames. Name search notes:
     `ALLYSON` is one word (expect ads about other people named Allyson), `CELINA LEÃO` and `VICENTINHO JÚNIOR`
     have accents, and RN's `CADU DE LULA` also comes back in the president's `LULA` search.
-    To do: run the three fetches with `sample=governor_2026_round_2`.
+    **Fetched (2026-12-02/03):** page ads 21,718 ads, name search 622 answers, Instagram 16 accounts (14 visible,
+    14,158 posts). Name search findings: see 11c.
   - [x] 11h. Accounts that stopped early. After the whole-year fetch (2026-11-27), four accounts stopped on a page
     shorter than 50 posts, with posts left on the profile: `brasilcomlula` 2,365 of 2,743 (oldest 2026-06-11),
     `brasilquermais` 529 of 798 (2026-04-30), `geracaolula` 247 of 357 (2026-08-28), `tvcelular.com.br` 110 of 142
