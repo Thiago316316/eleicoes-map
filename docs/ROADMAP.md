@@ -201,16 +201,42 @@ Consequences for the model:
     stop there, the profile count includes posts Business Discovery doesn't show (archived, hidden), and that's the end.
     **Result (2026-11-28):** asked again, all four stopped at the same post, on a page with no cursor at all: that's
     where they end on Business Discovery. The rest of `media_count` isn't shown (archived or hidden posts).
-- [ ] **12. Correlation engine** (crate `correlation-engine`; model in `docs/CORRELATIONS.md`; DuckDB first in
-  `tools/sql/`):
-  - per candidate × state: ad spend range × the state's share, impressions in the state, vote share in the state;
-  - time windows: before the campaign (from 2026-01-01), the campaign (from 2026-08-16), up to the 1st round
-    (2026-10-04), between rounds (to 2026-10-25), after;
-  - cross-check: Meta spend against the "impulsionamento" (paid boosting) spending declared to the TSE
-    (campaign finance dataset);
-  - Instagram: posts and engagement per week, against the result.
-- [ ] **13. Show it:** `build-site` writes the correlation JSON. The map gets a state layer for ads, and the
-  panel shows ads and posts per candidate. Then freeze the schema: list every column in `columns.md`, and add the new risks to the security file.
+- [ ] **12. Engine: process** (new crate `correlation-engine`, offline, no network; design in
+  `docs/ENGINE_MODEL.md`, options in `docs/ENGINE_BRAINSTORM.md`, elements in `docs/CORRELATIONS.md`). Rewritten
+  2026-12-10. Each rule is tried first in DuckDB (`tools/sql/`), then written in Rust with tests.
+  - [ ] 12a. **The contract first:** the JSON files the engine writes and the page reads, with an example of each
+    and a `version` field: one file per candidate, map files per office, the search index, the curve's α and τ.
+    In a new `docs/site_data.md`. Texts: each distinct text once per candidate file, items point to it by number.
+  - [ ] 12b. **Links:** each ad to its candidate (disclaimer; or the candidate's own page, which also takes the
+    ~61,000 pre-campaign ads without "2026" in the disclaimer; shared pages flagged, never credited). Name-search
+    ads as **mentions**, never the candidate's own; a hit is dropped when the name only appears inside another
+    candidate's name (`CADU DE LULA` in `LULA`). Ads chosen by candidate and office, never by `sample`.
+  - [ ] 12c. **Elements:** posts and ads → words (stemmed with `rust-stemmers`), themes and bubbles
+    (`config/themes.toml`), hashtags, mentions, emojis, format.
+  - [ ] 12d. **Per candidate:** the candidate card (won/lost, votes, office, party); the demography card (vote
+    share per municipality against the census and electorate profile, said as places, never people); the
+    Instagram/ads card (Meta spend ranges, the TSE's exact boosting spend, **spend per theme**); the items (posts
+    and ads) with date, format, themes, fetch-day counts, upload time, spend and impression ranges. The timeline
+    ends per candidate: the day before their last round (2026-10-03 or 2026-10-24).
+  - [ ] 12e. **Map data per office:** winners per state (president, governor, senator) and municipality; the
+    elected deputies per state.
+  - [ ] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.
+- [ ] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
+  - [ ] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;
+    `build-site` allowlist and hashes extended. Measure the largest candidate's file.
+  - [ ] 13b. **Security before WASM:** #12.8 updated (`'wasm-unsafe-eval'` in the CSP; `.wasm` in the allowlist and
+    the hash manifest). Then install the `wasm32-unknown-unknown` target and `wasm-bindgen` (approved 2026-12-10).
+  - [ ] 13c. **The WASM module:** for one candidate's file and a day: the items that exist by then, their views,
+    likes and comments at that day (the growth curve, `docs/ENGINE_MODEL.md` §4), the ranking for the chosen filter
+    (spending, most paid, most viewed, most engaged), the sums for the cards. Tested natively like the rest.
+  - [ ] 13d. **The page (JS shell):** office filter; the map in the center (no candidate: the office's winners;
+    deputies: the elected per state; a candidate: their votes); the search box at the upper middle left; the three
+    cards; the timeline at the bottom with its movable day and filters; the graph view of the terms' engagement.
+    `textContent` only (`just lint-web`).
+  - [ ] 13e. **Charts:** the chart library chosen by measuring its weight (decided 2026-11-26), for the graph view.
+  - [ ] 13f. **Freeze the schema:** every column in `columns.md`; the new risks in the security file.
+  - Not blocking, filled in any time (data, not code): the corruption labels and the 114 unlabeled terms in
+    `config/themes.toml`; `config/events.toml` (event marks on the timeline).
 - [ ] **14. Fetch everything:** all candidates with a username, in batches within the API rate limits,
   fetching only what changed (like the ETag check for TSE files).
   **Plan (decided 2026-12-02, cut 2026-12-03):** one sample per office, round 1 (every candidate runs in it).
@@ -228,8 +254,8 @@ Consequences for the model:
     names are often common, so the search finds mostly other people).
   - Instagram **office by office, governor and senator first** (all Instagram fetches share one quota).
 
-**Decisions to make along the way:** the rule for shared accounts; how to show ranges on the page; the exact cut of
-captions and ad texts (step 13).
+**Decisions to make along the way:** how to show ranges on the page; the exact cut of captions and ad texts
+(step 13a). (Shared accounts: flagged, never credited to one candidate, step 12b.)
 
 **Decided (2026-11-26):** captions and ad texts are shown cut, with `@mentions` removed (full text only in `data/`);
 word roots through a stemmer library (`rust-stemmers`, step 12); a full chart library (ECharts or similar), with its

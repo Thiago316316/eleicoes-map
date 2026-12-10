@@ -17,14 +17,14 @@
 
 ## In progress
 
-- **09/12/2026** — Fetch everything (step 14).
-  - Instagram `governor_2026_round_1`: stopped on 04/12 at 20:29 (62 of 249 usernames) and on 06/12 at 21:35 (74
-    usernames, 672 answers, in `eduardopaes`), probably both by the rate-limit count (see Alteration 07/12/2026).
-  - Instagram, continued on 07/12 at 21:32 (new count): stopped after 22:44, 84 usernames, 794 answers (in `fabiotrad`).
-    Continued on 08/12 at 19:29: went through 4 rate-limit blocks, stopped after 09/12 00:22 (127 usernames,
-    1,164 answers, in `leandrograss`).
-  - Ads: `president_2026_round_1` and `governor_2026_round_1` done (see Implementation);
-    `senator_2026_round_1_elected_and_runners_up` not started.
+- **10/12/2026** — Fetch everything (step 14).
+  - Instagram `governor_2026_round_1`: stopped on 04/12, 06/12, 07/12, 09/12 at 00:22 and 09/12 at 21:20 (161 of
+    249 usernames, 1,459 answers, in `patrus_ananias`). Not running on 10/12.
+  - Instagram still to fetch (declared usernames): `president_2026_round_1` 42, `senator_` 145, `federal_deputy_`
+    621, `state_deputy_` 1,145, `district_deputy_2026_round_1_elected_and_runners_up` 30.
+  - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
+    Implementation); the deputy samples and the round-1 name searches not started. Amapá's deputies still have no
+    votes in `votes_by_municipality_zone` (TSE files of 01/12).
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
   search ~500,000 ads (~8 h).
 - **03/12/2026** — Instagram rate limit measured: about 70 calls/hour (bursts of 59–75 calls, then blocked for 60 min).
@@ -35,6 +35,19 @@
 
 ## Implementation
 
+- **10/12/2026** — Engine and site design, stages 1–4 of 4 (brainstorm → mental model → architecture decisions →
+  new roadmap). No code.
+  - Stage 1: new `docs/ENGINE_BRAINSTORM.md`. Stemmer `rust-stemmers`: go.
+  - Stage 2: new `docs/ENGINE_MODEL.md`. Hybrid (process and write offline, show with a WASM module); unit: the
+    candidate; items: posts and ads; one-day steps; estimates only for views at a day (growth curve).
+  - Stage 3 (10/12/2026): decisions in `docs/ENGINE_MODEL.md` §5: growth curve from published measurements
+    (Lomax, α = 0.5, τ = 1.17 h) for views, likes and comments; timeline ends per candidate; JSON; WASM toolchain
+    allowed; spending per theme; each distinct text stored once per candidate file.
+  - Stage 4 (10/12/2026): steps 12 (process: 12a–12f) and 13 (write and show: 13a–13f) rewritten in
+    `docs/ROADMAP.md`.
+- **09/12/2026** — Ads `senator_2026_round_1_elected_and_runners_up` fetched (step 14), finished 09/12 19:39:
+  `data/raw/meta/ads/senator_2026_round_1_elected_and_runners_up/`, 1,852 answers, 91,872 ads (80,667 kept in
+  `meta/ads` under this sample; the rest repeated or already in another sample); 54,843 linked to a candidate.
 - **08/12/2026** — Ads `governor_2026_round_1` fetched (step 14), 07/12 21:30 – 08/12 19:39 with a stop at 23:00:
   `data/raw/meta/ads/governor_2026_round_1/`, 2,011 answers (10 requests), 99,889 ads from 99 pages; 66,210 linked
   to a candidate. Of the 33,679 not linked, 32,340 started before 2026-08-16 (disclaimer without the campaign).
