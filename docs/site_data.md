@@ -1,0 +1,319 @@
+# Site data: the contract between the engine and the page (step 12a)
+
+Written 2026-12-10. The files the engine (`correlation-engine`, step 12) writes for the site, and that the page
+(JS shell and WASM module, step 13) reads. Design: `docs/ENGINE_MODEL.md`.
+
+**Who writes them:** the engine, in one run, for every candidate (`just` command, step 13a); never by hand.
+`build-site` copies them into `data/site/` with the other site files and their hashes. This document is the only
+hand-written part: the engine follows it, and a test checks a generated file against the examples below.
+
+## 1. Rules for every file
+
+- **`version`:** every file starts with `"version": 1`. The page refuses a file whose version it doesn't know
+  (it shows an error, never wrong numbers). A change that breaks the page raises the version, here and in both
+  programs together.
+- **Names:** keys in English, `snake_case`, whole words (like the tables). Values shown to visitors (names,
+  labels, texts) are in Portuguese, as in the sources.
+- **Dates:** a day is `"YYYY-MM-DD"`; a moment is UTC, `"YYYY-MM-DDTHH:MM:SSZ"`.
+- **Money:** Meta's ranges in whole reais (`[lower, upper]`, as Meta gives them); the TSE's exact amounts in
+  centavos (whole numbers, never floats).
+- **Ids:** `candidate_id` (TSE) and `ibge_municipality_code` are numbers. **Meta ids (posts, ads) are strings:**
+  they can pass 2^53, where JavaScript numbers lose digits.
+- **Municipalities:** always by `ibge_municipality_code`, the code the map tiles use (`promoteId`).
+- **Value kinds:** every number is **exact**, a **range** (`[lower, upper]`, never a midpoint), or **derived**
+  (computed by the engine from exact values or ranges, rule in this file). **Estimates** (counts at a day) are
+  never stored: the page computes them from the fetch-day counts and the curve (§6).
+- **Missing:** a field that can be missing is `null`, never left out, so the shape is always the same. Each
+  table below says which.
+- **Privacy** (security #11, rule #12.7):
+  - no CPF, voter id, e-mail, birth date, race or marital status (they never reach `data/processed`);
+  - texts are already cut, with `@mentions` removed (decided 2026-11-26; cut length: §8);
+  - the name or disclaimer of a page **not linked to a candidate** is never written;
+  - links are built by the engine from validated parts only (`https://www.instagram.com/...` permalinks);
+  - the page sets every text with `textContent`.
+
+## 2. The files
+
+| File | One per | Loaded |
+|---|---|---|
+| `search.json` | site | when the page opens |
+| `maps/<office>_round_<n>.json` | office and round | when the office filter changes |
+| `candidates/<candidate_id>.json` | candidate (21,017) | when a candidate is chosen |
+| `themes.json` | site | with the first candidate (cards and graph view) |
+| `settings.json` | site | when the page opens |
+
+All under `data/site/`. Offices (`<office>`): `president`, `governor`, `senator`, `federal_deputy`,
+`state_deputy`, `district_deputy`.
+
+## 3. `search.json`
+
+Every candidate of 2026, for the search box and for names on the map.
+
+```json
+{
+  "version": 1,
+  "candidates": [
+    {
+      "candidate_id": 280002542548,
+      "ballot_name": "LULA",
+      "name": "LUIZ INÁCIO LULA DA SILVA",
+      "office": "president",
+      "state_abbreviation": "BR",
+      "party_abbreviation": "PT",
+      "result": "elected",
+      "search_key": "lula luiz inacio lula da silva"
+    }
+  ]
+}
+```
+
+| Field | Kind | Notes |
+|---|---|---|
+| `name` | exact | `social_name` when the candidate has one, else `candidate_name` |
+| `state_abbreviation` | exact | the electoral unit: a state, `DF`, or `BR` |
+| `result` | exact | the final result: `elected`, `not_elected`, or `null` (no result yet: Amapá's deputies) |
+| `search_key` | derived | ballot name and name, lowercase, accents folded: the page folds the typed text the same way |
+
+## 4. `maps/<office>_round_<n>.json`
+
+What the map shows with no candidate chosen. Names come from `search.json` by `candidate_id`.
+
+```json
+{
+  "version": 1,
+  "office": "federal_deputy",
+  "round_number": 1,
+  "states": {
+    "SP": { "elected": [280001607830, 280001612345], "valid_votes": 24515022 }
+  },
+  "municipalities": {
+    "3550308": { "most_voted": 280001607830, "most_voted_votes": 412003, "valid_votes": 6120450 }
+  }
+}
+```
+
+| Field | Kind | Notes |
+|---|---|---|
+| `states.<uf>.elected` | exact | the elected of that state (president: under `BR`), most voted first; empty when there are no results yet |
+| `valid_votes` | exact | valid nominal votes for the office in that state or municipality |
+| `municipalities.<code>.most_voted` | exact | the candidate with most valid votes there (ties: lower `candidate_id`) |
+
+## 5. `candidates/<candidate_id>.json`
+
+Everything the cards and the timeline need for one candidate. A candidate without Instagram or ads still has a
+file: `accounts`, `texts` and `items` are empty, `spending` is `null`.
+
+```json
+{
+  "version": 1,
+  "candidate_id": 280002542548,
+  "timeline_start": "2026-01-01",
+  "timeline_end": "2026-10-24",
+  "card": {
+    "ballot_name": "LULA",
+    "office": "president",
+    "state_abbreviation": "BR",
+    "party_abbreviation": "PT",
+    "result": "elected",
+    "rounds": [
+      { "round_number": 1, "votes": 58123456, "valid_votes_share": 0.481 },
+      { "round_number": 2, "votes": 64056078, "valid_votes_share": 0.518 }
+    ]
+  },
+  "votes_by_municipality": {
+    "1": { "1100015": [4029, 14214] },
+    "2": { "1100015": [4029, 14214] }
+  },
+  "demography": {
+    "votes_by_major_region": { "Nordeste": 21000345 },
+    "top_municipalities": [ { "ibge_municipality_code": 3550308, "votes": 3200450, "share": 0.52 } ],
+    "census_relations": [
+      { "variable": "evangelical_share", "correlation": -0.41, "municipalities": 5570 }
+    ]
+  },
+  "spending": {
+    "meta_reais": [12000000, 15500000],
+    "meta_reais_by_state": { "SP": [2400000, 3100000] },
+    "meta_reais_by_theme": { "workers": [3100000, 4000000] },
+    "tse_boosting_cents": 2001234567,
+    "meta_audience": { "female_25-34": [0.181, 0.187], "male_25-34": [0.172, 0.176] }
+  },
+  "accounts": [
+    { "username": "lulaoficial", "followers_count": 13500000, "fetched_date": "2026-11-27", "visible": true }
+  ],
+  "texts": [ "Brasil do lado certo...", "Hoje em Recife..." ],
+  "items": [
+    {
+      "kind": "post",
+      "post_id": "18012345678901234",
+      "account": 0,
+      "uploaded_at": "2026-09-12T18:55:36Z",
+      "format": "reel",
+      "carousel_item_count": null,
+      "fetched_date": "2026-11-27",
+      "views": 1830000,
+      "likes": 210000,
+      "comments": 9100,
+      "themes": ["workers"],
+      "terms": [12, 40],
+      "text": 1,
+      "permalink": "https://www.instagram.com/reel/AbCdEf/"
+    },
+    {
+      "kind": "ad",
+      "ad_id": "1234567890123456",
+      "delivery_start": "2026-09-01",
+      "delivery_stop": "2026-09-10",
+      "spend_reais": [1000, 1499],
+      "impressions": [100000, 124999],
+      "platforms": ["facebook", "instagram"],
+      "link_method": "disclaimer",
+      "themes": ["workers"],
+      "terms": [12],
+      "text": 0
+    }
+  ]
+}
+```
+
+### `card`
+
+| Field | Kind | Notes |
+|---|---|---|
+| `rounds[].votes` | exact | valid nominal votes, summed over every zone |
+| `rounds[].valid_votes_share` | derived | `votes` ÷ the office's valid votes in the candidate's state (`BR` for president) |
+
+### `votes_by_municipality`
+
+Per round (`"1"`, `"2"`), per municipality: `[candidate's votes, valid votes for the office there]`, both exact;
+the page computes the share. Municipalities with no votes for the candidate are left out (deputies: most of
+them).
+
+### `demography` (derived; the card says *places*, never *people*)
+
+| Field | Kind | Notes |
+|---|---|---|
+| `votes_by_major_region` | exact | votes summed per IBGE major region (last round) |
+| `top_municipalities` | exact / derived | the 10 municipalities with most votes; `share` = votes ÷ valid votes there |
+| `census_relations` | derived | per variable (below): the correlation between the candidate's vote share and the variable, weighted by voters, over every municipality of the candidate's race (`municipalities`; a municipality without votes for them counts as 0%). Left out (empty list) when the race has fewer than **30 municipalities** (decided 2026-12-10: DF 1, RR 15, AP 16 and AC 22 are left out) |
+
+Variables (decided 2026-12-10: all of them), per municipality: from the census (`census_municipalities`), the
+shares of Catholic, evangelical, spiritist, Umbanda/Candomblé, other religions and no religion (of people 15 or
+older), the urban share, the literacy rate, the mean and median household income per person; from the electorate
+profile (`electorate_profile`), the shares of each age band, of women, and of each schooling level. **Weighted by
+voters:** a municipality with 1 million voters counts more than one with 3,000, so small towns don't decide the
+result.
+
+### `spending` (`null` with no ads and no TSE boosting)
+
+| Field | Kind | Notes |
+|---|---|---|
+| `meta_reais` | range | sum of the lower bounds, sum of the upper bounds, of the candidate's own ads (§5 items) |
+| `meta_reais_by_state` | range, derived | each ad's range × its `impression_share` in the state, summed |
+| `meta_reais_by_theme` | range, derived | the range of the ads having the theme, summed (an ad with two themes counts in both: the shares don't add up to the total) |
+| `tse_boosting_cents` | exact | contracted "impulsionamento" expenses (category 20420000) declared to the TSE; `null` when none |
+| `meta_audience` | range, derived | who saw the candidate's own ads, per `<gender>_<age band>` (Meta's `ad_demographics`): the share of the views, as `[lower, upper]`. Computed twice, weighting each ad's share by its lowest impressions, then by its highest; the two results, smaller first (decided 2026-12-10). `null` with no ads. Mentions never count |
+
+### `accounts`
+
+The candidate's declared Instagram usernames that were fetched. `followers_count` is a snapshot on
+`fetched_date` (exact, that day only); `null` when not visible.
+
+### `texts`
+
+Each distinct text once (decision 6, `docs/ENGINE_MODEL.md` §5); items point to it by position. Already cut,
+`@mentions` removed.
+
+### `items`
+
+Posts, ads and mentions, sorted by date (`uploaded_at`, or `delivery_start` for ads and mentions). More kinds may come later; the page
+ignores a `kind` it doesn't know.
+
+**Post** (`kind: "post"`):
+
+| Field | Kind | Notes |
+|---|---|---|
+| `account` | exact | position in `accounts` |
+| `format` | exact | `reel`, `image`, `carousel` (from `media_type` and `media_product_type`) |
+| `carousel_item_count` | exact | `null` unless a carousel |
+| `views` | exact on `fetched_date` | `null` for images and carousels (Meta sends it only for some posts) |
+| `likes` | exact on `fetched_date` | `null` when the account hides likes |
+| `comments` | exact on `fetched_date` | |
+| `themes` | derived | theme keys of `themes.json` found in the caption |
+| `terms` | derived | positions of the matched terms in `themes.json` `terms` (the graph view) |
+| `text` | | position in `texts`; `null` without a caption |
+| `permalink` | exact | only `https://www.instagram.com/` links (checked by the ingest, step 11a) |
+
+**Ad** (`kind: "ad"`): only the candidate's own ads (linked by their disclaimer or by the candidate's own
+page; never ads of shared pages, never name-search mentions).
+
+| Field | Kind | Notes |
+|---|---|---|
+| `delivery_stop` | exact | `null` while running; the page then uses the fetch day |
+| `spend_reais`, `impressions` | range | as Meta gives them; spend estimated in reais for other currencies is shown as such (`spend_lower_reais_estimated`) |
+| `link_method` | exact | how the ad was tied to the candidate: the `meta/ads` values (`campaign_cnpj`, `candidate_name`, `candidate_name_ignoring_spaces`, `candidate_name_and_office`), or `own_page` (new, step 12b) |
+| `themes`, `terms`, `text` | | as for posts (ad texts: bodies, titles, descriptions joined) |
+
+**Mention** (`kind: "mention"`, decided 2026-12-10): an ad found by searching the candidate's name (step 11c) that
+isn't one of their own ads: for or against them, by anyone. Never counted in `spending`.
+
+| Field | Kind | Notes |
+|---|---|---|
+| `ad_id`, `delivery_start`, `delivery_stop`, `spend_reais`, `impressions`, `platforms` | as for ads | |
+| `search_terms` | exact | the name that found it (`LULA`) |
+| `by_candidate_id` | exact | the candidate whose page ran it (a deputy's ad naming Lula), or `null`: the page isn't linked to a candidate, and **its name is never written** (security #11) |
+| `name_in_text` | exact | `true` when the name is in the ad's text; `false` when Meta found it elsewhere (image, video: 42% of `LULA`'s) |
+| `themes`, `terms`, `text` | | as for ads; `text` is `null` when the ad has none |
+
+Dropped: hits where the name only appears inside another candidate's name (`CADU DE LULA` in `LULA`, step 12b).
+
+## 6. `settings.json`
+
+```json
+{
+  "version": 1,
+  "growth_curve": { "alpha": 0.5, "tau_hours": 1.17 },
+  "periods": {
+    "before_campaign": ["2026-01-01", "2026-08-15"],
+    "campaign_round_1": ["2026-08-16", "2026-10-03"],
+    "between_rounds": ["2026-10-05", "2026-10-24"]
+  },
+  "elections": { "round_1": "2026-10-04", "round_2": "2026-10-25" },
+  "data_dates": { "tse": "2026-12-01", "meta_ads": "2026-12-09", "instagram": "2026-12-09" }
+}
+```
+
+The page computes a post's views, likes and comments at the end of a day *d* (`docs/ENGINE_MODEL.md` §4):
+
+```
+count(d) = count × F(age at the end of d) / F(age on fetched_date),   F(a) = 1 − (1 + a / tau_hours)^(−alpha)
+```
+
+`data_dates` is shown in the page footer ("data up to...").
+
+## 7. `themes.json`
+
+What the site shows behind every theme and bubble, from `config/themes.toml` (the lists are public: CORRELATIONS
+§2.1).
+
+```json
+{
+  "version": 1,
+  "themes": { "workers": { "label": "Trabalhadores", "description": "..." } },
+  "bubbles": { "leftist": { "label": "Esquerda", "description": "..." } },
+  "terms": [
+    { "term": "salário mínimo", "themes": ["workers"], "bubble": "populist" }
+  ]
+}
+```
+
+`terms` positions are what items' `terms` point to. `bubble` is `unlabeled` or `ambiguous` when not classified.
+
+## 8. Open points (decided while building the engine, then written here)
+
+1. **Cut length** of texts (step 13a), and what else is removed (phone numbers, e-mails, links).
+2. ~~`census_relations`~~: decided 2026-12-10, all variables, weighted by voters, minimum 30 municipalities (§5).
+3. ~~Ad audiences~~: decided 2026-12-10, `spending.meta_audience`, weighted by the lowest and highest impressions (§5).
+4. ~~Mentions~~: decided 2026-12-10, an item kind of their own (§5).
+5. **An Ad Library link per ad** (`https://www.facebook.com/ads/library/?id=<ad_id>`, built from the numeric id):
+   useful, but a link to a third-party page; to decide with step 13d.

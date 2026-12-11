@@ -204,9 +204,11 @@ Consequences for the model:
 - [ ] **12. Engine: process** (new crate `correlation-engine`, offline, no network; design in
   `docs/ENGINE_MODEL.md`, options in `docs/ENGINE_BRAINSTORM.md`, elements in `docs/CORRELATIONS.md`). Rewritten
   2026-12-10. Each rule is tried first in DuckDB (`tools/sql/`), then written in Rust with tests.
-  - [ ] 12a. **The contract first:** the JSON files the engine writes and the page reads, with an example of each
+  - [x] 12a. **The contract first:** the JSON files the engine writes and the page reads, with an example of each
     and a `version` field: one file per candidate, map files per office, the search index, the curve's α and τ.
     In a new `docs/site_data.md`. Texts: each distinct text once per candidate file, items point to it by number.
+    **Written (2026-12-10):** `docs/site_data.md`, version 1: `search.json`, `maps/<office>_round_<n>.json`,
+    `candidates/<candidate_id>.json`, `settings.json`, `themes.json`; 5 open points in its §8.
   - [ ] 12b. **Links:** each ad to its candidate (disclaimer; or the candidate's own page, which also takes the
     ~61,000 pre-campaign ads without "2026" in the disclaimer; shared pages flagged, never credited). Name-search
     ads as **mentions**, never the candidate's own; a hit is dropped when the name only appears inside another

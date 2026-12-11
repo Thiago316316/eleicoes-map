@@ -35,6 +35,15 @@
 
 ## Implementation
 
+- **10/12/2026** — Site data contract (step 12a): new `docs/site_data.md`, version 1. Files `search.json`,
+  `maps/<office>_round_<n>.json`, `candidates/<candidate_id>.json`, `settings.json`, `themes.json` under
+  `data/site/`; rules for dates, money (reais ranges, TSE centavos), ids (Meta ids as strings), value kinds, privacy;
+  5 open points (§8).
+  - Same day: `census_relations` uses every census and electorate variable, weighted by voters, over every
+    municipality of the race; mentions (name-search ads) are an item kind of their own (`kind: "mention"`,
+    `by_candidate_id`, `name_in_text`); a race needs 30 municipalities for `census_relations` (DF, RR, AP and AC
+    are left out); new `spending.meta_audience`, who saw the ads per gender and age band, as a range weighted by
+    each ad's lowest and highest impressions.
 - **10/12/2026** — Engine and site design, stages 1–4 of 4 (brainstorm → mental model → architecture decisions →
   new roadmap). No code.
   - Stage 1: new `docs/ENGINE_BRAINSTORM.md`. Stemmer `rust-stemmers`: go.
