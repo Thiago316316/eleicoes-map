@@ -32,7 +32,8 @@ tables:
 
 # Views: social_links, instagram_usernames, candidates, votes, electorate_profile, census_municipalities, municipality_codes, municipalities,
 # campaign_expenses, campaign_expense_payments, candidate_advertisers, candidate_advertiser_spend_by_state,
-# ads, ad_delivery_by_region, ad_demographics, ad_texts, ad_name_search_results, instagram_accounts, instagram_posts.
+# ads, ad_delivery_by_region, ad_demographics, ad_texts, ad_name_search_results, instagram_accounts, instagram_posts,
+# candidate_own_ads, candidate_mentions.
 # Columns and types of a view (list in tools/sql/views.sql).
 schema $view:
     {{ duckdb_with_views }} -c "DESCRIBE FROM query_table(getenv('view'))"
@@ -76,3 +77,8 @@ sql $query:
 # Interactive DuckDB with the views ready (.quit to leave).
 shell:
     duckdb -init tools/sql/views.sql
+
+# Step 12b tried in SQL: own ads per link method, unlinked ads, and the name search hits kept as mentions.
+# The engine (`just link-ads`) is the reference; this query checks it from another side.
+links:
+    {{ duckdb_with_views }} -c ".read tools/sql/q/links.sql"

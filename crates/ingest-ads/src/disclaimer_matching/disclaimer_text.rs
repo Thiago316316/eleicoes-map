@@ -2,12 +2,13 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`normalize`]: uppercase, plain Latin letters, one space between words.
-//!    - [`fold_letter`]: an accented or Cyrillic capital → its plain Latin letter.
-//! 2. [`texts_after_election_year`]: the text after each `2026` (where the name should start).
-//! 3. [`cnpjs_in`]: every 14-digit number, read through a CNPJ's punctuation.
-//! 4. [`first_office_named`]: the first office written in a text.
-//! 5. [`office_at_start`]: the office a text without spaces starts with.
+//! 1. [`texts_after_election_year`]: the text after each `2026` (where the name should start).
+//! 2. [`cnpjs_in`]: every 14-digit number, read through a CNPJ's punctuation.
+//! 3. [`first_office_named`]: the first office written in a text.
+//! 4. [`office_at_start`]: the office a text without spaces starts with.
+//!
+//! The text is first normalized by `tables::name_text::normalize` (uppercase, plain Latin letters,
+//! one space between words), shared with the engine's name search (step 12b).
 
 /// The year a 2026 campaign disclaimer must name. Also keeps out the 2022 campaigns
 /// that the Report's "all dates" file still lists.
@@ -18,7 +19,7 @@ const CNPJ_DIGITS: usize = 14;
 const ELECTION_WORDS: &[&str] = &["ELEICAO", "ELEICOES"];
 
 /// The office as campaigns write it after the name, and the TSE office code
-/// (see `tables::tse::Candidate::office_code`). After [`normalize`], so no accents or hyphens.
+/// (see `tables::tse::Candidate::office_code`). After `normalize`, so no accents or hyphens.
 const OFFICE_WORDS: &[(&str, u8)] = &[
     ("VICE PRESIDENTE", 2),
     ("PRESIDENTE", 1),
@@ -59,58 +60,6 @@ pub(super) fn texts_after_election_year(normalized: &str) -> impl Iterator<Item 
             }
             Some(after)
         })
-}
-
-/// Uppercase, accents and Cyrillic look-alikes folded to plain Latin letters, and every
-/// run of other characters (spaces, `–`, `|`, `'`...) turned into one space.
-/// `"Eleição 2026 – D'Ávila"` -> `"ELEICAO 2026 D AVILA"`.
-pub(super) fn normalize(text: &str) -> String {
-    let mut normalized = String::with_capacity(text.len());
-    let mut separator_pending = false;
-    for character in text.chars().flat_map(char::to_uppercase).map(fold_letter) {
-        if character.is_ascii_alphanumeric() {
-            if separator_pending && !normalized.is_empty() {
-                normalized.push(' ');
-            }
-            separator_pending = false;
-            normalized.push(character);
-        } else {
-            separator_pending = true;
-        }
-    }
-    normalized
-}
-
-/// An uppercase letter to its plain Latin form. Only the letters seen in Portuguese
-/// names, plus the Cyrillic capitals drawn the same as a Latin one.
-fn fold_letter(character: char) -> char {
-    match character {
-        'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => 'A',
-        'Ç' => 'C',
-        'É' | 'È' | 'Ê' | 'Ë' => 'E',
-        'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
-        'Ñ' => 'N',
-        'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' => 'O',
-        'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
-        'Ý' => 'Y',
-        // Cyrillic: А В Е Ѕ І Ј К М Н О Р С Т Х У.
-        'А' => 'A',
-        'В' => 'B',
-        'Е' => 'E',
-        'Ѕ' => 'S',
-        'І' => 'I',
-        'Ј' => 'J',
-        'К' => 'K',
-        'М' => 'M',
-        'Н' => 'H',
-        'О' => 'O',
-        'Р' => 'P',
-        'С' => 'C',
-        'Т' => 'T',
-        'Х' => 'X',
-        'У' => 'Y',
-        other => other,
-    }
 }
 
 /// Every 14-digit number in the text, reading through the `.`, `/` and `-` of a
@@ -160,17 +109,6 @@ pub(super) fn office_at_start(text_without_spaces: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn normalize_folds_accents_cyrillic_and_separators() {
-        assert_eq!(
-            normalize("Eleição 2026 – D'Ávila | CNPJ"),
-            "ELEICAO 2026 D AVILA CNPJ"
-        );
-        // Cyrillic А (U+0410) and О (U+041E) in "ELEICАО".
-        assert_eq!(normalize("ELEIC\u{410}\u{41E} 2026"), "ELEICAO 2026");
-        assert_eq!(normalize("  [DEPUTADO]  "), "DEPUTADO");
-    }
 
     #[test]
     fn cnpjs_are_read_through_their_punctuation() {

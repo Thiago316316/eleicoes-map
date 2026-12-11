@@ -293,6 +293,35 @@ Empty until a name search was fetched.
 | `candidate_id` | (our request) | The candidate whose name was searched; one row per (ad, candidate), so an ad naming both candidates has two |
 | `search_terms` | (our request) | The name as searched: the candidate's `ballot_name` (`LULA`, `FLAVIO BOLSONARO`) |
 
+## Engine tables (`data/processed/engine/`), built offline by `just link-ads` (step 12b)
+
+Made from the tables above by `correlation-engine`, never from the network. Ads are chosen by candidate here,
+never by `ads.sample`. Only ids: page names and disclaimers stay in `ads` (risk #11).
+
+### `candidate_own_ads_<year>` (view `candidate_own_ads`)
+
+The ads that are a candidate's own. Each ad at most once.
+
+| Column | Meaning |
+|---|---|
+| `ad_id` | Joins with `ads` |
+| `candidate_id` | Whose ad it is; joins with `candidates` |
+| `link_method` | How: the disclaimer (`campaign_cnpj`, `candidate_name`, `candidate_name_and_office`, `candidate_name_ignoring_spaces`, as in `ads.link_method`), or `own_page`: the disclaimer links to no one, but the page is linked to this candidate alone in `candidate_advertisers` (mostly pre-campaign ads). A page linked to several candidates gives its unlinked ads to no one |
+
+### `candidate_mentions_<year>` (view `candidate_mentions`)
+
+The name search hits (`ad_name_search_results`) that are not the named candidate's own ad. A hit is dropped when the
+name shows (texts, page name, disclaimer; whole words, accents and case folded) only inside another candidate's
+ballot name (`CADU DE LULA`, `LULA DA FONTE` for `LULA`). Never counted in the candidate's spending.
+
+| Column | Meaning |
+|---|---|
+| `ad_id` | Joins with `ads` |
+| `candidate_id` | The candidate named; one row per (ad, candidate) |
+| `search_terms` | The name that found the ad: the candidate's `ballot_name` |
+| `by_candidate_id` | The candidate whose own ad it is (a deputy's ad naming Lula); null when the page is linked to no candidate (its name is never shown) |
+| `name_in_text` | The name is in the ad's texts; false when Meta found it elsewhere (the image, the video) |
+
 ## IBGE table (`data/processed/ibge/`)
 
 ### `municipalities_<mesh year>` (view `municipalities`), from `BR_Municipios_<year>.dbf`

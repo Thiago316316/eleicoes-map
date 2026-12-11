@@ -6,9 +6,11 @@
 //!    - [`path`] (this file): `<root>/processed/<NAME>_<year>.parquet`.
 //! 2. [`sink`]: writes a table, one row at a time ([`ParquetSink`]).
 //! 3. [`read`]: reads it back ([`read_all`], [`read_batches`]).
-//! 4. The tables, one module per source: [`tse`], [`ibge`], [`meta`], [`instagram`].
+//! 4. The tables, one module per source: [`tse`], [`ibge`], [`meta`], [`instagram`], and
+//!    [`engine`] (what `correlation-engine` builds from them).
 //! 5. [`race_selection`]: which candidates of a race the fetches ask about (everyone, or the
 //!    elected and the runners-up).
+//! 6. [`name_text`]: names as the tables compare them (folded accents, one space between words).
 //!
 //! Each table is **one struct** that implements [`Table`]. The struct is the
 //! schema (see [`sink`]), and [`Table::NAME`] says where its file lives. So the
@@ -22,9 +24,11 @@
 //! let usernames: Vec<InstagramUsername> = tables::read_all(&root, 2026)?;
 //! ```
 
+pub mod engine;
 pub mod ibge;
 pub mod instagram;
 pub mod meta;
+pub mod name_text;
 pub mod race_selection;
 pub mod read;
 pub mod sink;

@@ -209,10 +209,15 @@ Consequences for the model:
     In a new `docs/site_data.md`. Texts: each distinct text once per candidate file, items point to it by number.
     **Written (2026-12-10):** `docs/site_data.md`, version 1: `search.json`, `maps/<office>_round_<n>.json`,
     `candidates/<candidate_id>.json`, `settings.json`, `themes.json`; 5 open points in its §8.
-  - [ ] 12b. **Links:** each ad to its candidate (disclaimer; or the candidate's own page, which also takes the
+  - [x] 12b. **Links:** each ad to its candidate (disclaimer; or the candidate's own page, which also takes the
     ~61,000 pre-campaign ads without "2026" in the disclaimer; shared pages flagged, never credited). Name-search
     ads as **mentions**, never the candidate's own; a hit is dropped when the name only appears inside another
     candidate's name (`CADU DE LULA` in `LULA`). Ads chosen by candidate and office, never by `sample`.
+    **Done (2026-12-10):** new crate `correlation-engine`, `just link-ads` → `engine/candidate_own_ads` and
+    `engine/candidate_mentions` (`docs/columns.md`); tried first in `tools/sql/q/links.sql` (`just check links`).
+    With the data of 2026-12-10: 316,492 own ads (90,556 by `own_page`; 1,248 on 14 shared pages go to no one);
+    159,818 mentions (109,754 by another candidate). Dropped as inside another name: `CADU DE LULA` 572,
+    `LULA DA FONTE` 209, `CINTHIA DE ALLYSON` 102... To run again after every fetch.
   - [ ] 12c. **Elements:** posts and ads → words (stemmed with `rust-stemmers`), themes and bubbles
     (`config/themes.toml`), hashtags, mentions, emojis, format.
   - [ ] 12d. **Per candidate:** the candidate card (won/lost, votes, office, party); the demography card (vote

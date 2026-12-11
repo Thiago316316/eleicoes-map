@@ -42,7 +42,8 @@ use std::collections::HashMap;
 
 use tables::meta::AdvertiserLinkMethod;
 
-use disclaimer_text::{cnpjs_in, first_office_named, normalize, office_at_start, texts_after_election_year};
+use disclaimer_text::{cnpjs_in, first_office_named, office_at_start, texts_after_election_year};
+use tables::name_text::normalize;
 
 mod disclaimer_text;
 

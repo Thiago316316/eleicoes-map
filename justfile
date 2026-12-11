@@ -44,6 +44,11 @@ ingest-census:
 ingest-instagram:
     cargo run --release -p ingest-ig
 
+# Step 12b: which ads are each candidate's own, and which only mention them -> data/processed/engine/.
+# Offline, from the tables (run after ingest-ads, ingest-tse and the fetches).
+link-ads:
+    cargo run --release -p correlation-engine
+
 # Step 9b: the sample race's ads from the Ad Library API -> data/raw/meta/ads/ (needs ingest-ads first).
 # Asks for the token (app eleicoes-map) and starts: paste it at the prompt, nothing shows.
 fetch-ads-sample:

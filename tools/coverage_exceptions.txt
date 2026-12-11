@@ -38,6 +38,7 @@ crates/ingest-ig/src/business_discovery.rs asker
 
 # `main` of each program.
 crates/build-site/src/main.rs main
+crates/correlation-engine/src/main.rs main
 crates/ingest-ads/src/main.rs main
 crates/ingest-census/src/main.rs main
 crates/ingest-ibge/src/main.rs main

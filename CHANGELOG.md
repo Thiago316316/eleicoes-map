@@ -17,13 +17,15 @@
 
 ## In progress
 
-- **10/12/2026** — Fetch everything (step 14).
-  - Instagram `governor_2026_round_1`: stopped on 04/12, 06/12, 07/12, 09/12 at 00:22 and 09/12 at 21:20 (161 of
-    249 usernames, 1,459 answers, in `patrus_ananias`). Not running on 10/12.
+- **11/12/2026** — Fetch everything (step 14).
+  - Instagram `governor_2026_round_1` done on 11/12 (249 usernames: 177 fetched, 102,757 posts; 72 not visible).
   - Instagram still to fetch (declared usernames): `president_2026_round_1` 42, `senator_` 145, `federal_deputy_`
     621, `state_deputy_` 1,145, `district_deputy_2026_round_1_elected_and_runners_up` 30.
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
-    Implementation); the deputy samples and the round-1 name searches not started. Amapá's deputies still have no
+    Implementation); `district_deputy_2026_round_1_elected_and_runners_up` (8,174 ads, 4,875 linked) and
+    `federal_deputy_2026_round_1_elected_and_runners_up` (11/12: 203,272 ads, 145,605 linked) done;
+    `state_deputy_` and the round-1 name searches not started. `just link-ads` on 11/12: 493,164 own ads
+    (`own_page` 141,400). Amapá's deputies still have no
     votes in `votes_by_municipality_zone` (TSE files of 01/12).
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
   search ~500,000 ads (~8 h).
@@ -35,6 +37,15 @@
 
 ## Implementation
 
+- **10/12/2026** — Links (step 12b): new crate `correlation-engine` and `just link-ads` → `engine/candidate_own_ads`
+  and `engine/candidate_mentions` (views `candidate_own_ads`, `candidate_mentions`; columns in `docs/columns.md`).
+  - `link_inputs::read_link_inputs`, `links::own_ads` (disclaimer link, else `own_page`), `links::mentions`
+    (`name_sighting`: whole words, accents folded, dropped when only inside another ballot name).
+  - New tables in `tables::engine`: `CandidateOwnAd`, `OwnAdLinkMethod`, `CandidateMention`.
+  - Tried first in `tools/sql/q/links.sql` (`just check links`).
+  - First run: 316,492 own ads (`own_page` 90,556; 1,248 on shared pages left to no one), 159,818 mentions
+    (109,754 by another candidate). Dropped inside another name: `CADU DE LULA` 572, `LULA DA FONTE` 209,
+    `CINTHIA DE ALLYSON` 102, `SAMANDA DE LULA` 56, `ALLYSON ELIAS` 49, `CARLOS LULA` 45, `DR CELIO LULA DO BEM`.
 - **10/12/2026** — Site data contract (step 12a): new `docs/site_data.md`, version 1. Files `search.json`,
   `maps/<office>_round_<n>.json`, `candidates/<candidate_id>.json`, `settings.json`, `themes.json` under
   `data/site/`; rules for dates, money (reais ranges, TSE centavos), ids (Meta ids as strings), value kinds, privacy;
@@ -181,6 +192,9 @@
 
 ## Alteration
 
+- **10/12/2026** — `normalize` moved from `ingest-ads` (`disclaimer_text.rs`) to `tables::name_text`, shared with
+  the engine; it now drops an accent written apart from its letter (U+0300–U+036F, `FLA\u{301}VIO` → `FLAVIO`)
+  instead of splitting the word. 24 disclaimers in `ads` have such accents: `just ingest-ads` may link a few more.
 - **07/12/2026** — Instagram rate limit: `MOST_RATE_LIMIT_WAITS` (8 × 15 min) now counts waits in a row; the
   count goes back to 0 after a page (`AccountFetch::ask_for_page` in
   `crates/ingest-ig/src/business_discovery/account_fetch.rs`). Before, it added up every wait of an account, so an
