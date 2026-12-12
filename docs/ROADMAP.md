@@ -213,13 +213,20 @@ Consequences for the model:
     ~61,000 pre-campaign ads without "2026" in the disclaimer; shared pages flagged, never credited). Name-search
     ads as **mentions**, never the candidate's own; a hit is dropped when the name only appears inside another
     candidate's name (`CADU DE LULA` in `LULA`). Ads chosen by candidate and office, never by `sample`.
-    **Done (2026-12-10):** new crate `correlation-engine`, `just link-ads` → `engine/candidate_own_ads` and
+    **Done (2026-12-10):** new crate `correlation-engine`, `just link-ads` (now `just engine`) → `engine/candidate_own_ads` and
     `engine/candidate_mentions` (`docs/columns.md`); tried first in `tools/sql/q/links.sql` (`just check links`).
     With the data of 2026-12-10: 316,492 own ads (90,556 by `own_page`; 1,248 on 14 shared pages go to no one);
     159,818 mentions (109,754 by another candidate). Dropped as inside another name: `CADU DE LULA` 572,
     `LULA DA FONTE` 209, `CINTHIA DE ALLYSON` 102... To run again after every fetch.
-  - [ ] 12c. **Elements:** posts and ads → words (stemmed with `rust-stemmers`), themes and bubbles
-    (`config/themes.toml`), hashtags, mentions, emojis, format.
+  - [x] 12c. **Elements:** posts and ads → words, themes and bubbles (`config/themes.toml`), hashtags, mentions,
+    emojis, format.
+    **Done (2026-12-11):** `just engine` (was `link-ads`) → `engine/item_elements` (`docs/columns.md`). **No
+    stemmer** (decided 2026-12-11): `rust-stemmers` joined derived words (`trabalhador` matched every `trabalho`:
+    231,210 text rows against 29,667 with the word; `milei` matched `mil`, `entregador` `entrega`). A word now
+    matches itself, its plural and its feminine (`elements::word_forms`). First run: 661,806 items (124,988
+    posts, 536,818 ads with texts); 370,230 have a theme term. Most found: `família` 66,602 items, `saúde`
+    61,566, `🇧🇷` 53,873, `fé` 34,576, `educação` 32,677, `trabalhador` 27,833. Seen for the lists:
+    `espírito santo` (12,713) is mostly the state, not the Holy Spirit.
   - [ ] 12d. **Per candidate:** the candidate card (won/lost, votes, office, party); the demography card (vote
     share per municipality against the census and electorate profile, said as places, never people); the
     Instagram/ads card (Meta spend ranges, the TSE's exact boosting spend, **spend per theme**); the items (posts
@@ -265,7 +272,8 @@ Consequences for the model:
 (step 13a). (Shared accounts: flagged, never credited to one candidate, step 12b.)
 
 **Decided (2026-11-26):** captions and ad texts are shown cut, with `@mentions` removed (full text only in `data/`);
-word roots through a stemmer library (`rust-stemmers`, step 12); a full chart library (ECharts or similar), with its
+word roots through a stemmer library (`rust-stemmers`, step 12; **replaced 2026-12-11** by plural and feminine
+forms, step 12c); a full chart library (ECharts or similar), with its
 weight measured, falling back to charts drawn at build time as SVG (`docs/CORRELATIONS.md` §4).
 
 ## To look at later

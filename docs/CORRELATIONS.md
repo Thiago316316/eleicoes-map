@@ -61,7 +61,7 @@ every post and ad into a list of elements, then counts them per candidate, day, 
 | Caption text | Business Discovery field `caption` | can fetch (decision #11: may name private people) |
 | Ad text | Ad Library fields `ad_creative_bodies`, `ad_creative_link_titles`, `..._descriptions` | can fetch |
 | Words | Normalize like the disclaimers: lowercase, fold accents (`católico` = `catolico`), split on non-letters | can derive |
-| Word roots | Portuguese stemming, so `evangélico`, `evangélicos` and `evangelização` share a root. Decided: a Portuguese stemmer crate (`rust-stemmers`, vendoring rules apply), not our own rules | can derive |
+| Word forms | A word matches itself, its plural and its feminine (`evangélico`, `evangélicos`, `evangélica`). A stemmer (`rust-stemmers`) was tried and dropped (2026-12-11): it joined derived words (`trabalhador` with `trabalho`, `milei` with `mil`) | have (step 12c) |
 | Themes | What a term is about: 22 curated word lists in `config/themes.toml` (religion, evangelical, democracy, workers, social programs, security...) | by hand |
 | Bubbles | Which political public a term engages: `bolsonarist`, `leftist`, `populist`, or `unlabeled` (same file, below) | by hand |
 | Multi-word terms | `direitos dos trabalhadores`, `salário mínimo`, `bolsa família`: matched as phrases, before single words | can derive |

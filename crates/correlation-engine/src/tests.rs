@@ -1,4 +1,5 @@
-//! Tests of `main.rs`: step 12b on a small data folder, from the tables to the two tables it writes.
+//! Tests of `main.rs`: steps 12b and 12c on a small data folder, from the tables and a themes file to
+//! the three tables they write.
 //!
 //! # What this file does, function by function
 //!
@@ -7,15 +8,34 @@
 //! 3. [`advertiser`]: one Report link of a page to a candidate.
 //! 4. [`ad_text`]: one ad text row.
 //! 5. [`lula_hit`]: an ad found by searching `LULA`.
-//! 6. [`example_data_folder`]: a temporary data folder with those tables.
+//! 6. [`post`]: one Instagram post row.
+//! 7. [`example_data_folder`]: a temporary data folder with those tables, and [`EXAMPLE_THEMES`].
+//! 8. [`run_example_engine`]: every step on that folder.
+//! 9. [`expected_item_elements`]: the rows step 12c must write for it.
+#![allow(clippy::disallowed_methods)] // tests write their themes file in a temporary folder
 
-use tables::engine::OwnAdLinkMethod;
+use tables::engine::{ItemKind, OwnAdLinkMethod};
+use tables::instagram::InstagramPost;
 use tables::meta::{
     AdNameSearchResult, AdText, AdTextKind, AdvertiserLinkMethod, CandidateAdvertiser, PoliticalAd,
 };
 use tables::tse::Candidate;
 
 use super::*;
+
+/// A small `config/themes.toml`.
+const EXAMPLE_THEMES: &str = r##"
+version = 2
+[bubbles.leftist]
+label = "Esquerda"
+description = "..."
+[themes.workers]
+label = "Trabalhadores"
+leftist = ["trabalhador", "salário mínimo"]
+[themes.religion]
+label = "Religião"
+unlabeled = ["🙏", "#deusacimadetodos"]
+"##;
 
 const LULA: u64 = 1;
 const CADU_DE_LULA: u64 = 2;
@@ -112,6 +132,30 @@ fn lula_hit(ad_id: u64) -> AdNameSearchResult {
     }
 }
 
+/// Post `post_id` of `lulaoficial`, of that media type and product type, with that caption.
+fn post(
+    post_id: u64,
+    (media_type, media_product_type): (&str, &str),
+    caption: Option<&str>,
+) -> InstagramPost {
+    InstagramPost {
+        post_id,
+        username: "lulaoficial".into(),
+        sample: "president_2026_round_1".into(),
+        published_at: "2026-09-12T18:55:36+0000".into(),
+        published_date: "2026-09-12".into(),
+        media_type: media_type.into(),
+        media_product_type: Some(media_product_type.into()),
+        like_count: Some(10),
+        comments_count: Some(1),
+        view_count: None,
+        caption: caption.map(str::to_owned),
+        permalink: None,
+        carousel_item_count: None,
+        carousel_media_types: None,
+    }
+}
+
 /// Lula's page (10) and Cadu's page (20); ad 1 is Lula's pre-campaign ad, ad 2 Cadu's, ad 3 a
 /// stranger's naming Lula.
 fn example_data_folder() -> tempfile::TempDir {
@@ -129,19 +173,35 @@ fn example_data_folder() -> tempfile::TempDir {
     write_table(&root, ELECTION_YEAR, &ads).unwrap();
     let texts = [
         ad_text(2, "Cadu de Lula, 13"),
-        ad_text(3, "Lula presidente"),
-        ad_text(9, "Lula"),
+        ad_text(3, "Lula, presidente dos trabalhadores 🇧🇷"),
+        ad_text(9, "Lula trabalhador"),
     ];
     write_table(&root, ELECTION_YEAR, &texts).unwrap();
     write_table(&root, ELECTION_YEAR, &[lula_hit(2), lula_hit(3)]).unwrap();
+    let caption = "Trabalhadoras e trabalhadores! Salários mínimos 🙏🏽 #DeusAcimaDeTodos @LulaOficial";
+    let posts = [
+        post(100, ("VIDEO", "REELS"), Some(caption)),
+        post(101, ("IMAGE", "FEED"), None),
+        post(102, ("CAROUSEL_ALBUM", "FEED"), None),
+        post(103, ("VIDEO", "FEED"), None),
+    ];
+    write_table(&root, ELECTION_YEAR, &posts).unwrap();
+    std::fs::write(root.join("themes.toml"), EXAMPLE_THEMES).unwrap();
     temporary_folder
+}
+
+/// [`run_engine`] on [`example_data_folder`]; returns the folder (kept until dropped) and its root.
+fn run_example_engine() -> (tempfile::TempDir, std::path::PathBuf, EngineCounts) {
+    let temporary_folder = example_data_folder();
+    let root = temporary_folder.path().canonicalize().unwrap();
+    let counts = run_engine(&root, ELECTION_YEAR, &root.join("themes.toml")).unwrap();
+    (temporary_folder, root, counts)
 }
 
 #[test]
 fn step_12b_writes_the_own_ads_and_the_mentions() {
-    let temporary_folder = example_data_folder();
-    let root = temporary_folder.path().canonicalize().unwrap();
-    assert_eq!(link_ads(&root, ELECTION_YEAR).unwrap(), (2, 1));
+    let (_temporary_folder, root, counts) = run_example_engine();
+    assert_eq!((counts.own_ads, counts.mentions), (2, 1));
     let own: Vec<CandidateOwnAd> = tables::read_all(&root, ELECTION_YEAR).unwrap();
     assert_eq!(
         own,
@@ -171,9 +231,71 @@ fn step_12b_writes_the_own_ads_and_the_mentions() {
     );
 }
 
+/// The rows step 12c writes for [`example_data_folder`], as (kind, id, element kind, element, count).
+fn expected_item_elements() -> Vec<(ItemKind, u64, ElementKind, &'static str, u32)> {
+    let mut expected = vec![
+        (ItemKind::Post, 100, ElementKind::Term, "#deusacimadetodos", 1),
+        (ItemKind::Post, 100, ElementKind::Term, "salário mínimo", 1),
+        (ItemKind::Post, 100, ElementKind::Term, "trabalhador", 2),
+        (ItemKind::Post, 100, ElementKind::Term, "🙏", 1),
+        (ItemKind::Post, 100, ElementKind::Theme, "religion", 1),
+        (ItemKind::Post, 100, ElementKind::Theme, "workers", 1),
+        (ItemKind::Post, 100, ElementKind::Hashtag, "#deusacimadetodos", 1),
+        (
+            ItemKind::Post,
+            100,
+            ElementKind::AccountMention,
+            "@lulaoficial",
+            1,
+        ),
+        (ItemKind::Post, 100, ElementKind::Emoji, "🙏", 1),
+        (ItemKind::Post, 100, ElementKind::Format, "reel", 1),
+        (ItemKind::Post, 101, ElementKind::Format, "image", 1),
+        (ItemKind::Post, 102, ElementKind::Format, "carousel", 1),
+        (ItemKind::Post, 103, ElementKind::Format, "video", 1),
+    ];
+    // Ad 9 is nobody's and no mention: not read. Ad 2 (Cadu's own) has no element.
+    expected.extend([
+        (ItemKind::PoliticalAd, 3, ElementKind::Term, "trabalhador", 1),
+        (ItemKind::PoliticalAd, 3, ElementKind::Theme, "workers", 1),
+        (ItemKind::PoliticalAd, 3, ElementKind::Emoji, "🇧🇷", 1),
+    ]);
+    expected
+}
+
 #[test]
-fn a_missing_table_stops_the_run() {
+fn step_12c_writes_the_elements_of_posts_and_chosen_ads() {
+    let (_temporary_folder, root, counts) = run_example_engine();
+    let rows: Vec<ItemElement> = tables::read_all(&root, ELECTION_YEAR).unwrap();
+    assert_eq!(counts.item_elements, rows.len());
+    let summary: Vec<(ItemKind, u64, ElementKind, &str, u32)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.item_kind,
+                row.item_id,
+                row.element_kind,
+                row.element.as_str(),
+                row.occurrences,
+            )
+        })
+        .collect();
+    assert_eq!(summary, expected_item_elements());
+}
+
+#[test]
+fn the_project_themes_file_reads_and_passes_its_checks() {
+    let terms = theme_lists::read_theme_lists(&themes_file()).unwrap();
+    assert!(terms.len() > 100);
+    assert!(terms.iter().any(|term| term.term == "salário mínimo"));
+}
+
+#[test]
+fn a_missing_table_or_themes_file_stops_the_run() {
     let temporary_folder = tempfile::tempdir().unwrap();
     let root = temporary_folder.path().canonicalize().unwrap();
-    assert!(link_ads(&root, ELECTION_YEAR).is_err());
+    assert!(run_engine(&root, ELECTION_YEAR, &themes_file()).is_err());
+    let example = example_data_folder();
+    let example_root = example.path().canonicalize().unwrap();
+    assert!(run_engine(&example_root, ELECTION_YEAR, &example_root.join("missing.toml")).is_err());
 }

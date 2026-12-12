@@ -44,9 +44,10 @@ ingest-census:
 ingest-instagram:
     cargo run --release -p ingest-ig
 
-# Step 12b: which ads are each candidate's own, and which only mention them -> data/processed/engine/.
-# Offline, from the tables (run after ingest-ads, ingest-tse and the fetches).
-link-ads:
+# The engine's steps, offline, from the tables and config/themes.toml -> data/processed/engine/ (run after
+# ingest-ads, ingest-instagram and the fetches): 12b, which ads are each candidate's own and which only
+# mention them; 12c, what each post and ad has (theme terms, themes, hashtags, @accounts, emojis, format).
+engine:
     cargo run --release -p correlation-engine
 
 # Step 9b: the sample race's ads from the Ad Library API -> data/raw/meta/ads/ (needs ingest-ads first).

@@ -13,11 +13,13 @@
 #
 # How the engine reads a term (step 12):
 # - Case and accents don't matter: "Fé", "fe" and "FÉ" are the same term.
-# - One word is reduced to its root with the Portuguese stemmer, so write it once, in any form:
-#   "evangélico" also matches "evangélicos", "evangélica", "evangélicas".
+# - One word matches itself, its plural and its feminine, so write it once: "evangélico" also matches
+#   "evangélicos", "evangélica", "evangélicas"; "ações" matches "ação"; "trabalhadoras" matches
+#   "trabalhador". Derived words don't: "trabalhador" doesn't match "trabalho" (no stemmer, decided
+#   2026-12-11). A word written in the feminine ("evangélica") matches only the feminine forms.
 # - A term with spaces is a phrase: matched word by word, in order ("salário mínimo").
 #   Phrases are matched before single words.
-# - "#tag" matches that hashtag only; an emoji matches that emoji.
+# - "#tag" matches that hashtag only; an emoji matches that emoji, with any skin tone.
 # - A term can be in several themes ("creche": women and education), but it has ONE bubble in the whole
 #   file. The engine stops if the same term gets two bubbles.
 #

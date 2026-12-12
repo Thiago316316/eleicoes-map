@@ -10,7 +10,8 @@ Started 2026-12-09. No code in this phase. The order is:
 
 Decided already (kept here so the brainstorm doesn't reopen them):
 
-- **Stemmer: go** (2026-12-09). `rust-stemmers` (Portuguese), under the vendoring rules.
+- **Stemmer: go** (2026-12-09). `rust-stemmers` (Portuguese), under the vendoring rules. **Dropped 2026-12-11**
+  (step 12c): it joined derived words; terms match their plural and feminine forms instead.
 - **Parked, not needed before the engine:** the corruption labels in `config/themes.toml`, `config/events.toml`,
   the chart library, the 114 unlabeled terms. They are data or presentation; the engine reads them as input.
 

@@ -28,6 +28,8 @@ shapefile = "0.9.0"
 serde_arrow = { version = "0.15.1", features = ["arrow-60"] }
 sha2 = "0.11.1"
 tempfile = "3.27.0"
+# Reads the hand-written lists in config/ (themes.toml)
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
 ureq = "3.5.1"
 # TSE ZIPs use plain Deflate; skip the other codecs (bzip2, zstd, aes...) to keep builds small
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }

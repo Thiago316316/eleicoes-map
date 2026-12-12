@@ -6,12 +6,17 @@
 //! 1. [`CandidateOwnAd`]: an ad that is a candidate's own (step 12b).
 //!    - [`OwnAdLinkMethod`]: how the ad was linked to the candidate.
 //! 2. [`CandidateMention`]: an ad that names a candidate without being theirs (step 12b).
+//! 3. [`ItemElement`]: something a post or an ad has: a theme term, a theme, a hashtag... (step 12c).
+//!    - [`ItemKind`]: post or ad.
+//!    - [`ElementKind`]: which kind of element.
 //!
 //! Ads are chosen here by candidate, never by `sample`: an ad found by two samples is kept once in
 //! `ads`, under the first sample in name order (`docs/site_data.md` §5).
 //!
 //! Privacy (risk #11): a mention can come from a private person's page. These tables keep only ids;
-//! the page's name and disclaimer stay in `ads`, in `data/`, and never reach the site.
+//! the page's name and disclaimer stay in `ads`, in `data/`, and never reach the site. The tagged
+//! accounts of [`ElementKind::AccountMention`] can be private people too: they stay in `data/`, and the
+//! site shows texts with `@mentions` removed (step 13a).
 
 use serde::{Deserialize, Serialize};
 
@@ -83,4 +88,54 @@ pub struct CandidateMention {
 
 impl Table for CandidateMention {
     const NAME: &'static str = "engine/candidate_mentions";
+}
+
+/// Whether an item is an Instagram post or an ad. Stored as `post` or `ad`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    /// A post of `instagram/posts` (`item_id` = `post_id`).
+    Post,
+    /// An ad of `meta/ads` (`item_id` = `ad_id`). Named after its table's row, [`crate::meta::PoliticalAd`]
+    /// (a two-letter name is refused by the lints); stored as `ad`.
+    #[serde(rename = "ad")]
+    PoliticalAd,
+}
+
+/// Which kind of element a row is. Stored as `term`, `theme`, `hashtag`, `account_mention`, `emoji` or
+/// `format`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElementKind {
+    /// A term of `config/themes.toml`, as written there (`salário mínimo`).
+    Term,
+    /// A theme key of `config/themes.toml` (`workers`): the item has at least one of its terms.
+    Theme,
+    /// A hashtag, lowercase, accents folded (`#brasilacimadetudo`).
+    Hashtag,
+    /// A tagged account, lowercase (`@lulaoficial`).
+    AccountMention,
+    /// An emoji (`🙏`, `🇧🇷`), without its variation selector and skin tone.
+    Emoji,
+    /// A post's format: `reel`, `image`, `carousel` or `video` (a feed video). Ads have none (the Ad
+    /// Library has no format field).
+    Format,
+}
+
+/// One row of `engine/item_elements_<year>.parquet` (step 12c): an element an item has, and how many
+/// times. Items: every post, and the ads that are a candidate's own or a mention (step 12b). Read
+/// from captions and ad texts (bodies, link titles, link descriptions, captions; each distinct text
+/// once).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemElement {
+    pub item_kind: ItemKind,
+    pub item_id: u64,
+    pub element_kind: ElementKind,
+    pub element: String,
+    /// Times found in the item's texts (1 for themes and formats).
+    pub occurrences: u32,
+}
+
+impl Table for ItemElement {
+    const NAME: &'static str = "engine/item_elements";
 }

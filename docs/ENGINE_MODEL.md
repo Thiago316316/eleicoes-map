@@ -47,7 +47,8 @@ Reads `data/processed/` and `config/`. Never the network.
 
 1. **Link:** each ad to its candidate (disclaimer, or the candidate's own page: brainstorm finding on pre-campaign
    ads); name-search ads as **mentions**, never as the candidate's own ads.
-2. **Elements:** each post and ad → words (stemmed), themes, bubbles, hashtags, mentions, emojis, format.
+2. **Elements:** each post and ad → words (with plural and feminine forms), themes, bubbles, hashtags, mentions,
+   emojis, format.
 3. **Curves:** for each post with a view count, what the estimate needs (see §4).
 4. **Per candidate:** the card numbers (votes, won/lost, demography against the census), the items, the votes
    per municipality.

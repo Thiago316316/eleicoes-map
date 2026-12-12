@@ -24,7 +24,7 @@
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
     Implementation); `district_deputy_2026_round_1_elected_and_runners_up` (8,174 ads, 4,875 linked) and
     `federal_deputy_2026_round_1_elected_and_runners_up` (11/12: 203,272 ads, 145,605 linked) done;
-    `state_deputy_` and the round-1 name searches not started. `just link-ads` on 11/12: 493,164 own ads
+    `state_deputy_` and the round-1 name searches not started. `just engine` on 11/12: 493,164 own ads
     (`own_page` 141,400). Amapá's deputies still have no
     votes in `votes_by_municipality_zone` (TSE files of 01/12).
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
@@ -37,6 +37,16 @@
 
 ## Implementation
 
+- **11/12/2026** — Elements (step 12c): `just engine` also writes `engine/item_elements` (view `item_elements`;
+  columns in `docs/columns.md`): theme terms, themes, hashtags, `@accounts`, emojis and post format of every post
+  and of the ads in `candidate_own_ads` or `candidate_mentions`.
+  - `theme_lists::read_theme_lists` (reads `config/themes.toml`; stops on two bubbles for one term, an unknown
+    list, or a term with nothing to match), `elements::ElementFinder`, `elements::word_forms` (plural and
+    feminine forms), `elements::text_marks` (hashtags, accounts, emojis), `elements::term_matcher` (phrases
+    first), `item_texts::read_post_texts` and `read_ad_texts`.
+  - New in `tables::engine`: `ItemElement`, `ItemKind`, `ElementKind`. New dependency `toml` 1.2.3.
+  - First run: 661,806 items (124,988 posts, 536,818 ads with texts), 2,995,662 rows; 370,230 items with a
+    theme term.
 - **10/12/2026** — Links (step 12b): new crate `correlation-engine` and `just link-ads` → `engine/candidate_own_ads`
   and `engine/candidate_mentions` (views `candidate_own_ads`, `candidate_mentions`; columns in `docs/columns.md`).
   - `link_inputs::read_link_inputs`, `links::own_ads` (disclaimer link, else `own_page`), `links::mentions`
@@ -192,6 +202,11 @@
 
 ## Alteration
 
+- **11/12/2026** — `just link-ads` renamed `just engine` (it runs steps 12b and 12c). Theme terms match their
+  plural and feminine forms instead of a stemmer's roots: `rust-stemmers` tried and removed (it matched
+  `trabalhador` in 231,210 text rows against 29,667 with the word). Header of `config/themes.toml`,
+  `docs/CORRELATIONS.md` §2.1, `docs/ENGINE_BRAINSTORM.md`, `docs/ENGINE_MODEL.md` updated.
+- **11/12/2026** — `serde` 1.0.229 (yanked) → 1.0.230.
 - **10/12/2026** — `normalize` moved from `ingest-ads` (`disclaimer_text.rs`) to `tables::name_text`, shared with
   the engine; it now drops an accent written apart from its letter (U+0300–U+036F, `FLA\u{301}VIO` → `FLAVIO`)
   instead of splitting the word. 24 disclaimers in `ads` have such accents: `just ingest-ads` may link a few more.

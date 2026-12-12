@@ -60,9 +60,13 @@ CREATE OR REPLACE VIEW ad_texts AS
 -- the candidate, for or against (not the candidate's own ads). Join ads on ad_id. Empty until fetched.
 CREATE OR REPLACE VIEW ad_name_search_results AS
     FROM read_parquet(getenv('DATA') || '/processed/meta/ad_name_search_results_' || getenv('YEAR') || '.parquet');
--- The engine's links (step 12b, `just link-ads`): each ad that is a candidate's own, and the name
+-- The engine's links (step 12b, `just engine`): each ad that is a candidate's own, and the name
 -- search hits that only mention a candidate. Join ads on ad_id, candidates on candidate_id.
 CREATE OR REPLACE VIEW candidate_own_ads AS
     FROM read_parquet(getenv('DATA') || '/processed/engine/candidate_own_ads_' || getenv('YEAR') || '.parquet');
 CREATE OR REPLACE VIEW candidate_mentions AS
     FROM read_parquet(getenv('DATA') || '/processed/engine/candidate_mentions_' || getenv('YEAR') || '.parquet');
+-- What each post and ad has (step 12c): theme terms, themes, hashtags, @accounts, emojis, format.
+-- item_kind 'post' joins instagram_posts on post_id = item_id; 'ad' joins ads on ad_id = item_id.
+CREATE OR REPLACE VIEW item_elements AS
+    FROM read_parquet(getenv('DATA') || '/processed/engine/item_elements_' || getenv('YEAR') || '.parquet');

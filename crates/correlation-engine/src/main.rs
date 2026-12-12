@@ -1,44 +1,87 @@
 //! correlation-engine: the engine's offline steps (roadmap 12b–12f), from the tables in
 //! `data/processed/` to what each candidate's page shows. No network: every input is a table the
-//! ingest crates already wrote. So far: step 12b, the links.
+//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b and 12c.
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`main`]: the data folder, then [`link_ads`].
-//! 2. [`link_ads`]: step 12b; returns how many own ads and mentions were written.
-//!    1. [`link_inputs::read_link_inputs`]: the ads, pages, hits, texts and ballot names.
-//!    2. [`links::own_ads`]: each ad that is one candidate's own.
-//!    3. [`links::mentions`]: each name search hit that only mentions the candidate.
-//!    4. [`write_table`]: the rows → `engine/candidate_own_ads` and `engine/candidate_mentions`.
-//!    5. [`print_link_counts`]: own ads per link method, and the mentions.
+//! 1. [`main`]: the data folder and [`themes_file`], then [`run_engine`].
+//! 2. [`run_engine`]: the steps in order; returns how many rows each wrote.
+//!    1. [`link_ads`]: step 12b, which ads are a candidate's own and which only mention them.
+//!       1. [`link_inputs::read_link_inputs`]: the ads, pages, hits, texts and ballot names.
+//!       2. [`links::own_ads`]: each ad that is one candidate's own.
+//!       3. [`links::mentions`]: each name search hit that only mentions the candidate.
+//!       4. [`write_table`]: the rows → `engine/candidate_own_ads` and `engine/candidate_mentions`.
+//!       5. [`print_link_counts`]: own ads per link method, and the mentions.
+//!    2. [`find_elements`]: step 12c, what each post and ad has → `engine/item_elements`.
+//!       1. [`theme_lists::read_theme_lists`]: the terms of `config/themes.toml`, checked.
+//!       2. [`chosen_ads`]: the own ads and the mentions of step 12b.
+//!       3. [`item_texts::read_post_texts`] and [`item_texts::read_ad_texts`]: what to search.
+//!       4. [`write_item_elements`]: each item's elements ([`elements::ElementFinder`]) → the table.
+//!       5. [`print_element_counts`]: rows per element kind, and items with a theme.
 
+mod elements;
+mod item_texts;
 mod link_inputs;
 mod links;
+mod theme_lists;
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use tables::engine::{CandidateMention, CandidateOwnAd};
+use tables::engine::{CandidateMention, CandidateOwnAd, ElementKind, ItemElement};
 use tables::{ParquetSink, Table};
+
+use crate::elements::ElementFinder;
+use crate::item_texts::ItemTexts;
 
 const ELECTION_YEAR: u16 = 2026;
 
-/// Step 12b on the data folder.
+/// Rows written by each step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct EngineCounts {
+    own_ads: usize,
+    mentions: usize,
+    item_elements: usize,
+}
+
+/// Step 12b's results, which step 12c reads.
+struct AdLinks {
+    own: Vec<CandidateOwnAd>,
+    mentions: Vec<CandidateMention>,
+}
+
+/// Every step on the data folder.
 fn main() -> Result<()> {
-    link_ads(&files::data_root()?, ELECTION_YEAR)?;
+    run_engine(&files::data_root()?, ELECTION_YEAR, &themes_file())?;
     Ok(())
 }
 
-/// Reads the tables of `year`, links the ads, writes both tables; returns (own ads, mentions).
-fn link_ads(root: &Path, year: u16) -> Result<(usize, usize)> {
+/// `config/themes.toml` of the workspace (this crate is `<workspace>/crates/correlation-engine`).
+fn themes_file() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/themes.toml")
+}
+
+/// Steps 12b and 12c on the tables of `year`; a missing table or a bad themes file stops the run.
+fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts> {
+    let links = link_ads(root, year)?;
+    let item_elements = find_elements(root, year, themes_file, &links)?;
+    Ok(EngineCounts {
+        own_ads: links.own.len(),
+        mentions: links.mentions.len(),
+        item_elements,
+    })
+}
+
+/// Reads the tables of `year`, links the ads, writes both tables.
+fn link_ads(root: &Path, year: u16) -> Result<AdLinks> {
     let inputs = link_inputs::read_link_inputs(root, year)?;
     let own = links::own_ads(&inputs.ads, &inputs.advertiser_pages);
     let mentions = links::mentions(&inputs.hits, &own, &inputs.visible_texts, &inputs.ballot_names);
     write_table(root, year, &own)?;
     write_table(root, year, &mentions)?;
     print_link_counts(&own, &mentions);
-    Ok((own.len(), mentions.len()))
+    Ok(AdLinks { own, mentions })
 }
 
 /// Writes every row to the table's file for `year`.
@@ -69,6 +112,61 @@ fn print_link_counts(own: &[CandidateOwnAd], mentions: &[CandidateMention]) {
         "mentions: {} ({by_a_candidate} by another candidate)",
         mentions.len()
     );
+}
+
+/// Reads the theme terms and the items' texts, writes each item's elements; returns how many rows.
+fn find_elements(root: &Path, year: u16, themes_file: &Path, links: &AdLinks) -> Result<usize> {
+    let terms = theme_lists::read_theme_lists(themes_file)?;
+    let mut items = item_texts::read_post_texts(root, year)?;
+    items.extend(item_texts::read_ad_texts(root, year, &chosen_ads(links))?);
+    let finder = ElementFinder::new(&terms);
+    let rows_by_kind = write_item_elements(root, year, &finder, &items)?;
+    print_element_counts(&rows_by_kind, &items);
+    Ok(rows_by_kind.values().map(|(rows, _)| rows).sum())
+}
+
+/// The ads step 12c reads: every own ad and every mention.
+fn chosen_ads(links: &AdLinks) -> HashSet<u64> {
+    let own = links.own.iter().map(|own_ad| own_ad.ad_id);
+    own.chain(links.mentions.iter().map(|mention| mention.ad_id))
+        .collect()
+}
+
+/// Writes the elements of every item, one item at a time; returns, per element kind, (rows, items).
+fn write_item_elements(
+    root: &Path,
+    year: u16,
+    finder: &ElementFinder,
+    items: &[ItemTexts],
+) -> Result<BTreeMap<ElementKind, (usize, usize)>> {
+    let mut sink = ParquetSink::<ItemElement>::for_table(root, year)?;
+    let mut rows_by_kind: BTreeMap<ElementKind, (usize, usize)> = BTreeMap::new();
+    for item in items {
+        let rows = finder.item_elements((item.item_kind, item.item_id), &item.texts, item.format);
+        let kinds: HashSet<ElementKind> = rows.iter().map(|row| row.element_kind).collect();
+        for row in &rows {
+            rows_by_kind.entry(row.element_kind).or_default().0 += 1;
+            sink.push(row)?;
+        }
+        for element_kind in kinds {
+            rows_by_kind.entry(element_kind).or_default().1 += 1;
+        }
+    }
+    sink.finish()?;
+    Ok(rows_by_kind)
+}
+
+/// The items read, then one line per element kind: rows, and items that have one.
+fn print_element_counts(rows_by_kind: &BTreeMap<ElementKind, (usize, usize)>, items: &[ItemTexts]) {
+    let posts = items.iter().filter(|item| item.format.is_some()).count();
+    println!(
+        "items: {} ({posts} posts, {} ads with texts)",
+        items.len(),
+        items.len() - posts
+    );
+    for (element_kind, (rows, items_with_it)) in rows_by_kind {
+        println!("  {element_kind:?}: {rows} rows, in {items_with_it} items");
+    }
 }
 
 #[cfg(test)]

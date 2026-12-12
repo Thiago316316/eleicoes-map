@@ -7,7 +7,7 @@
 --            when the name shows (text, page name, disclaimer) only inside another candidate's
 --            ballot name (CADU DE LULA in LULA).
 -- Names are compared with accents and case folded, as whole words.
--- The engine (`just link-ads`, crates/correlation-engine) is the reference. It also reads punctuation as a
+-- The engine (`just engine`, crates/correlation-engine) is the reference. It also reads punctuation as a
 -- space: 2026-12-10 it dropped 233 more hits (the page `DR. CELIO LULA DO BEM` is the candidate of that
 -- ballot name) and found 9 more names in text (`FLAVIO, BOLSONARO`); own ads were the same, 316,492.
 

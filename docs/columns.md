@@ -293,7 +293,7 @@ Empty until a name search was fetched.
 | `candidate_id` | (our request) | The candidate whose name was searched; one row per (ad, candidate), so an ad naming both candidates has two |
 | `search_terms` | (our request) | The name as searched: the candidate's `ballot_name` (`LULA`, `FLAVIO BOLSONARO`) |
 
-## Engine tables (`data/processed/engine/`), built offline by `just link-ads` (step 12b)
+## Engine tables (`data/processed/engine/`), built offline by `just engine` (steps 12b and 12c)
 
 Made from the tables above by `correlation-engine`, never from the network. Ads are chosen by candidate here,
 never by `ads.sample`. Only ids: page names and disclaimers stay in `ads` (risk #11).
@@ -321,6 +321,20 @@ ballot name (`CADU DE LULA`, `LULA DA FONTE` for `LULA`). Never counted in the c
 | `search_terms` | The name that found the ad: the candidate's `ballot_name` |
 | `by_candidate_id` | The candidate whose own ad it is (a deputy's ad naming Lula); null when the page is linked to no candidate (its name is never shown) |
 | `name_in_text` | The name is in the ad's texts; false when Meta found it elsewhere (the image, the video) |
+
+### `item_elements_<year>` (view `item_elements`)
+
+What each item has (step 12c): every post, and the ads in `candidate_own_ads` or `candidate_mentions` that have
+texts. Read from captions and ad texts (each distinct text once, each on its own). Terms and themes come from
+`config/themes.toml`: a word matches itself, its plural and its feminine, phrases before their words.
+
+| Column | Meaning |
+|---|---|
+| `item_kind` | `post` (joins `instagram_posts.post_id`) or `ad` (joins `ads.ad_id`) |
+| `item_id` | The post's or the ad's id |
+| `element_kind` | `term`, `theme`, `hashtag`, `account_mention`, `emoji` or `format` |
+| `element` | The term as written in the file (`salário mínimo`), the theme key (`workers`), the hashtag lowercase and folded (`#brasilacimadetudo`), the account lowercase (`@lulaoficial`; may be a private person: never shown, risk #11), the emoji without variation selector or skin tone (`🙏`), or the post's format (`reel`, `image`, `carousel`, `video`) |
+| `occurrences` | Times found in the item's texts; 1 for themes and formats |
 
 ## IBGE table (`data/processed/ibge/`)
 
