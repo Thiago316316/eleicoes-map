@@ -22,11 +22,18 @@
 # - "#tag" matches that hashtag only; an emoji matches that emoji, with any skin tone.
 # - A term can be in several themes ("creche": women and education), but it has ONE bubble in the whole
 #   file. The engine stops if the same term gets two bubbles.
+# - `ignored` (below) holds phrases that look like a term but aren't one: matched like a phrase, so their
+#   words are used up, and never counted.
 #
 # `label` and `description` are what the site shows, so they're in Portuguese; keys stay in English (code
 # names).
 
 version = 2
+
+# Not counted (found 2026-12-11 in step 12c):
+# - "fe brasil": the "Federação FE Brasil (PT/PCdoB/PV)" that coalition ads must print; read as "fé", it put
+#   10,550 of Lula's ads under religion.
+ignored = ["fe brasil"]
 
 # ── Why the bubbles (the author's justification) ────────────────────────────────────────────────────
 # I defined them from the social impression only. Despite things being similar, like "bolsa família" and

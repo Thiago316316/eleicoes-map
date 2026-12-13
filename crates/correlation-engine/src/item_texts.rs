@@ -40,7 +40,7 @@ pub fn read_post_texts(root: &Path, year: u16) -> Result<Vec<ItemTexts>> {
 }
 
 /// `REELS` → reel; `CAROUSEL_ALBUM` → carousel; `IMAGE` → image; any other video → video.
-fn post_format(media_type: &str, media_product_type: Option<&str>) -> &'static str {
+pub(crate) fn post_format(media_type: &str, media_product_type: Option<&str>) -> &'static str {
     match (media_type, media_product_type) {
         (_, Some("REELS")) => "reel",
         ("CAROUSEL_ALBUM", _) => "carousel",

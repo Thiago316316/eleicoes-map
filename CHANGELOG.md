@@ -37,6 +37,22 @@
 
 ## Implementation
 
+- **11/12/2026** — Candidate files (step 12d): `just engine` also writes one JSON per candidate to
+  `data/processed/engine/candidates/<candidate_id>.json` (`docs/site_data.md` §5; whole texts), through
+  `safe_fs::start_folder_replacement` and `replace_folder`.
+  - `candidate_files::write_candidate_files`; `card` (`card`, `office_key`, `timeline_end`,
+    `votes_by_municipality`), `vote_totals::read_vote_totals`, `municipality_profiles::read_municipality_profiles`
+    (25 variables from `census_municipalities` and `electorate_profile`), `demography::demography`
+    (`census_relations`: Pearson correlation weighted by voters, minimum 30 municipalities).
+  - `spending::read_spending_totals` (`meta_reais`, `meta_reais_by_state`, `meta_reais_by_theme`,
+    `tse_boosting_cents` from category 20420000, `meta_audience`).
+  - `item_sources::read_item_sources` and `items::candidate_items` (`accounts`, `texts`, `items` of kinds `post`,
+    `ad`, `mention`; shapes in `items::item_kinds`).
+  - First run: 20,989 files, 466 MB (Lula's 79 MB); 488,839 own ads, 100,821 posts, 156,527 mentions; 9,707
+    candidates with `spending`.
+  - New dependency of `correlation-engine`: `serde_json`.
+- **11/12/2026** — `config/themes.toml`: top-level `ignored` list (first entry `fe brasil`), read by
+  `theme_lists::add_ignored_phrase`; `ElementFinder::item_elements` skips terms without themes.
 - **11/12/2026** — Elements (step 12c): `just engine` also writes `engine/item_elements` (view `item_elements`;
   columns in `docs/columns.md`): theme terms, themes, hashtags, `@accounts`, emojis and post format of every post
   and of the ads in `candidate_own_ads` or `candidate_mentions`.
@@ -202,6 +218,11 @@
 
 ## Alteration
 
+- **11/12/2026** — `docs/site_data.md`: 20,989 candidate files (not 21,017); `card.office` keys for vices and
+  substitutes; `demography` `null` for them; the 25 `census_relations` variables; new fields `accounts[].shared`
+  and `spend_estimated` (ads and mentions); items cut to the timeline; open point 6 (largest files).
+- **11/12/2026** — `correlation-engine` tests split: `tests/row_builders.rs`, `candidate_files/tests/`
+  (`demography_cases.rs`, `money_tables.rs`, `item_tables.rs`). `run_engine` reads the theme list once.
 - **11/12/2026** — `just link-ads` renamed `just engine` (it runs steps 12b and 12c). Theme terms match their
   plural and feminine forms instead of a stemmer's roots: `rust-stemmers` tried and removed (it matched
   `trabalhador` in 231,210 text rows against 29,667 with the word). Header of `config/themes.toml`,

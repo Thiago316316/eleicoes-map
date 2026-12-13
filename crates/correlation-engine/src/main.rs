@@ -1,6 +1,6 @@
 //! correlation-engine: the engine's offline steps (roadmap 12b–12f), from the tables in
 //! `data/processed/` to what each candidate's page shows. No network: every input is a table the
-//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b and 12c.
+//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b to 12d.
 //!
 //! # What this file does, function by function
 //!
@@ -12,13 +12,15 @@
 //!       3. [`links::mentions`]: each name search hit that only mentions the candidate.
 //!       4. [`write_table`]: the rows → `engine/candidate_own_ads` and `engine/candidate_mentions`.
 //!       5. [`print_link_counts`]: own ads per link method, and the mentions.
-//!    2. [`find_elements`]: step 12c, what each post and ad has → `engine/item_elements`.
-//!       1. [`theme_lists::read_theme_lists`]: the terms of `config/themes.toml`, checked.
-//!       2. [`chosen_ads`]: the own ads and the mentions of step 12b.
-//!       3. [`item_texts::read_post_texts`] and [`item_texts::read_ad_texts`]: what to search.
-//!       4. [`write_item_elements`]: each item's elements ([`elements::ElementFinder`]) → the table.
-//!       5. [`print_element_counts`]: rows per element kind, and items with a theme.
+//!    2. [`theme_lists::read_theme_lists`]: the terms of `config/themes.toml`, checked.
+//!    3. [`find_elements`]: step 12c, what each post and ad has → `engine/item_elements`.
+//!       1. [`chosen_ads`]: the own ads and the mentions of step 12b.
+//!       2. [`item_texts::read_post_texts`] and [`item_texts::read_ad_texts`]: what to search.
+//!       3. [`write_item_elements`]: each item's elements ([`elements::ElementFinder`]) → the table.
+//!       4. [`print_element_counts`]: rows per element kind, and items with a theme.
+//!    4. [`candidate_files::write_candidate_files`]: step 12d, one file per candidate.
 
+mod candidate_files;
 mod elements;
 mod item_texts;
 mod link_inputs;
@@ -34,6 +36,7 @@ use tables::{ParquetSink, Table};
 
 use crate::elements::ElementFinder;
 use crate::item_texts::ItemTexts;
+use crate::theme_lists::ThemeTerm;
 
 const ELECTION_YEAR: u16 = 2026;
 
@@ -43,6 +46,7 @@ struct EngineCounts {
     own_ads: usize,
     mentions: usize,
     item_elements: usize,
+    candidate_files: usize,
 }
 
 /// Step 12b's results, which step 12c reads.
@@ -62,14 +66,18 @@ fn themes_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/themes.toml")
 }
 
-/// Steps 12b and 12c on the tables of `year`; a missing table or a bad themes file stops the run.
+/// Steps 12b to 12d on the tables of `year`; a missing table or a bad themes file stops the run.
 fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts> {
     let links = link_ads(root, year)?;
-    let item_elements = find_elements(root, year, themes_file, &links)?;
+    let terms = theme_lists::read_theme_lists(themes_file)?;
+    let item_elements = find_elements(root, year, &terms, &links)?;
+    let candidate_files =
+        candidate_files::write_candidate_files(root, year, (&links.own, &links.mentions), &terms)?;
     Ok(EngineCounts {
         own_ads: links.own.len(),
         mentions: links.mentions.len(),
         item_elements,
+        candidate_files,
     })
 }
 
@@ -114,12 +122,11 @@ fn print_link_counts(own: &[CandidateOwnAd], mentions: &[CandidateMention]) {
     );
 }
 
-/// Reads the theme terms and the items' texts, writes each item's elements; returns how many rows.
-fn find_elements(root: &Path, year: u16, themes_file: &Path, links: &AdLinks) -> Result<usize> {
-    let terms = theme_lists::read_theme_lists(themes_file)?;
+/// Reads the items' texts, writes each item's elements of `terms`; returns how many rows.
+fn find_elements(root: &Path, year: u16, terms: &[ThemeTerm], links: &AdLinks) -> Result<usize> {
     let mut items = item_texts::read_post_texts(root, year)?;
     items.extend(item_texts::read_ad_texts(root, year, &chosen_ads(links))?);
-    let finder = ElementFinder::new(&terms);
+    let finder = ElementFinder::new(terms);
     let rows_by_kind = write_item_elements(root, year, &finder, &items)?;
     print_element_counts(&rows_by_kind, &items);
     Ok(rows_by_kind.values().map(|(rows, _)| rows).sum())

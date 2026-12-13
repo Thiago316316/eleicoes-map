@@ -306,6 +306,7 @@ dependencies = [
  "anyhow",
  "files",
  "serde",
+ "serde_json",
  "tables",
  "tempfile",
  "toml",

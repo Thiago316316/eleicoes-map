@@ -115,6 +115,9 @@ impl<'lists> ElementFinder<'lists> {
         let mut terms_found = BTreeSet::new();
         for text in texts.iter().collect::<BTreeSet<_>>() {
             for position in self.matcher.terms_in(text) {
+                if self.terms[position].themes.is_empty() {
+                    continue; // an ignored phrase: its words are used up, nothing is counted
+                }
                 terms_found.insert(position);
                 *counts
                     .entry((ElementKind::Term, self.terms[position].term.clone()))

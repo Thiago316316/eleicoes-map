@@ -159,3 +159,25 @@ fn phrases_win_over_their_words_and_each_text_counts_once() {
         (ElementKind::Format, "reel")
     );
 }
+
+#[test]
+fn an_ignored_phrase_uses_its_words_up_and_counts_nothing() {
+    let terms = [
+        theme_term("fé", &["religion"], "unlabeled"),
+        theme_term("fe brasil", &[], "ignored"),
+    ];
+    let finder = ElementFinder::new(&terms);
+    let rows = finder.item_elements(
+        (ItemKind::PoliticalAd, 1),
+        &["Federação FE Brasil (PT/PCdoB/PV). Tenho fé!".to_owned()],
+        None,
+    );
+    let summary: Vec<(ElementKind, &str, u32)> = rows
+        .iter()
+        .map(|row| (row.element_kind, row.element.as_str(), row.occurrences))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![(ElementKind::Term, "fé", 1), (ElementKind::Theme, "religion", 1)]
+    );
+}

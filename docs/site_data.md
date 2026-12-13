@@ -38,7 +38,7 @@ hand-written part: the engine follows it, and a test checks a generated file aga
 |---|---|---|
 | `search.json` | site | when the page opens |
 | `maps/<office>_round_<n>.json` | office and round | when the office filter changes |
-| `candidates/<candidate_id>.json` | candidate (21,017) | when a candidate is chosen |
+| `candidates/<candidate_id>.json` | candidate (20,989: the 28 round-2 rows repeat round-1 ids) | when a candidate is chosen |
 | `themes.json` | site | with the first candidate (cards and graph view) |
 | `settings.json` | site | when the page opens |
 
@@ -102,6 +102,10 @@ What the map shows with no candidate chosen. Names come from `search.json` by `c
 
 Everything the cards and the timeline need for one candidate. A candidate without Instagram or ads still has a
 file: `accounts`, `texts` and `items` are empty, `spending` is `null`.
+
+Step 12d writes these files with whole texts into `data/processed/engine/candidates/`; step 13a writes the site's
+copy (texts cut, `@mentions` removed) into `data/site/candidates/`. Measured on 11/12/2026: 466 MB in all, Lula's
+79 MB (143,819 mentions), the next 3.8 MB; step 13a must shrink the largest ones (open point 6, §8).
 
 ```json
 {
@@ -181,7 +185,9 @@ file: `accounts`, `texts` and `items` are empty, `spending` is `null`.
 | Field | Kind | Notes |
 |---|---|---|
 | `rounds[].votes` | exact | valid nominal votes, summed over every zone |
-| `rounds[].valid_votes_share` | derived | `votes` ÷ the office's valid votes in the candidate's state (`BR` for president) |
+| `rounds[].valid_votes_share` | derived | `votes` ÷ the office's valid votes in the candidate's state (`BR` for president), 4 decimals |
+| `office` | exact | `president`, `vice_president`, `governor`, `vice_governor`, `senator`, `federal_deputy`, `state_deputy`, `district_deputy`, `first_senate_substitute`, `second_senate_substitute`, or `other` |
+| `result` | exact | `elected`, `not_elected`, or `null` when the TSE gives no result (vices and substitutes: their votes are the head of the ticket's, so `rounds` is empty) |
 
 ### `votes_by_municipality`
 
@@ -189,11 +195,11 @@ Per round (`"1"`, `"2"`), per municipality: `[candidate's votes, valid votes for
 the page computes the share. Municipalities with no votes for the candidate are left out (deputies: most of
 them).
 
-### `demography` (derived; the card says *places*, never *people*)
+### `demography` (derived; the card says *places*, never *people*; `null` for vices and substitutes, and for candidates without any vote)
 
 | Field | Kind | Notes |
 |---|---|---|
-| `votes_by_major_region` | exact | votes summed per IBGE major region (last round) |
+| `votes_by_major_region` | exact | votes summed per IBGE major region (the last round with votes; votes abroad are left out) |
 | `top_municipalities` | exact / derived | the 10 municipalities with most votes; `share` = votes ÷ valid votes there |
 | `census_relations` | derived | per variable (below): the correlation between the candidate's vote share and the variable, weighted by voters, over every municipality of the candidate's race (`municipalities`; a municipality without votes for them counts as 0%). Left out (empty list) when the race has fewer than **30 municipalities** (decided 2026-12-10: DF 1, RR 15, AP 16 and AC 22 are left out) |
 
@@ -204,20 +210,31 @@ profile (`electorate_profile`), the shares of each age band, of women, and of ea
 voters:** a municipality with 1 million voters counts more than one with 3,000, so small towns don't decide the
 result.
 
+The 25 keys of `variable`: `catholic_share`, `evangelical_share`, `spiritist_share`, `umbanda_candomble_share`,
+`other_religions_share`, `no_religion_share`, `urban_share`, `literacy_rate`, `income_per_person_mean`,
+`income_per_person_median`; `voters_aged_16_17_share`, `voters_aged_18_24_share`, `voters_aged_25_34_share`,
+`voters_aged_35_44_share`, `voters_aged_45_59_share`, `voters_aged_60_or_more_share`, `women_share`,
+`schooling_illiterate_share`, `schooling_reads_and_writes_share`, `schooling_elementary_incomplete_share`,
+`schooling_elementary_complete_share`, `schooling_high_school_incomplete_share`,
+`schooling_high_school_complete_share`, `schooling_college_incomplete_share`, `schooling_college_complete_share`.
+`correlation` has 3 decimals.
+
 ### `spending` (`null` with no ads and no TSE boosting)
 
 | Field | Kind | Notes |
 |---|---|---|
-| `meta_reais` | range | sum of the lower bounds, sum of the upper bounds, of the candidate's own ads (§5 items) |
-| `meta_reais_by_state` | range, derived | each ad's range × its `impression_share` in the state, summed |
+| `meta_reais` | range | sum of the lower bounds, sum of the upper bounds, of the candidate's own ads (§5 items; every own ad, also outside the timeline); Meta's estimate in reais for other currencies |
+| `meta_reais_by_state` | range, derived | each ad's range × its `impression_share` in the state, summed, rounded to whole reais; delivery to no known state is left out |
 | `meta_reais_by_theme` | range, derived | the range of the ads having the theme, summed (an ad with two themes counts in both: the shares don't add up to the total) |
 | `tse_boosting_cents` | exact | contracted "impulsionamento" expenses (category 20420000) declared to the TSE; `null` when none |
 | `meta_audience` | range, derived | who saw the candidate's own ads, per `<gender>_<age band>` (Meta's `ad_demographics`): the share of the views, as `[lower, upper]`. Computed twice, weighting each ad's share by its lowest impressions, then by its highest; the two results, smaller first (decided 2026-12-10). `null` with no ads. Mentions never count |
 
 ### `accounts`
 
-The candidate's declared Instagram usernames that were fetched. `followers_count` is a snapshot on
-`fetched_date` (exact, that day only); `null` when not visible.
+The candidate's declared Instagram usernames that were fetched, by username. `followers_count` is a snapshot on
+`fetched_date` (exact, that day only, the latest fetch); `null` when not visible. `shared` (added 11/12/2026):
+another candidate declared the same account (a party's, 19 of them): its posts are left out of `items`, since
+they are nobody's own.
 
 ### `texts`
 
@@ -226,8 +243,9 @@ Each distinct text once (decision 6, `docs/ENGINE_MODEL.md` §5); items point to
 
 ### `items`
 
-Posts, ads and mentions, sorted by date (`uploaded_at`, or `delivery_start` for ads and mentions). More kinds may come later; the page
-ignores a `kind` it doesn't know.
+Posts, ads and mentions placed within `timeline_start` and `timeline_end`, sorted by date (`uploaded_at`, or
+`delivery_start` for ads and mentions). More kinds may come later; the page ignores a `kind` it doesn't know.
+Posts come from the account's latest fetch only.
 
 **Post** (`kind: "post"`):
 
@@ -250,9 +268,9 @@ page; never ads of shared pages, never name-search mentions).
 | Field | Kind | Notes |
 |---|---|---|
 | `delivery_stop` | exact | `null` while running; the page then uses the fetch day |
-| `spend_reais`, `impressions` | range | as Meta gives them; spend estimated in reais for other currencies is shown as such (`spend_lower_reais_estimated`) |
+| `spend_reais`, `impressions` | range | as Meta gives them; for other currencies, Meta's estimate in reais, with `spend_estimated` `true` (added 11/12/2026) |
 | `link_method` | exact | how the ad was tied to the candidate: the `meta/ads` values (`campaign_cnpj`, `candidate_name`, `candidate_name_ignoring_spaces`, `candidate_name_and_office`), or `own_page` (new, step 12b) |
-| `themes`, `terms`, `text` | | as for posts (ad texts: bodies, titles, descriptions joined) |
+| `themes`, `terms`, `text` | | as for posts (ad texts: each distinct body, title and description once, joined by a blank line) |
 
 **Mention** (`kind: "mention"`, decided 2026-12-10): an ad found by searching the candidate's name (step 11c) that
 isn't one of their own ads: for or against them, by anyone. Never counted in `spending`.
@@ -317,3 +335,6 @@ What the site shows behind every theme and bubble, from `config/themes.toml` (th
 4. ~~Mentions~~: decided 2026-12-10, an item kind of their own (§5).
 5. **An Ad Library link per ad** (`https://www.facebook.com/ads/library/?id=<ad_id>`, built from the numeric id):
    useful, but a link to a third-party page; to decide with step 13d.
+6. **The largest files** (step 13a): Lula's processed file is 79 MB, nearly all of it 143,819 mentions. Options:
+   keep the mentions in a file of their own loaded on demand, keep only some of them (the most seen), or keep
+   counts per day.

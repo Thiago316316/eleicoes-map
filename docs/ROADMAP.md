@@ -227,11 +227,18 @@ Consequences for the model:
     posts, 536,818 ads with texts); 370,230 have a theme term. Most found: `família` 66,602 items, `saúde`
     61,566, `🇧🇷` 53,873, `fé` 34,576, `educação` 32,677, `trabalhador` 27,833. Seen for the lists:
     `espírito santo` (12,713) is mostly the state, not the Holy Spirit.
-  - [ ] 12d. **Per candidate:** the candidate card (won/lost, votes, office, party); the demography card (vote
+  - [x] 12d. **Per candidate:** the candidate card (won/lost, votes, office, party); the demography card (vote
     share per municipality against the census and electorate profile, said as places, never people); the
     Instagram/ads card (Meta spend ranges, the TSE's exact boosting spend, **spend per theme**); the items (posts
     and ads) with date, format, themes, fetch-day counts, upload time, spend and impression ranges. The timeline
     ends per candidate: the day before their last round (2026-10-03 or 2026-10-24).
+    Done 11/12/2026: `just engine` writes 20,989 files to `data/processed/engine/candidates/` (466 MB, ~2 min).
+    Checked against DuckDB: Lula's votes and shares in both rounds, and his literacy correlation in round 2
+    (−0.676, weighted, 5,570 municipalities). Items: 488,839 own ads, 100,821 posts, 156,527 mentions; 9,707
+    candidates have spending. Found on the way: the disclaimer "Federação FE Brasil" was read as the term `fé`
+    (10,550 of Lula's ads under religion), so `config/themes.toml` now has an `ignored` list of phrases that use
+    their words up without counting; 19 fetched accounts are declared by several candidates (a party's), and
+    their posts go to nobody. Lula's file is 79 MB (143,819 mentions): open point 6 of `docs/site_data.md`.
   - [ ] 12e. **Map data per office:** winners per state (president, governor, senator) and municipality; the
     elected deputies per state.
   - [ ] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.

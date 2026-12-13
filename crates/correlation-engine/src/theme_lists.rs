@@ -8,6 +8,7 @@
 //!       - [`check_bubble_names`]: every list is a `[bubbles]` key, `unlabeled` or `ambiguous`.
 //!       - [`add_term`]: one term of one theme into the list, merging a term written in several themes.
 //!         - [`elements::term_pattern`]: the term as the engine matches it (words, `#tag`, emoji).
+//!       - [`add_ignored_phrase`]: a phrase of `ignored`, matched but never counted.
 //!
 //! # The file
 //!
@@ -15,7 +16,9 @@
 //! `description`, and one list of terms per bubble (`bolsonarist = [...]`), plus `unlabeled` (not
 //! classified yet) and `ambiguous` (double meanings). A term can be in several themes but has one
 //! bubble in the whole file: two stop the run. Two spellings that match the same way (`Fé`, `fe`) are
-//! the same term.
+//! the same term. The top-level `ignored` list holds phrases that look like terms but aren't (`fe
+//! brasil`, a party federation, not faith): they become terms without themes, with bubble `ignored`, so
+//! the matcher uses their words up and nothing counts them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -40,6 +43,8 @@ pub struct ThemeTerm {
 /// The file as written.
 #[derive(Debug, Deserialize)]
 struct ThemesFile {
+    #[serde(default)]
+    ignored: Vec<String>,
     bubbles: BTreeMap<String, toml::Table>,
     themes: BTreeMap<String, ThemeTable>,
 }
@@ -82,7 +87,31 @@ fn theme_lists_from_text(text: &str) -> Result<Vec<ThemeTerm>> {
             }
         }
     }
+    for phrase in &file.ignored {
+        add_ignored_phrase(&mut terms, &mut position_by_pattern, phrase)?;
+    }
     Ok(terms)
+}
+
+/// Adds `phrase` as a term without themes; stops when a theme already has it as a term.
+fn add_ignored_phrase(
+    terms: &mut Vec<ThemeTerm>,
+    position_by_pattern: &mut HashMap<TermPattern, usize>,
+    phrase: &str,
+) -> Result<()> {
+    let pattern = elements::term_pattern(phrase);
+    if pattern.is_empty() || position_by_pattern.contains_key(&pattern) {
+        bail!("ignored phrase {phrase:?} is empty or also a term of a theme");
+    }
+    position_by_pattern.insert(pattern.clone(), terms.len());
+    let (themes, bubble) = (Vec::new(), "ignored".to_owned());
+    terms.push(ThemeTerm {
+        term: phrase.to_owned(),
+        themes,
+        bubble,
+        pattern,
+    });
+    Ok(())
 }
 
 /// Stops when a list of `theme` is neither a bubble of the file nor a list without bubble.
@@ -177,6 +206,9 @@ mod tests {
         assert!(error.to_string().contains("two bubbles"), "{error}");
         let unknown = "[themes.women]\nlabel = \"M\"\nrightist = [\"creche\"]\n";
         assert!(theme_lists_from_text(&themes_text(unknown)).is_err());
+        let ignored_term = "[themes.women]\nlabel = \"M\"\nleftist = [\"fe brasil\"]\n";
+        let ignored_text = format!("ignored = [\"fé brasil\"]\n{}", themes_text(ignored_term));
+        assert!(theme_lists_from_text(&ignored_text).is_err());
         let empty = "[themes.women]\nlabel = \"M\"\nleftist = [\"#\"]\n";
         assert!(theme_lists_from_text(&themes_text(empty)).is_err());
         assert!(theme_lists_from_text("not toml [").is_err());

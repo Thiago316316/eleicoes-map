@@ -12,6 +12,7 @@ workspace = true
 anyhow = { workspace = true }
 files = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 tables = { workspace = true }
 toml = { workspace = true }
 
