@@ -4,18 +4,19 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`write_candidate_files`]: every candidate's file, into a folder that replaces the last one only
-//!    once complete; returns how many.
+//! 1. [`read_election_results`]: what steps 12d and 12e share, read once.
 //!    1. [`read_candidate_rounds`]: each candidate's rows of `candidates`, round 1 first.
 //!    2. [`vote_totals::read_vote_totals`]: the valid votes, added up.
-//!    3. [`municipality_profiles::read_municipality_profiles`]: census and electorate per municipality.
-//!    4. [`spending::read_spending_totals`]: the own ads' money, delivery, audience and themes.
-//!    5. [`item_sources::read_item_sources`]: accounts, posts, ads, texts and each item's themes.
-//!    6. [`candidate_file`]: one candidate's file.
+//! 2. [`write_candidate_files`]: every candidate's file, into a folder that replaces the last one only
+//!    once complete; returns how many.
+//!    1. [`municipality_profiles::read_municipality_profiles`]: census and electorate per municipality.
+//!    2. [`spending::read_spending_totals`]: the own ads' money, delivery, audience and themes.
+//!    3. [`item_sources::read_item_sources`]: accounts, posts, ads, texts and each item's themes.
+//!    4. [`candidate_file`]: one candidate's file.
 //!       - [`card::card`], [`card::timeline_end`], [`card::votes_by_municipality`].
 //!       - [`demography::demography`] (`null` for offices without votes of their own, and without
 //!         any vote), [`spending::SpendingTotals::spending`], [`items::candidate_items`].
-//!    7. [`write_json`]: one file, through `safe_fs`.
+//!    5. [`write_json`]: one file, through `safe_fs` (also used by step 12e).
 
 mod card;
 mod demography;
@@ -23,7 +24,7 @@ mod item_sources;
 mod items;
 mod municipality_profiles;
 mod spending;
-mod vote_totals;
+pub(crate) mod vote_totals;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -36,13 +37,14 @@ use tables::tse::Candidate;
 
 use crate::theme_lists::ThemeTerm;
 
+pub(crate) use card::{is_voted_office, office_key};
 use item_sources::ItemSources;
 use municipality_profiles::MunicipalityProfile;
 use spending::SpendingTotals;
 use vote_totals::VoteTotals;
 
 /// The version of `docs/site_data.md` these files follow.
-const SITE_DATA_VERSION: u32 = 1;
+pub(crate) const SITE_DATA_VERSION: u32 = 1;
 /// The first day of every timeline.
 const TIMELINE_START: &str = "2026-01-01";
 /// The year of the IBGE municipal mesh (major regions): the last one before the election.
@@ -65,6 +67,14 @@ pub struct CandidateFile {
     pub items: items::CandidateItems,
 }
 
+/// The candidates and their votes: what steps 12d and 12e share.
+#[derive(Debug)]
+pub struct ElectionResults {
+    /// Candidate id → their rows, one per round they ran, round 1 first.
+    pub candidates: BTreeMap<u64, Vec<Candidate>>,
+    pub vote_totals: VoteTotals,
+}
+
 /// What the files are made from, read once for every candidate.
 struct CandidateSources<'sources> {
     vote_totals: &'sources VoteTotals,
@@ -73,28 +83,35 @@ struct CandidateSources<'sources> {
     item_sources: &'sources ItemSources,
 }
 
-/// Writes the file of every candidate of `year`, from step 12b's `own` ads and mentions and the theme
+/// Reads the candidates and the votes of `year`; a missing table stops the run.
+pub fn read_election_results(root: &Path, year: u16) -> Result<ElectionResults> {
+    Ok(ElectionResults {
+        candidates: read_candidate_rounds(root, year)?,
+        vote_totals: vote_totals::read_vote_totals(root, year)?,
+    })
+}
+
+/// Writes the file of every candidate in `results`, from step 12b's `own` ads and mentions and the theme
 /// list `terms`; a missing table stops the run, and the last complete folder stays in place.
 pub fn write_candidate_files(
-    root: &Path,
-    year: u16,
+    (root, year): (&Path, u16),
+    results: &ElectionResults,
     (own, mentions): (&[CandidateOwnAd], &[CandidateMention]),
     terms: &[ThemeTerm],
 ) -> Result<usize> {
-    let candidates = read_candidate_rounds(root, year)?;
-    let vote_totals = vote_totals::read_vote_totals(root, year)?;
+    let (candidates, vote_totals) = (&results.candidates, &results.vote_totals);
     let profiles = municipality_profiles::read_municipality_profiles(root, year, MESH_YEAR)?;
     let spending_totals = spending::read_spending_totals(root, year, own)?;
     let item_sources = item_sources::read_item_sources(root, year, (own, mentions), terms)?;
     let sources = CandidateSources {
-        vote_totals: &vote_totals,
+        vote_totals,
         profiles: &profiles,
         spending_totals: &spending_totals,
         item_sources: &item_sources,
     };
     let folder = root.join(CANDIDATES_FOLDER);
     let part = safe_fs::start_folder_replacement(root, &folder)?;
-    for (candidate_id, rounds_run) in &candidates {
+    for (candidate_id, rounds_run) in candidates {
         let file = candidate_file(*candidate_id, rounds_run, &sources);
         write_json(root, &part.join(format!("{candidate_id}.json")), &file)?;
     }
@@ -133,7 +150,7 @@ fn candidate_file(candidate_id: u64, rounds_run: &[Candidate], sources: &Candida
 }
 
 /// `value` as compact JSON at `path`.
-fn write_json<Value: Serialize>(root: &Path, path: &Path, value: &Value) -> Result<()> {
+pub(crate) fn write_json<Value: Serialize>(root: &Path, path: &Path, value: &Value) -> Result<()> {
     let bytes = serde_json::to_vec(value).with_context(|| format!("encoding {}", path.display()))?;
     safe_fs::write_atomic(root, path, &bytes)
 }

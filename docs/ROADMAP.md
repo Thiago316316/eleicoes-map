@@ -239,8 +239,12 @@ Consequences for the model:
     (10,550 of Lula's ads under religion), so `config/themes.toml` now has an `ignored` list of phrases that use
     their words up without counting; 19 fetched accounts are declared by several candidates (a party's), and
     their posts go to nobody. Lula's file is 79 MB (143,819 mentions): open point 6 of `docs/site_data.md`.
-  - [ ] 12e. **Map data per office:** winners per state (president, governor, senator) and municipality; the
+  - [x] 12e. **Map data per office:** winners per state (president, governor, senator) and municipality; the
     elected deputies per state.
+    Done 13/12/2026: `just engine` writes 8 files to `data/processed/engine/maps/` (2.7 MB). Elected per office
+    and round equal DuckDB's (president 0 then 1, governor 21 then 6, senator 54, federal deputy 505, state
+    deputy 1,011, district deputy 24; Amapá's deputies have no results yet). São Paulo city's most voted for
+    president, senator and federal deputy equal DuckDB's.
   - [ ] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.
 - [ ] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
   - [ ] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;

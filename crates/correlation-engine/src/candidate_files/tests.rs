@@ -31,8 +31,8 @@ pub(crate) use item_tables::write_empty_tables_of_step_12d;
 
 use super::*;
 
-const LULA: u64 = 1;
-const FLAVIO: u64 = 2;
+pub(crate) const LULA: u64 = 1;
+pub(crate) const FLAVIO: u64 = 2;
 const VICE: u64 = 3;
 const YEAR: u16 = 2026;
 
@@ -173,7 +173,7 @@ fn written_file(root: &Path, candidate_id: u64) -> Value {
 
 /// Lula and Flávio in both rounds (Lula elected), a vice without votes; votes in SP, RJ, abroad, in an
 /// unknown municipality, and an annulled one.
-fn example_folder() -> tempfile::TempDir {
+pub(crate) fn example_folder() -> tempfile::TempDir {
     let temporary_folder = tempfile::tempdir().unwrap();
     let root = temporary_folder.path().canonicalize().unwrap();
     let rows = [
@@ -208,9 +208,10 @@ fn example_folder() -> tempfile::TempDir {
 /// [`write_candidate_files`] on [`example_folder`]'s `root`; returns how many files.
 fn write_example_files(root: &Path) -> usize {
     let mentions = [item_tables::flavio_mention()];
+    let results = read_election_results(root, YEAR).unwrap();
     write_candidate_files(
-        root,
-        YEAR,
+        (root, YEAR),
+        &results,
         (&money_tables::lula_own_ads(), &mentions),
         &item_tables::worker_terms(),
     )
@@ -281,12 +282,6 @@ fn every_office_has_a_key_and_an_empty_whole_has_no_share() {
     );
     assert_eq!((keys[2], keys[10]), ("governor", "other"));
     assert!(
-        write_candidate_files(
-            &tempfile::tempdir().unwrap().path().canonicalize().unwrap(),
-            YEAR,
-            (&[], &[]),
-            &[]
-        )
-        .is_err()
+        read_election_results(&tempfile::tempdir().unwrap().path().canonicalize().unwrap(), YEAR).is_err()
     );
 }

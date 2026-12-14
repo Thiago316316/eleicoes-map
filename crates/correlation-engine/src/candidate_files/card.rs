@@ -61,7 +61,7 @@ pub fn card(rounds_run: &[Candidate], vote_totals: &VoteTotals) -> Card {
 }
 
 /// The office key of a TSE office code; `other` for a code the TSE may add.
-pub(super) const fn office_key(office_code: u8) -> &'static str {
+pub(crate) const fn office_key(office_code: u8) -> &'static str {
     match office_code {
         1 => "president",
         2 => "vice_president",
@@ -108,7 +108,7 @@ fn round_card(row: &Candidate, vote_totals: &VoteTotals) -> Option<RoundCard> {
 }
 
 /// President, governor, senator and the three deputies: the offices with votes of their own.
-pub(super) const fn is_voted_office(office_code: u8) -> bool {
+pub(crate) const fn is_voted_office(office_code: u8) -> bool {
     matches!(office_code, 1 | 3 | 5..=8)
 }
 

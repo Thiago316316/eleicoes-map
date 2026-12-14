@@ -1,6 +1,6 @@
 //! correlation-engine: the engine's offline steps (roadmap 12b–12f), from the tables in
 //! `data/processed/` to what each candidate's page shows. No network: every input is a table the
-//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b to 12d.
+//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b to 12e.
 //!
 //! # What this file does, function by function
 //!
@@ -18,13 +18,16 @@
 //!       2. [`item_texts::read_post_texts`] and [`item_texts::read_ad_texts`]: what to search.
 //!       3. [`write_item_elements`]: each item's elements ([`elements::ElementFinder`]) → the table.
 //!       4. [`print_element_counts`]: rows per element kind, and items with a theme.
-//!    4. [`candidate_files::write_candidate_files`]: step 12d, one file per candidate.
+//!    4. [`candidate_files::read_election_results`]: the candidates and their votes, for 12d and 12e.
+//!    5. [`candidate_files::write_candidate_files`]: step 12d, one file per candidate.
+//!    6. [`map_files::write_map_files`]: step 12e, one map file per office and round.
 
 mod candidate_files;
 mod elements;
 mod item_texts;
 mod link_inputs;
 mod links;
+mod map_files;
 mod theme_lists;
 
 use std::collections::{BTreeMap, HashSet};
@@ -47,6 +50,7 @@ struct EngineCounts {
     mentions: usize,
     item_elements: usize,
     candidate_files: usize,
+    map_files: usize,
 }
 
 /// Step 12b's results, which step 12c reads.
@@ -66,18 +70,21 @@ fn themes_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/themes.toml")
 }
 
-/// Steps 12b to 12d on the tables of `year`; a missing table or a bad themes file stops the run.
+/// Steps 12b to 12e on the tables of `year`; a missing table or a bad themes file stops the run.
 fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts> {
     let links = link_ads(root, year)?;
     let terms = theme_lists::read_theme_lists(themes_file)?;
     let item_elements = find_elements(root, year, &terms, &links)?;
-    let candidate_files =
-        candidate_files::write_candidate_files(root, year, (&links.own, &links.mentions), &terms)?;
+    let results = candidate_files::read_election_results(root, year)?;
+    let ad_links = (links.own.as_slice(), links.mentions.as_slice());
+    let candidate_files = candidate_files::write_candidate_files((root, year), &results, ad_links, &terms)?;
+    let map_files = map_files::write_map_files(root, &results)?;
     Ok(EngineCounts {
         own_ads: links.own.len(),
         mentions: links.mentions.len(),
         item_elements,
         candidate_files,
+        map_files,
     })
 }
 

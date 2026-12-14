@@ -98,6 +98,13 @@ What the map shows with no candidate chosen. Names come from `search.json` by `c
 | `valid_votes` | exact | valid nominal votes for the office in that state or municipality |
 | `municipalities.<code>.most_voted` | exact | the candidate with most valid votes there (ties: lower `candidate_id`) |
 
+One file per office with votes of its own and per round that has candidates: 8 for 2026 (`president` and
+`governor` rounds 1 and 2; `senator`, `federal_deputy`, `state_deputy`, `district_deputy` round 1). `elected` is the
+round's result: empty in round 1 for a race decided in round 2. `states` holds the units with candidates (no `DF`
+for `state_deputy`, only the 6 round-2 states for `governor_round_2`). Step 12e writes the files to
+`data/processed/engine/maps/`; step 13a copies them to `data/site/maps/`. Measured on 13/12/2026: 2.7 MB in all;
+5,571 municipalities (with Boa Esperança do Norte, MT, 5101837, newer than the 2022 census).
+
 ## 5. `candidates/<candidate_id>.json`
 
 Everything the cards and the timeline need for one candidate. A candidate without Instagram or ads still has a

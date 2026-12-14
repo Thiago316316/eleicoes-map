@@ -37,6 +37,9 @@
 
 ## Implementation
 
+- **13/12/2026** — Map files (step 12e): `just engine` also writes `data/processed/engine/maps/<office>_round_<n>.json`
+  (`docs/site_data.md` §4): `map_files::write_map_files` (`races`, `map_file`, `states`, `municipalities`,
+  `more_voted`). First run: 8 files, 2.7 MB, 5,571 municipalities.
 - **11/12/2026** — Candidate files (step 12d): `just engine` also writes one JSON per candidate to
   `data/processed/engine/candidates/<candidate_id>.json` (`docs/site_data.md` §5; whole texts), through
   `safe_fs::start_folder_replacement` and `replace_folder`.
@@ -218,6 +221,8 @@
 
 ## Alteration
 
+- **13/12/2026** — `candidate_files::read_election_results` reads the candidates and votes once for steps 12d and
+  12e; `write_candidate_files` takes them. `docs/site_data.md` §4: which map files exist, `elected` per round.
 - **11/12/2026** — `docs/site_data.md`: 20,989 candidate files (not 21,017); `card.office` keys for vices and
   substitutes; `demography` `null` for them; the 25 `census_relations` variables; new fields `accounts[].shared`
   and `spend_estimated` (ads and mentions); items cut to the timeline; open point 6 (largest files).
