@@ -29,6 +29,14 @@ fn example_data_folder(root: &Path) {
     fs::create_dir_all(root.join("processed/tiles")).unwrap();
     fs::write(root.join("processed/tiles/municipalities_2025.pmtiles"), b"tiles").unwrap();
     write_engine_site_files(root);
+    write_wasm_build(root);
+}
+
+/// A built WASM module and its glue, as `just build-wasm` leaves them.
+fn write_wasm_build(root: &Path) {
+    fs::create_dir_all(root.join("wasm_build")).unwrap();
+    fs::write(root.join("wasm_build/site_engine_bg.wasm"), b"\0asm").unwrap();
+    fs::write(root.join("wasm_build/site_engine.js"), b"export default 1;").unwrap();
 }
 
 /// The engine's site files: the search index, the themes, one map and one candidate.
@@ -40,6 +48,7 @@ fn write_engine_site_files(root: &Path) {
     for (name, text) in [
         ("search.json", "{\"version\":1,\"candidates\":[]}"),
         ("themes.json", "{\"version\":1}"),
+        ("settings.json", "{\"version\":1}"),
         ("maps/president_round_1.json", "{\"version\":1}"),
         ("candidates/10.json", "{\"version\":1,\"candidate_id\":10}"),
     ] {
@@ -56,7 +65,7 @@ fn the_site_is_built_from_scratch_with_page_tiles_and_results() {
     fs::write(root.join("site/stray.txt"), b"old").unwrap();
     let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
 
-    let site_folder = build_site(&root, &web_folder).unwrap();
+    let site_folder = build_site(&root, (&web_folder, &root.join("wasm_build"))).unwrap();
     assert!(!site_folder.join("stray.txt").exists());
     for file in [
         "index.html",
@@ -66,6 +75,9 @@ fn the_site_is_built_from_scratch_with_page_tiles_and_results() {
         "themes.json",
         "maps/president_round_1.json",
         "candidates/10.json",
+        "settings.json",
+        "wasm/site_engine_bg.wasm",
+        "wasm/site_engine.js",
     ] {
         assert!(site_folder.join(file).is_file(), "{file}");
     }
@@ -82,7 +94,7 @@ fn the_manifest_lists_every_other_file_with_its_hash() {
     let root = temporary_folder.path().canonicalize().unwrap();
     example_data_folder(&root);
     let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    let site_folder = build_site(&root, &web_folder).unwrap();
+    let site_folder = build_site(&root, (&web_folder, &root.join("wasm_build"))).unwrap();
     let manifest = fs::read_to_string(site_folder.join("manifest.sha256")).unwrap();
     let candidate_hash = site_files::hex_sha256(b"{\"version\":1,\"candidate_id\":10}");
     assert!(
@@ -90,7 +102,7 @@ fn the_manifest_lists_every_other_file_with_its_hash() {
         "{manifest}"
     );
     assert!(manifest.contains("  vendor/pmtiles.js\n") && !manifest.contains("manifest.sha256"));
-    assert_eq!(manifest.lines().count(), 13, "{manifest}");
+    assert_eq!(manifest.lines().count(), 16, "{manifest}");
 }
 
 #[test]
@@ -100,8 +112,19 @@ fn a_file_not_on_the_list_stops_the_build() {
     example_data_folder(&root);
     fs::write(root.join("processed/engine/site/candidates/notes.txt"), b"x").unwrap();
     let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    let error = build_site(&root, &web_folder).unwrap_err();
+    let error = build_site(&root, (&web_folder, &root.join("wasm_build"))).unwrap_err();
     assert!(error.to_string().contains("refusing"), "{error}");
+}
+
+#[test]
+fn a_missing_wasm_module_stops_the_build() {
+    let temporary_folder = tempfile::tempdir().unwrap();
+    let root = temporary_folder.path().canonicalize().unwrap();
+    example_data_folder(&root);
+    fs::remove_file(root.join("wasm_build/site_engine_bg.wasm")).unwrap();
+    let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let error = build_site(&root, (&web_folder, &root.join("wasm_build"))).unwrap_err();
+    assert!(error.to_string().contains("just build-wasm"), "{error}");
 }
 
 #[test]

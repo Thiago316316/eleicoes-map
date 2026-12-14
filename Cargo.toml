@@ -31,6 +31,9 @@ tempfile = "3.27.0"
 # Reads the hand-written lists in config/ (themes.toml)
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
 ureq = "3.5.1"
+# The WASM module's JS bindings (step 13c). Pinned with `=` to the `wasm-bindgen` CLI's exact version: the two
+# must match (security #12.8). Update both together.
+wasm-bindgen = "=0.2.130"
 # TSE ZIPs use plain Deflate; skip the other codecs (bzip2, zstd, aes...) to keep builds small
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 

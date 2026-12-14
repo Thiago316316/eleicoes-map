@@ -1,4 +1,4 @@
-//! correlation-engine: the engine's offline steps (roadmap 12b–12f and 13a), from the tables in
+//! correlation-engine: the engine's offline steps (roadmap 12b–12f, 13a and 13c's settings), from the tables in
 //! `data/processed/` to what each candidate's page shows. No network: every input is a table the
 //! ingest crates already wrote, plus the hand-written lists in `config/`. Everything the site gets is
 //! written under `data/processed/engine/site/`, which `build-site` copies (step 13a).
@@ -25,6 +25,7 @@
 //!    6. [`map_files::write_map_files`]: step 12e, one map file per office and round.
 //!    7. [`search_index::write_search_index`]: step 12f, every candidate for the search box.
 //!    8. [`site_themes::write_site_themes`]: step 13a, the themes, bubbles and terms the site shows.
+//!    9. [`site_settings::write_site_settings`]: step 13c, the growth curve, periods and data dates.
 
 mod candidate_files;
 mod elements;
@@ -33,6 +34,7 @@ mod link_inputs;
 mod links;
 mod map_files;
 mod search_index;
+mod site_settings;
 mod site_texts;
 mod site_themes;
 mod theme_lists;
@@ -51,7 +53,7 @@ use crate::theme_lists::ThemeTerm;
 const ELECTION_YEAR: u16 = 2026;
 
 /// Rows written by each step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct EngineCounts {
     own_ads: usize,
     mentions: usize,
@@ -60,6 +62,7 @@ struct EngineCounts {
     map_files: usize,
     search_entries: usize,
     theme_terms: usize,
+    data_dates: site_settings::DataDates,
 }
 
 /// Step 12b's results, which step 12c reads.
@@ -79,7 +82,7 @@ fn themes_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/themes.toml")
 }
 
-/// Steps 12b to 12f and 13a on the tables of `year`; a missing table or a bad themes file stops the run.
+/// Steps 12b to 12f, 13a and 13c's settings on the tables of `year`; a missing table or a bad themes file stops the run.
 fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts> {
     let links = link_ads(root, year)?;
     let terms = theme_lists::read_theme_lists(themes_file)?;
@@ -90,6 +93,7 @@ fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts
     let map_files = map_files::write_map_files(root, &results)?;
     let search_entries = search_index::write_search_index(root, &results)?;
     let theme_terms = site_themes::write_site_themes(root, themes_file, &terms)?;
+    let data_dates = site_settings::write_site_settings(root, year)?;
     Ok(EngineCounts {
         own_ads: links.own.len(),
         mentions: links.mentions.len(),
@@ -98,6 +102,7 @@ fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts
         map_files,
         search_entries,
         theme_terms,
+        data_dates,
     })
 }
 

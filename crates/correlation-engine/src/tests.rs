@@ -207,6 +207,28 @@ fn step_13a_writes_the_site_copies_and_the_themes() {
 }
 
 #[test]
+fn step_13c_writes_the_settings() {
+    let (_temporary_folder, root, counts) = run_example_engine();
+    let expected_dates = site_settings::DataDates {
+        tse: None,
+        meta_ads: Some("2026-08-20".into()),
+        instagram: None,
+    };
+    assert_eq!(counts.data_dates, expected_dates);
+    let settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("processed/engine/site/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        settings["growth_curve"],
+        serde_json::json!({ "alpha": 0.5, "tau_hours": 1.17 })
+    );
+    assert_eq!(
+        settings["periods"]["between_rounds"],
+        serde_json::json!(["2026-10-05", "2026-10-24"])
+    );
+}
+
+#[test]
 fn the_project_themes_file_reads_and_passes_its_checks() {
     let terms = theme_lists::read_theme_lists(&themes_file()).unwrap();
     assert!(terms.len() > 100);

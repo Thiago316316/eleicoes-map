@@ -257,7 +257,7 @@ Consequences for the model:
     by name pattern (another name stops the build) and writes `manifest.sha256`. Site candidate files 352 MB;
     Lula's 9.8 MB (1.3 MB gzipped), nearly all 18,466 own ads and 6,541 posts. Checked over every site text: no
     `@`, link or e-mail left, none over 280; the phone pattern, sampled, only took phone numbers.
-    **Not yet:** `settings.json` (its `data_dates` need each source's fetch day): with 13c, which reads it.
+    `settings.json`: written in 13c.
   - [x] 13b. **Security before WASM:** #12.8 updated (`'wasm-unsafe-eval'` in the CSP; `.wasm` in the allowlist and
     the hash manifest). Then install the `wasm32-unknown-unknown` target and `wasm-bindgen` (approved 2026-12-10).
     14/12/2026: #12.8 written (only `'wasm-unsafe-eval'`, never `'unsafe-eval'`; no WASI; the crate pinned with `=`
@@ -267,9 +267,15 @@ Consequences for the model:
     0.2.111 (the newest crate is 0.2.130, 30/10/2026). **Decided 14/12/2026:** pin `=0.2.130`; the CLI is updated by
     hand (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`; installed 14/12/2026). The allowlist code
     comes with the module (13c).
-  - [ ] 13c. **The WASM module:** for one candidate's file and a day: the items that exist by then, their views,
+  - [x] 13c. **The WASM module:** for one candidate's file and a day: the items that exist by then, their views,
     likes and comments at that day (the growth curve, `docs/ENGINE_MODEL.md` §4), the ranking for the chosen filter
     (spending, most paid, most viewed, most engaged), the sums for the cards. Tested natively like the rest.
+    Done 14/12/2026: new crate `site-engine` (`just build-wasm` → `data/site/wasm/`, 232 KB + 9 KB glue); query and
+    answer in `docs/site_data.md` §9. `spending` = own ads delivering on the day, `most_paid` = own ads started by
+    the day (both by spend range; ranges never split per day). `settings.json` written by the engine now (data
+    dates: TSE 2026-12-10, newest ad 2026-11-25, Instagram 2026-12-12). On Lula's real file (9.7 MB), in Node:
+    read in 80 ms, each day's answer in 2–9 ms. `build-site` copies the module by name; `just lint-web` checks the
+    glue; `just lint` runs clippy for `wasm32` too.
   - [ ] 13d. **The page (JS shell):** office filter; the map in the center (no candidate: the office's winners;
     deputies: the elected per state; a candidate: their votes); the search box at the upper middle left; the three
     cards; the timeline at the bottom with its movable day and filters; the graph view of the terms' engagement.

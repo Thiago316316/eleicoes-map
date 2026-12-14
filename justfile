@@ -106,8 +106,25 @@ fetch-instagram-sample *usernames:
     fi
     cargo run --release -p ingest-ig
 
+# Step 13c: the page's WASM module (crates/site-engine) -> target/site-engine/ (site_engine_bg.wasm and its JS
+# glue site_engine.js). Needs the wasm32-unknown-unknown target and the wasm-bindgen CLI at the exact version
+# Cargo.toml pins (security #12.8): a different CLI stops here.
+build-wasm:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pinned=$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' Cargo.toml)
+    installed=$(wasm-bindgen --version | awk '{print $2}')
+    if [[ "$pinned" != "$installed" ]]; then
+        echo "wasm-bindgen CLI is $installed, but Cargo.toml pins $pinned: install that version (security #12.8)." >&2
+        exit 1
+    fi
+    cargo build --release -p site-engine --target wasm32-unknown-unknown
+    rm -rf target/site-engine
+    wasm-bindgen --target web --no-typescript --out-dir target/site-engine \
+        target/wasm32-unknown-unknown/release/site_engine.wasm
+
 # Build data/site/, the only folder ever deployed (needs the ingests and `just engine` first).
-build-site:
+build-site: build-wasm
     cargo run --release -p build-site
 
 # View the site locally at http://127.0.0.1:8000 (dev-only server, never deployed).
@@ -122,20 +139,22 @@ test:
 lint:
     cargo fmt --check
     cargo clippy --workspace --all-targets
+    cargo clippy -p site-engine --target wasm32-unknown-unknown
 
-# Page scripts never turn text into HTML or code (rule #12, risk #11): fails on any banned call in web/*.js.
-lint-web:
+# Page scripts never turn text into HTML or code (rule #12, risk #11): fails on any banned call in web/*.js
+# or in the WASM module's generated glue (built first: security #12.8).
+lint-web: build-wasm
     #!/usr/bin/env bash
     set -euo pipefail
     # Calls that parse a string as HTML or run it as code. The page only uses
     # textContent / createElement, so none of these should ever appear.
     # Comment lines (starting with //) are skipped so they can name the calls.
     banned='innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|setTimeout\("|setInterval\("|srcdoc'
-    if grep -nE "$banned" web/*.js | grep -vE '^[^:]+:[0-9]+:\s*//'; then
+    if grep -nE "$banned" web/*.js target/site-engine/*.js | grep -vE '^[^:]+:[0-9]+:\s*//'; then
         echo "web/: banned HTML/code call found above (use textContent / createElement)." >&2
         exit 1
     fi
-    echo "web/: no banned HTML/code calls."
+    echo "web/ and the WASM glue: no banned HTML/code calls."
 
 # Size limits (docs/code_style.md). Functions: clippy warns past 30 lines of code; this fails past 40.
 # Files: warns past 300 lines; fails past 400. Older code over a limit could be listed in

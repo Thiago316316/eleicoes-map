@@ -17,7 +17,8 @@ disallowed-methods = [
     { path = "std::fs::copy", reason = "go through safe_fs" },
     { path = "std::fs::hard_link", reason = "go through safe_fs" },
     { path = "std::fs::set_permissions", reason = "go through safe_fs" },
-    { path = "std::os::unix::fs::symlink", reason = "no symlinks in the data folder" },
+    # allow-invalid: the WASM build (`just lint`) has no `std::os::unix`.
+    { path = "std::os::unix::fs::symlink", reason = "no symlinks in the data folder", allow-invalid = true },
 ]
 
 # Naming: names must say what the value is (see [workspace.lints] in Cargo.toml).

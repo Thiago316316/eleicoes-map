@@ -6,7 +6,8 @@
 //!    1. [`read_checksums`]: `web/vendor/SHA256SUMS`, name → hash.
 //!    2. [`read_checked_library`]: one library's bytes, refused if its hash differs.
 //!       - [`hex_sha256`]: the hash of some bytes, as hex (also used by [`crate::manifest`]).
-//! 2. [`copy_file`]: one file to its place in the site (also used for the tiles).
+//! 2. [`copy_wasm_module`]: the WASM module and its JS glue, by name (step 13c).
+//! 3. [`copy_file`]: one file to its place in the site (also used for the tiles and the engine's files).
 //!
 //! # Only named files
 //!
@@ -32,6 +33,9 @@ const VENDOR_FILES: &[&str] = &[
     "pmtiles.js",
 ];
 
+/// The WASM module and its glue, as `wasm-bindgen` names them in `target/site-engine/` (`just build-wasm`).
+const WASM_FILES: [&str; 2] = ["site_engine_bg.wasm", "site_engine.js"];
+
 /// Copies the page and vendored libraries from `web_folder` into `site_folder`.
 pub fn copy_page(root: &Path, web_folder: &Path, site_folder: &Path) -> Result<()> {
     for name in PAGE_FILES {
@@ -43,6 +47,21 @@ pub fn copy_page(root: &Path, web_folder: &Path, site_folder: &Path) -> Result<(
     for name in VENDOR_FILES {
         let bytes = read_checked_library(&vendor_folder, name, &expected_hashes)?;
         safe_fs::write_atomic(root, &site_folder.join("vendor").join(name), &bytes)?;
+    }
+    Ok(())
+}
+
+/// Copies the WASM module and its glue from `wasm_folder` into `<site_folder>/wasm/`; a missing file stops
+/// the build (run `just build-wasm`).
+pub fn copy_wasm_module(root: &Path, wasm_folder: &Path, site_folder: &Path) -> Result<()> {
+    for name in WASM_FILES {
+        let source = wasm_folder.join(name);
+        ensure!(
+            source.is_file(),
+            "{} is missing: run `just build-wasm`",
+            source.display()
+        );
+        copy_file(root, &source, &site_folder.join("wasm").join(name))?;
     }
     Ok(())
 }

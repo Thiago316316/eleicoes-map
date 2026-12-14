@@ -2,10 +2,11 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`main`]: the data folder and `web/`, then [`build_site`].
+//! 1. [`main`]: the data folder, `web/` and the built WASM module, then [`build_site`].
 //! 2. [`build_site`]: the steps below, in order.
 //!    1. [`start_empty_site_folder`]: the previous site is deleted.
 //!    2. [`site_files::copy_page`]: the page and its hash-checked libraries ([`site_files`]).
+//!       Then [`site_files::copy_wasm_module`]: the page's WASM module and its JS glue (step 13c).
 //!    3. [`copy_tiles`]: the map tiles.
 //!    4. [`president_round_2_results`]: the votes per municipality ([`race_results`]).
 //!    5. [`print_results_summary`]: each candidate's votes, and the municipalities.
@@ -26,7 +27,9 @@
 //!   vendor/                              MapLibre + PMTiles (hash-checked)
 //!   tiles/municipalities_2025.pmtiles    the shapes (from ingest-ibge)
 //!   results/president_2026_round_2.json  the votes (made here)
-//!   search.json, themes.json             from the engine (`just engine`, docs/site_data.md)
+//!   wasm/site_engine_bg.wasm, .js        the WASM module and its glue (`just build-wasm`, step 13c)
+//!   search.json, themes.json,            from the engine (`just engine`, docs/site_data.md)
+//!   settings.json
 //!   maps/<office>_round_<n>.json         from the engine
 //!   candidates/<candidate_id>.json       from the engine: texts cut, the most seen mentions only
 //!   manifest.sha256                      the hash of every file above (security #13)
@@ -58,18 +61,21 @@ const PRESIDENT_ROUND_2: Race = Race {
 
 /// Rebuilds `data/site/` from the data folder and the repository's `web/`.
 fn main() -> Result<()> {
-    // `web/` is in the repository: <workspace>/web.
-    let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    build_site(&files::data_root()?, &web_folder)?;
+    // `web/` is in the repository: <workspace>/web. `just build-wasm` writes the module to
+    // <workspace>/target/site-engine.
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (web_folder, wasm_folder) = (workspace.join("web"), workspace.join("target/site-engine"));
+    build_site(&files::data_root()?, (&web_folder, &wasm_folder))?;
     Ok(())
 }
 
-/// `<root>/site/`: the page and libraries from `web_folder`, the tiles, the results, the engine's files
-/// and the manifest. Returns the site folder.
-fn build_site(root: &Path, web_folder: &Path) -> Result<PathBuf> {
+/// `<root>/site/`: the page and libraries from `web_folder`, the WASM module from `wasm_folder`, the tiles,
+/// the results, the engine's files and the manifest. Returns the site folder.
+fn build_site(root: &Path, (web_folder, wasm_folder): (&Path, &Path)) -> Result<PathBuf> {
     let site_folder = root.join("site");
     start_empty_site_folder(root, &site_folder)?;
     site_files::copy_page(root, web_folder, &site_folder)?;
+    site_files::copy_wasm_module(root, wasm_folder, &site_folder)?;
     copy_tiles(root, &site_folder)?;
     let results = president_round_2_results(root)?;
     print_results_summary(&results);

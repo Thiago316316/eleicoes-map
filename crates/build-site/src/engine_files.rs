@@ -4,7 +4,7 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`copy_engine_files`]: the two single files, then the map and candidate folders; returns how many
+//! 1. [`copy_engine_files`]: the three single files, then the map and candidate folders; returns how many
 //!    files of each.
 //!    1. [`copy_listed_folder`]: every file of one folder, each name checked first.
 //!       - [`is_map_file_name`]: names like `<office>_round_<1 or 2>.json`.
@@ -25,7 +25,7 @@ use crate::site_files;
 /// The engine's site folder, under the data folder.
 const ENGINE_SITE_FOLDER: &str = "processed/engine/site";
 /// Single files, copied by name.
-const SINGLE_FILES: [&str; 2] = ["search.json", "themes.json"];
+const SINGLE_FILES: [&str; 3] = ["search.json", "themes.json", "settings.json"];
 /// The offices that have map files (`docs/site_data.md` §2).
 const MAP_OFFICES: [&str; 6] = [
     "president",
@@ -43,7 +43,7 @@ pub struct EngineFileCounts {
     pub candidate_files: usize,
 }
 
-/// Copies `search.json`, `themes.json`, `maps/` and `candidates/` from the engine's site folder into
+/// Copies `search.json`, `themes.json`, `settings.json`, `maps/` and `candidates/` from the engine's site folder into
 /// `site_folder`; a missing file or a name not on the list stops the build.
 pub fn copy_engine_files(root: &Path, site_folder: &Path) -> Result<EngineFileCounts> {
     let engine_folder = root.join(ENGINE_SITE_FOLDER);

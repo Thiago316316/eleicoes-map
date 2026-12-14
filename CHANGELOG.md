@@ -41,6 +41,19 @@
 
 ## Implementation
 
+- **14/12/2026** — The WASM module (step 13c).
+  - New crate `site-engine` (lib, `cdylib` + `rlib`): `Timeline::from_json` (`check_version`),
+    `Timeline::day_view_json`, `Timeline::day_view`, `Timeline::post_counts_at`, `Timeline::day_sums`,
+    `Timeline::ranked_items`, `Timeline::ranking_entry`, `Timeline::post_entry`, `own_ad_key`, `started_by`,
+    `running_on`, `passes_filters`; `growth_curve` (`GrowthCurve::share_reached`, `GrowthCurve::count_at`,
+    `day_end_hours`, `day_number`, `days_from_civil`, `moment_hours`); `bindings` (`CandidateTimeline::new`,
+    `CandidateTimeline::day_view`, `wasm32` only). Rankings `most_viewed`, `most_engaged`, `most_paid`, `spending`.
+  - `just build-wasm` → `target/site-engine/` (checks the `wasm-bindgen` CLI equals the pin `=0.2.130`);
+    `build-site` depends on it and copies `wasm/site_engine_bg.wasm` and `wasm/site_engine.js`
+    (`site_files::copy_wasm_module`) and `settings.json`.
+  - `site_settings::write_site_settings` (`data_dates`, `tse_date`, `http_date_day`, `newest_ad_day`,
+    `instagram_fetch_day`) → `data/processed/engine/site/settings.json`.
+  - `docs/site_data.md` §9: the module's query and answer. First run on Lula's file: read in 80 ms, 2–9 ms a day.
 - **14/12/2026** — Site files (step 13a).
   - `just engine` writes the site's copy of every candidate file into `data/processed/engine/site/candidates/`:
     `candidate_files::site_copy` (`site_copy`, `mentions_by_day`, `most_seen_mentions`, `seen_rank`, `site_items`,
@@ -241,6 +254,9 @@
 
 ## Alteration
 
+- **14/12/2026** — `just lint` also runs clippy for `wasm32-unknown-unknown`; `just lint-web` builds the module
+  and checks its glue; `clippy.toml` `allow-invalid` on `std::os::unix::fs::symlink` (absent on `wasm32`);
+  `tools/coverage_exceptions.txt` allows the WASM bindings. `build_site` takes the WASM folder.
 - **14/12/2026** — Security before WASM (step 13b): `docs/security_risc_to_evaluate.md` rule #12.8 and the deploy
   checklist cover the WASM module; `web/index.html` CSP `script-src 'self' 'wasm-unsafe-eval'`; `tools/serve.mjs`
   serves `.wasm` as `application/wasm`.

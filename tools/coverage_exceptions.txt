@@ -2,9 +2,11 @@
 # `<file> <function name>`. Everything else must be run by a test (minimum in the justfile).
 # A function listed here that a test runs, or that no longer exists, fails the check.
 #
-# Only two kinds belong here; everything they call is tested on its own:
+# Only three kinds belong here; everything they call is tested on its own:
 # - they go online (a download, a call to Meta's or the IBGE's API), or read the token;
 # - `main`: reads the data folder and the arguments, then calls a tested function.
+# - the WASM bindings: built only for `wasm32`, so native tests can't run them; each only hands text to a
+#   tested function.
 
 # Downloads: HTTPS to the TSE, IBGE and Meta hosts. The checks on what comes back are tested
 # with answers built in memory (`files/src/download/tests.rs`).
@@ -44,3 +46,8 @@ crates/ingest-census/src/main.rs main
 crates/ingest-ibge/src/main.rs main
 crates/ingest-ig/src/main.rs main
 crates/ingest-tse/src/main.rs main
+
+# The WASM bindings (`site-engine`, built only for wasm32): `Timeline::from_json` and
+# `Timeline::day_view_json` are what they call, tested natively.
+crates/site-engine/src/bindings.rs new
+crates/site-engine/src/bindings.rs day_view

@@ -336,7 +336,10 @@ The page computes a post's views, likes and comments at the end of a day *d* (`d
 count(d) = count × F(age at the end of d) / F(age on fetched_date),   F(a) = 1 − (1 + a / tau_hours)^(−alpha)
 ```
 
-`data_dates` is shown in the page footer ("data up to...").
+`data_dates` is shown in the page footer ("data up to..."): `tse`, the day the TSE last changed the votes file
+(its `Last-Modified`); `meta_ads`, the day the newest ad was created; `instagram`, the latest Instagram fetch.
+`null` when unknown. Step 13c writes `data/processed/engine/site/settings.json` (`site_settings.rs`); the periods and
+election days are constants of 2026.
 
 ## 7. `themes.json`
 
@@ -372,3 +375,49 @@ when the themes file has none. Step 13a writes `data/processed/engine/site/theme
    useful, but a link to a third-party page; to decide with step 13d.
 6. ~~The largest files~~: decided 14/12/2026, the 500 most seen mentions, and every mention counted per day
    (`mentions_by_day`, §5). Lula's whole file was 79 MB, nearly all of it 143,819 mentions.
+
+## 9. The WASM module: query and answer (step 13c)
+
+`crates/site-engine`, built by `just build-wasm` into `data/site/wasm/` (`site_engine_bg.wasm` and its glue
+`site_engine.js`). The page makes two calls:
+
+```js
+import init, { CandidateTimeline } from "./wasm/site_engine.js";
+await init();
+const timeline = new CandidateTimeline(candidateFileText, settingsText); // throws on a version it doesn't know
+const view = JSON.parse(timeline.day_view(JSON.stringify(query)));      // throws on a bad query
+```
+
+**Query:**
+
+```json
+{ "day": "2026-09-10", "ranking": "most_paid", "theme": "workers", "format": null, "limit": 20 }
+```
+
+| Field | Notes |
+|---|---|
+| `day` | `YYYY-MM-DD`; the numbers are at the end of that day (UTC, like every date here) |
+| `ranking` | `most_viewed` (posts by estimated views; posts without views left out), `most_engaged` (posts by estimated likes plus comments), `most_paid` (own ads that started by the day, by spend: upper bound, then lower), `spending` (own ads delivering on the day, by spend) |
+| `theme` | optional: only items with that theme key |
+| `format` | optional: only posts of that format; ads have no format, so an ad ranking with a format is empty |
+| `limit` | how many ranked items to return |
+
+**Answer:**
+
+```json
+{
+  "day": "2026-09-10",
+  "sums": { "posts": 2, "own_ads": 2, "own_ads_running": 1, "mentions": 5, "spend_reais": [1100, 1698],
+            "views": 957, "likes": 570, "comments": 57 },
+  "ranking": [ { "item": 4, "views": null, "likes": null, "comments": null, "spend_reais": [1000, 1499] } ]
+}
+```
+
+| Field | Kind | Notes |
+|---|---|---|
+| `sums` | exact / range / estimate | what exists by the end of the day, for the whole candidate (no filter): posts uploaded, own ads started and still delivering, mentions started (from `mentions_by_day`, so all of them), the own ads' spend ranges summed, the posts' estimated counts summed |
+| `ranking[].item` | | the item's position in the file's `items` (the page reads the rest there) |
+| `views`, `likes`, `comments` | estimate | the post's counts at the end of the day (§6 curve; never above the fetched count); `null` for ads, and when the file has none |
+| `spend_reais` | range | the ad's whole range; ranges are never split per day |
+
+Ties keep the file's order. Items of a `kind` the module doesn't know are skipped.
