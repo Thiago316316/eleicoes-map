@@ -1,6 +1,6 @@
 //! correlation-engine: the engine's offline steps (roadmap 12b–12f), from the tables in
 //! `data/processed/` to what each candidate's page shows. No network: every input is a table the
-//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b to 12e.
+//! ingest crates already wrote, plus the hand-written lists in `config/`. So far: steps 12b to 12f.
 //!
 //! # What this file does, function by function
 //!
@@ -21,6 +21,7 @@
 //!    4. [`candidate_files::read_election_results`]: the candidates and their votes, for 12d and 12e.
 //!    5. [`candidate_files::write_candidate_files`]: step 12d, one file per candidate.
 //!    6. [`map_files::write_map_files`]: step 12e, one map file per office and round.
+//!    7. [`search_index::write_search_index`]: step 12f, every candidate for the search box.
 
 mod candidate_files;
 mod elements;
@@ -28,6 +29,7 @@ mod item_texts;
 mod link_inputs;
 mod links;
 mod map_files;
+mod search_index;
 mod theme_lists;
 
 use std::collections::{BTreeMap, HashSet};
@@ -51,6 +53,7 @@ struct EngineCounts {
     item_elements: usize,
     candidate_files: usize,
     map_files: usize,
+    search_entries: usize,
 }
 
 /// Step 12b's results, which step 12c reads.
@@ -70,7 +73,7 @@ fn themes_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/themes.toml")
 }
 
-/// Steps 12b to 12e on the tables of `year`; a missing table or a bad themes file stops the run.
+/// Steps 12b to 12f on the tables of `year`; a missing table or a bad themes file stops the run.
 fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts> {
     let links = link_ads(root, year)?;
     let terms = theme_lists::read_theme_lists(themes_file)?;
@@ -79,12 +82,14 @@ fn run_engine(root: &Path, year: u16, themes_file: &Path) -> Result<EngineCounts
     let ad_links = (links.own.as_slice(), links.mentions.as_slice());
     let candidate_files = candidate_files::write_candidate_files((root, year), &results, ad_links, &terms)?;
     let map_files = map_files::write_map_files(root, &results)?;
+    let search_entries = search_index::write_search_index(root, &results)?;
     Ok(EngineCounts {
         own_ads: links.own.len(),
         mentions: links.mentions.len(),
         item_elements,
         candidate_files,
         map_files,
+        search_entries,
     })
 }
 

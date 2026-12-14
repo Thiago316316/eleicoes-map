@@ -245,7 +245,9 @@ Consequences for the model:
     and round equal DuckDB's (president 0 then 1, governor 21 then 6, senator 54, federal deputy 505, state
     deputy 1,011, district deputy 24; Amapá's deputies have no results yet). São Paulo city's most voted for
     president, senator and federal deputy equal DuckDB's.
-  - [ ] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.
+  - [x] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.
+    Done 14/12/2026: `just engine` writes `data/processed/engine/search.json`, 20,989 candidates, 5.4 MB (0.9 MB
+    gzipped). The page must fold typed text like `tables::name_text::normalize` (step 13c).
 - [ ] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
   - [ ] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;
     `build-site` allowlist and hashes extended. Measure the largest candidate's file.

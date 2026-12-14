@@ -37,7 +37,7 @@ use tables::tse::Candidate;
 
 use crate::theme_lists::ThemeTerm;
 
-pub(crate) use card::{is_voted_office, office_key};
+pub(crate) use card::{final_result, is_voted_office, office_key};
 use item_sources::ItemSources;
 use municipality_profiles::MunicipalityProfile;
 use spending::SpendingTotals;

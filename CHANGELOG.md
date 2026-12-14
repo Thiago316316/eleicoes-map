@@ -19,7 +19,10 @@
 
 - **11/12/2026** — Fetch everything (step 14).
   - Instagram `governor_2026_round_1` done on 11/12 (249 usernames: 177 fetched, 102,757 posts; 72 not visible).
-  - Instagram still to fetch (declared usernames): `president_2026_round_1` 42, `senator_` 145, `federal_deputy_`
+  - Instagram `president_2026_round_1` done on 11/12 (42 usernames: 36 fetched, 15,030 posts) and ingested.
+  - Ads `state_deputy_2026_round_1_elected_and_runners_up` stopped on 11/12 at 21:49 (with the Instagram fetch:
+    WSL stopped) in request 21 of about 64 (631 pages, 1,081 candidates); the `.part` folder continues it.
+  - Instagram still to fetch (declared usernames): `senator_` 145, `federal_deputy_`
     621, `state_deputy_` 1,145, `district_deputy_2026_round_1_elected_and_runners_up` 30.
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
     Implementation); `district_deputy_2026_round_1_elected_and_runners_up` (8,174 ads, 4,875 linked) and
@@ -37,6 +40,9 @@
 
 ## Implementation
 
+- **14/12/2026** — Search index (step 12f): `just engine` also writes `data/processed/engine/search.json`
+  (`docs/site_data.md` §3): `search_index::write_search_index` (`search_entry`, `shown_name`, `search_key`).
+  First run: 20,989 candidates, 5.4 MB. `card::final_result` now shared (`pub(crate)`).
 - **13/12/2026** — Map files (step 12e): `just engine` also writes `data/processed/engine/maps/<office>_round_<n>.json`
   (`docs/site_data.md` §4): `map_files::write_map_files` (`races`, `map_file`, `states`, `municipalities`,
   `more_voted`). First run: 8 files, 2.7 MB, 5,571 municipalities.

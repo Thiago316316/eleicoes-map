@@ -189,6 +189,13 @@ fn step_12e_writes_a_map_per_office_and_round() {
 }
 
 #[test]
+fn step_12f_writes_the_search_index() {
+    let (_temporary_folder, root, counts) = run_example_engine();
+    assert_eq!(counts.search_entries, counts.candidate_files);
+    assert!(root.join("processed/engine/search.json").is_file());
+}
+
+#[test]
 fn the_project_themes_file_reads_and_passes_its_checks() {
     let terms = theme_lists::read_theme_lists(&themes_file()).unwrap();
     assert!(terms.len() > 100);

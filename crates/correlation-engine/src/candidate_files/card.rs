@@ -78,7 +78,7 @@ pub(crate) const fn office_key(office_code: u8) -> &'static str {
 }
 
 /// `elected` (TSE results 1, 2, 3), `not_elected` (any other), or none (no result: vices, Amapá's deputies).
-fn final_result(last_round: &Candidate) -> Option<&'static str> {
+pub(crate) fn final_result(last_round: &Candidate) -> Option<&'static str> {
     last_round.round_result_code?;
     Some(if last_round.elected {
         "elected"

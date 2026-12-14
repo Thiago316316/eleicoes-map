@@ -73,6 +73,14 @@ Every candidate of 2026, for the search box and for names on the map.
 | `state_abbreviation` | exact | the electoral unit: a state, `DF`, or `BR` |
 | `result` | exact | the final result: `elected`, `not_elected`, or `null` (no result yet: Amapá's deputies) |
 | `search_key` | derived | ballot name and name, lowercase, accents folded: the page folds the typed text the same way |
+| `office` | exact | the `card.office` keys (§5), vices and substitutes included |
+
+The fold is `tables::name_text::normalize`, then lowercase: accented letters and Cyrillic look-alikes become plain
+Latin letters, and every run of other characters (spaces, `.`, `'`, `-`) one space (`D'ÁVILA` → `d avila`). The
+page's folding of what is typed must do the same (step 13c). Candidates are by `candidate_id`, each once, from
+their last round's row. Step 12f writes `data/processed/engine/search.json`; step 13a copies it. Measured on
+14/12/2026: 20,989 candidates, 5.4 MB (0.9 MB gzipped); `result` `null` for 1,340 (vices, substitutes and
+Amapá's deputies).
 
 ## 4. `maps/<office>_round_<n>.json`
 
