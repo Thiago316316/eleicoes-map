@@ -18,7 +18,8 @@ don't deploy until it's fixed.
 1. **Deploy a build folder, never the repository.** The server gets an explicit list of
    generated files (tiles, JSON, the site's HTML/JS). Not a `git clone`, not a copy of the workspace.
    That folder is `data/site/`, made by `just build-site` from an allowlist of files
-   (`crates/build-site/src/site_files.rs`); it is rebuilt from scratch on every run.
+   (`crates/build-site/src/site_files.rs`; the engine's files by name pattern in `engine_files.rs`, where any
+   other name stops the build); it is rebuilt from scratch on every run.
    `tools/serve.mjs` (`just serve`) is a dev-only viewer for it, bound to 127.0.0.1: not a production server.
 2. **Never deploy `tools/`, the `justfile` or the DuckDB CLI.** `just check sql` runs any SQL by design,
    and DuckDB can read any file, write files (`COPY ... TO`) and install extensions. Behind a web
@@ -88,7 +89,7 @@ Checklist before each deploy:
 | 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (155 crates, 2026-11-14); `just audit` |
 | 11 | File contents are untrusted input | **Open (later steps)** | Rules below to apply in steps 4–7 and on the site |
 | 12 | Local tools or raw data reaching the server | **⚠️ Rules, before launch** | Deployment rules above: build folder only; no `tools/`, DuckDB CLI or `data/raw/` on the server; no SQL at request time |
-| 13 | Site files changed between the build and the visitor | **Partly fixed; rest before launch** | Build: vendored libraries hash-checked. Upload: manifest + post-deploy check (to do). Browser: HTTPS; Subresource Integrity optional |
+| 13 | Site files changed between the build and the visitor | **Partly fixed; rest before launch** | Build: vendored libraries hash-checked; `manifest.sha256` written (14/12/2026). Upload: post-deploy check (to do). Browser: HTTPS; Subresource Integrity optional |
 
 ## Details
 
@@ -231,7 +232,8 @@ web/vendor/ ──[1]──► data/site/ ──[2]──► host ──[3]─�
 - **[2] Uploading to the server — to do when there is a server.** A file can be changed or lost on the
   way or on the server: a failed or partial upload, a stale file left from an older deploy, someone
   with access to the host. Plan:
-  - `build-site` also writes `data/site/manifest.sha256`: the SHA-256 of every file it put in the folder.
+  - `build-site` also writes `data/site/manifest.sha256`: the SHA-256 of every file it put in the folder
+    (**done 14/12/2026**, step 13a; `sha256sum` format, so `sha256sum -c manifest.sha256` checks a copy).
   - After each upload, a script (`tools/`, never deployed) downloads every file listed from the live
     site and compares hashes. Any difference, missing or extra file blocks the launch (checklist above).
   - Re-run it from time to time, not only at deploy: it also detects later changes on the host.

@@ -40,6 +40,19 @@
 
 ## Implementation
 
+- **14/12/2026** — Site files (step 13a).
+  - `just engine` writes the site's copy of every candidate file into `data/processed/engine/site/candidates/`:
+    `candidate_files::site_copy` (`site_copy`, `mentions_by_day`, `most_seen_mentions`, `seen_rank`, `site_items`,
+    `site_text_position`, `Item::text_mut`); the 500 most seen mentions (`MENTIONS_SHOWN`), new field
+    `mentions_by_day`. `candidate_files::write_both_copies` writes both copies.
+  - `site_texts::site_text` (`without_private_parts`, `is_year_range`, `tidy_spaces`, `cut_text`): e-mails, links,
+    `@mentions` and phone numbers removed, cut at 280 characters (`CUT_LENGTH`). New dependency `regex`.
+  - `site_themes::write_site_themes` (`site_themes`, `site_term`) → `data/processed/engine/site/themes.json`.
+  - `build-site` copies `data/processed/engine/site/` by name (`engine_files::copy_engine_files`,
+    `copy_listed_folder`, `is_map_file_name`, `is_candidate_file_name`; any other name stops the build) and
+    writes `data/site/manifest.sha256` (`manifest::write_manifest`, `site_file_paths`, `add_folder_files`).
+  - First run: site candidate files 352 MB (whole: 466 MB); Lula's 9.8 MB (1.3 MB gzipped; 500 of 143,160
+    mentions); 208,674 texts, none over 280 characters; 315 terms; `data/site/` 409 MB, 21,008 files.
 - **14/12/2026** — Search index (step 12f): `just engine` also writes `data/processed/engine/search.json`
   (`docs/site_data.md` §3): `search_index::write_search_index` (`search_entry`, `shown_name`, `search_key`).
   First run: 20,989 candidates, 5.4 MB. `card::final_result` now shared (`pub(crate)`).
@@ -227,6 +240,9 @@
 
 ## Alteration
 
+- **14/12/2026** — `search.json` and `maps/` move to `data/processed/engine/site/`. `candidate_files::write_json`
+  makes a missing folder. `site_files::hex_sha256` shared (`pub(crate)`). `docs/site_data.md` §8 points 1 and 6
+  decided; `bubble` `ignored` in `themes.json`. `just build-site` needs `just engine` first.
 - **13/12/2026** — `candidate_files::read_election_results` reads the candidates and votes once for steps 12d and
   12e; `write_candidate_files` takes them. `docs/site_data.md` §4: which map files exist, `elected` per round.
 - **11/12/2026** — `docs/site_data.md`: 20,989 candidate files (not 21,017); `card.office` keys for vices and

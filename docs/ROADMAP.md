@@ -249,8 +249,15 @@ Consequences for the model:
     Done 14/12/2026: `just engine` writes `data/processed/engine/search.json`, 20,989 candidates, 5.4 MB (0.9 MB
     gzipped). The page must fold typed text like `tables::name_text::normalize` (step 13c).
 - [ ] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
-  - [ ] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;
+  - [x] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;
     `build-site` allowlist and hashes extended. Measure the largest candidate's file.
+    Done 14/12/2026 (decided that day: 280 characters, also without e-mails, links and phone numbers; the 500
+    most seen mentions plus `mentions_by_day`). `just engine` writes everything the site gets into
+    `data/processed/engine/site/` (candidate copies, `search.json`, `maps/`, `themes.json`); `build-site` copies it
+    by name pattern (another name stops the build) and writes `manifest.sha256`. Site candidate files 352 MB;
+    Lula's 9.8 MB (1.3 MB gzipped), nearly all 18,466 own ads and 6,541 posts. Checked over every site text: no
+    `@`, link or e-mail left, none over 280; the phone pattern, sampled, only took phone numbers.
+    **Not yet:** `settings.json` (its `data_dates` need each source's fetch day): with 13c, which reads it.
   - [ ] 13b. **Security before WASM:** #12.8 updated (`'wasm-unsafe-eval'` in the CSP; `.wasm` in the allowlist and
     the hash manifest). Then install the `wasm32-unknown-unknown` target and `wasm-bindgen` (approved 2026-12-10).
   - [ ] 13c. **The WASM module:** for one candidate's file and a day: the items that exist by then, their views,

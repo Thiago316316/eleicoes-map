@@ -5,7 +5,7 @@
 //! 1. [`copy_page`]: the page's files, then each library once its hash is checked.
 //!    1. [`read_checksums`]: `web/vendor/SHA256SUMS`, name → hash.
 //!    2. [`read_checked_library`]: one library's bytes, refused if its hash differs.
-//!       - [`hex_sha256`]: the hash of some bytes, as hex.
+//!       - [`hex_sha256`]: the hash of some bytes, as hex (also used by [`crate::manifest`]).
 //! 2. [`copy_file`]: one file to its place in the site (also used for the tiles).
 //!
 //! # Only named files
@@ -93,7 +93,7 @@ fn read_checksums(path: &Path) -> Result<HashMap<String, String>> {
 }
 
 /// The SHA-256 of `bytes` as 64 lowercase hex digits.
-fn hex_sha256(bytes: &[u8]) -> String {
+pub(crate) fn hex_sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))

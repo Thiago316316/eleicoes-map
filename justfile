@@ -106,7 +106,7 @@ fetch-instagram-sample *usernames:
     fi
     cargo run --release -p ingest-ig
 
-# Build data/site/, the only folder ever deployed (needs both ingests first).
+# Build data/site/, the only folder ever deployed (needs the ingests and `just engine` first).
 build-site:
     cargo run --release -p build-site
 

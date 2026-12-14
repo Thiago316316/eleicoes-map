@@ -3,8 +3,10 @@
 Written 2026-12-10. The files the engine (`correlation-engine`, step 12) writes for the site, and that the page
 (JS shell and WASM module, step 13) reads. Design: `docs/ENGINE_MODEL.md`.
 
-**Who writes them:** the engine, in one run, for every candidate (`just` command, step 13a); never by hand.
-`build-site` copies them into `data/site/` with the other site files and their hashes. This document is the only
+**Who writes them:** the engine (`just engine`), in one run, for every candidate, into
+`data/processed/engine/site/`; never by hand. `build-site` copies them into `data/site/` with the other site files
+(only names on its list: `crates/build-site/src/engine_files.rs`) and writes `manifest.sha256`, the hash of every
+file (step 13a). This document is the only
 hand-written part: the engine follows it, and a test checks a generated file against the examples below.
 
 ## 1. Rules for every file
@@ -27,7 +29,8 @@ hand-written part: the engine follows it, and a test checks a generated file aga
   table below says which.
 - **Privacy** (security #11, rule #12.7):
   - no CPF, voter id, e-mail, birth date, race or marital status (they never reach `data/processed`);
-  - texts are already cut, with `@mentions` removed (decided 2026-11-26; cut length: §8);
+  - texts are already cut, with `@mentions`, e-mails, links and phone numbers removed (decided 2026-11-26 and
+    14/12/2026, §8; `correlation-engine/src/site_texts.rs`);
   - the name or disclaimer of a page **not linked to a candidate** is never written;
   - links are built by the engine from validated parts only (`https://www.instagram.com/...` permalinks);
   - the page sets every text with `textContent`.
@@ -78,7 +81,7 @@ Every candidate of 2026, for the search box and for names on the map.
 The fold is `tables::name_text::normalize`, then lowercase: accented letters and Cyrillic look-alikes become plain
 Latin letters, and every run of other characters (spaces, `.`, `'`, `-`) one space (`D'ÁVILA` → `d avila`). The
 page's folding of what is typed must do the same (step 13c). Candidates are by `candidate_id`, each once, from
-their last round's row. Step 12f writes `data/processed/engine/search.json`; step 13a copies it. Measured on
+their last round's row. Step 12f writes `data/processed/engine/site/search.json`; `build-site` copies it. Measured on
 14/12/2026: 20,989 candidates, 5.4 MB (0.9 MB gzipped); `result` `null` for 1,340 (vices, substitutes and
 Amapá's deputies).
 
@@ -110,7 +113,7 @@ One file per office with votes of its own and per round that has candidates: 8 f
 `governor` rounds 1 and 2; `senator`, `federal_deputy`, `state_deputy`, `district_deputy` round 1). `elected` is the
 round's result: empty in round 1 for a race decided in round 2. `states` holds the units with candidates (no `DF`
 for `state_deputy`, only the 6 round-2 states for `governor_round_2`). Step 12e writes the files to
-`data/processed/engine/maps/`; step 13a copies them to `data/site/maps/`. Measured on 13/12/2026: 2.7 MB in all;
+`data/processed/engine/site/maps/`; `build-site` copies them to `data/site/maps/`. Measured on 13/12/2026: 2.7 MB in all;
 5,571 municipalities (with Boa Esperança do Norte, MT, 5101837, newer than the 2022 census).
 
 ## 5. `candidates/<candidate_id>.json`
@@ -118,9 +121,11 @@ for `state_deputy`, only the 6 round-2 states for `governor_round_2`). Step 12e 
 Everything the cards and the timeline need for one candidate. A candidate without Instagram or ads still has a
 file: `accounts`, `texts` and `items` are empty, `spending` is `null`.
 
-Step 12d writes these files with whole texts into `data/processed/engine/candidates/`; step 13a writes the site's
-copy (texts cut, `@mentions` removed) into `data/site/candidates/`. Measured on 11/12/2026: 466 MB in all, Lula's
-79 MB (143,819 mentions), the next 3.8 MB; step 13a must shrink the largest ones (open point 6, §8).
+Step 12d writes these files with whole texts into `data/processed/engine/candidates/`. Step 13a writes the site's
+copy alongside, into `data/processed/engine/site/candidates/`: texts cut (§8 point 1), only the 500 most seen
+mentions, and every mention counted per day in `mentions_by_day` (§8 point 6). `build-site` copies the site's copy
+into `data/site/candidates/`. Measured on 11/12/2026, whole texts: 466 MB in all, Lula's 79 MB (143,819 mentions),
+the next 3.8 MB.
 
 ```json
 {
@@ -191,7 +196,8 @@ copy (texts cut, `@mentions` removed) into `data/site/candidates/`. Measured on 
       "terms": [12],
       "text": 0
     }
-  ]
+  ],
+  "mentions_by_day": { "2026-09-01": 312, "2026-09-02": 280 }
 }
 ```
 
@@ -300,6 +306,14 @@ isn't one of their own ads: for or against them, by anyone. Never counted in `sp
 
 Dropped: hits where the name only appears inside another candidate's name (`CADU DE LULA` in `LULA`, step 12b).
 
+**Only the most seen** (decided 14/12/2026): the site's copy keeps the 500 mentions with the most impressions
+(upper bound, then lower bound), then the most spend (upper bound), then by `ad_id`; the whole file keeps them all.
+
+### `mentions_by_day` (added 14/12/2026, site copy only)
+
+Day (`delivery_start`) → how many mentions started that day within the timeline, **all of them**, shown or not
+(exact). The timeline draws the mentions from this, and the page says how many are listed out of the total.
+
 ## 6. `settings.json`
 
 ```json
@@ -340,16 +354,21 @@ What the site shows behind every theme and bubble, from `config/themes.toml` (th
 }
 ```
 
-`terms` positions are what items' `terms` point to. `bubble` is `unlabeled` or `ambiguous` when not classified.
+`terms` positions are what items' `terms` point to. `bubble` is `unlabeled` or `ambiguous` when not classified,
+and `ignored` for the phrases of the `ignored` list (no themes; never in an item's `terms`). `description` is `null`
+when the themes file has none. Step 13a writes `data/processed/engine/site/themes.json`.
 
 ## 8. Open points (decided while building the engine, then written here)
 
-1. **Cut length** of texts (step 13a), and what else is removed (phone numbers, e-mails, links).
+1. ~~Cut length~~: decided 14/12/2026, 280 characters (`…` included), cut at the last space that fits. Before the
+   cut, e-mails, links (with a scheme, `www.`, or a bare domain of a common ending: `bit.ly/x`, `lula.com.br`),
+   `@mentions` and Brazilian phone numbers are removed; year ranges (`2023-2026`), money and law numbers stay.
+   A text with nothing left is `null`. Each distinct cut text once (two texts that only differed in a link become
+   one).
 2. ~~`census_relations`~~: decided 2026-12-10, all variables, weighted by voters, minimum 30 municipalities (§5).
 3. ~~Ad audiences~~: decided 2026-12-10, `spending.meta_audience`, weighted by the lowest and highest impressions (§5).
 4. ~~Mentions~~: decided 2026-12-10, an item kind of their own (§5).
 5. **An Ad Library link per ad** (`https://www.facebook.com/ads/library/?id=<ad_id>`, built from the numeric id):
    useful, but a link to a third-party page; to decide with step 13d.
-6. **The largest files** (step 13a): Lula's processed file is 79 MB, nearly all of it 143,819 mentions. Options:
-   keep the mentions in a file of their own loaded on demand, keep only some of them (the most seen), or keep
-   counts per day.
+6. ~~The largest files~~: decided 14/12/2026, the 500 most seen mentions, and every mention counted per day
+   (`mentions_by_day`, §5). Lula's whole file was 79 MB, nearly all of it 143,819 mentions.

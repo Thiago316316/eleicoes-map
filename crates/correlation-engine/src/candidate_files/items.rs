@@ -35,7 +35,7 @@ use crate::item_texts::post_format;
 
 impl Item {
     /// The day the item is placed on: its upload, or the start of its delivery.
-    fn date(&self) -> &str {
+    pub(super) fn date(&self) -> &str {
         let moment = match self {
             Self::Post(post) => &post.uploaded_at,
             Self::OwnAd(own_ad) => &own_ad.delivery_start,
@@ -55,14 +55,14 @@ pub struct CandidateItems {
 
 /// Each distinct text once; items point to it by position.
 #[derive(Debug, Default)]
-struct TextList {
-    texts: Vec<String>,
+pub(super) struct TextList {
+    pub(super) texts: Vec<String>,
     positions: HashMap<String, usize>,
 }
 
 impl TextList {
     /// The position of `text`, added at the end the first time.
-    fn position_of(&mut self, text: &str) -> usize {
+    pub(super) fn position_of(&mut self, text: &str) -> usize {
         if let Some(position) = self.positions.get(text) {
             return *position;
         }

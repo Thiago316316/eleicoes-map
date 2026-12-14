@@ -9,7 +9,10 @@
 //!    3. [`copy_tiles`]: the map tiles.
 //!    4. [`president_round_2_results`]: the votes per municipality ([`race_results`]).
 //!    5. [`print_results_summary`]: each candidate's votes, and the municipalities.
-//!    6. [`write_results`]: the results JSON.
+//!    6. [`write_results`]: the results JSON (the page of step 7; step 13d moves it to the files below).
+//!    7. [`engine_files::copy_engine_files`]: the engine's site files, by an allowlist of names
+//!       ([`engine_files`], step 13a).
+//!    8. [`manifest::write_manifest`]: the SHA-256 of every file above ([`manifest`]).
 //!
 //! # The folder
 //!
@@ -23,11 +26,17 @@
 //!   vendor/                              MapLibre + PMTiles (hash-checked)
 //!   tiles/municipalities_2025.pmtiles    the shapes (from ingest-ibge)
 //!   results/president_2026_round_2.json  the votes (made here)
+//!   search.json, themes.json             from the engine (`just engine`, docs/site_data.md)
+//!   maps/<office>_round_<n>.json         from the engine
+//!   candidates/<candidate_id>.json       from the engine: texts cut, the most seen mentions only
+//!   manifest.sha256                      the hash of every file above (security #13)
 //! ```
 //!
 //! The folder is rebuilt from scratch on every run, so a file removed from the
 //! list above disappears from the site too.
 
+mod engine_files;
+mod manifest;
 mod race_results;
 mod site_files;
 
@@ -55,8 +64,8 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// `<root>/site/`: the page and libraries from `web_folder`, the tiles, the results. Returns
-/// the site folder.
+/// `<root>/site/`: the page and libraries from `web_folder`, the tiles, the results, the engine's files
+/// and the manifest. Returns the site folder.
 fn build_site(root: &Path, web_folder: &Path) -> Result<PathBuf> {
     let site_folder = root.join("site");
     start_empty_site_folder(root, &site_folder)?;
@@ -65,6 +74,12 @@ fn build_site(root: &Path, web_folder: &Path) -> Result<PathBuf> {
     let results = president_round_2_results(root)?;
     print_results_summary(&results);
     write_results(root, &site_folder, &results)?;
+    let engine_counts = engine_files::copy_engine_files(root, &site_folder)?;
+    let manifest_files = manifest::write_manifest(root, &site_folder)?;
+    println!(
+        "engine files: {} maps, {} candidates; manifest: {manifest_files} files",
+        engine_counts.map_files, engine_counts.candidate_files
+    );
     println!("wrote {}", site_folder.display());
     Ok(site_folder)
 }

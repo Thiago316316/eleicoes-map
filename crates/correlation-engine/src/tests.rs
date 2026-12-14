@@ -1,5 +1,5 @@
-//! Tests of `main.rs`: steps 12b and 12c on a small data folder, from the tables and a themes file to
-//! the three tables they write.
+//! Tests of `main.rs`: every step on a small data folder, from the tables and a themes file to the
+//! tables and files they write.
 //!
 //! # What this file does, function by function
 //!
@@ -183,7 +183,7 @@ fn step_12e_writes_a_map_per_office_and_round() {
     let (_temporary_folder, root, counts) = run_example_engine();
     assert_eq!(counts.map_files, 1);
     assert!(
-        root.join("processed/engine/maps/president_round_1.json")
+        root.join("processed/engine/site/maps/president_round_1.json")
             .is_file()
     );
 }
@@ -192,7 +192,18 @@ fn step_12e_writes_a_map_per_office_and_round() {
 fn step_12f_writes_the_search_index() {
     let (_temporary_folder, root, counts) = run_example_engine();
     assert_eq!(counts.search_entries, counts.candidate_files);
-    assert!(root.join("processed/engine/search.json").is_file());
+    assert!(root.join("processed/engine/site/search.json").is_file());
+}
+
+#[test]
+fn step_13a_writes_the_site_copies_and_the_themes() {
+    let (_temporary_folder, root, counts) = run_example_engine();
+    assert_eq!(counts.theme_terms, 4);
+    let site_folder = root.join("processed/engine/site");
+    assert!(site_folder.join("themes.json").is_file());
+    let lula: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(site_folder.join("candidates/1.json")).unwrap()).unwrap();
+    assert_eq!(lula["mentions_by_day"], serde_json::json!({ "2026-08-20": 1 }));
 }
 
 #[test]

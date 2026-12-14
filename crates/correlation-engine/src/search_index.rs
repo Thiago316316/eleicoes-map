@@ -1,4 +1,4 @@
-//! Step 12f: the search index, `engine/search.json` (`docs/site_data.md` §3): every candidate of the
+//! Step 12f: the search index, `engine/site/search.json` (`docs/site_data.md` §3): every candidate of the
 //! election once, with what the search box and the map's names need.
 //!
 //! # What this file does, function by function
@@ -22,7 +22,7 @@ use tables::tse::Candidate;
 use crate::candidate_files::{self, ElectionResults};
 
 /// The file, under `data/`.
-const SEARCH_FILE: &str = "processed/engine/search.json";
+const SEARCH_FILE: &str = "processed/engine/site/search.json";
 
 /// The whole index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

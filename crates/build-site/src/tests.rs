@@ -1,4 +1,5 @@
-//! Tests of `main.rs`: the whole site built into a temporary data folder, from small tables.
+//! Tests of `main.rs`: the whole site built into a temporary data folder, from small tables and engine
+//! files; the manifest; a file not on the list.
 #![allow(clippy::disallowed_methods)] // tests build fixtures in temporary folders
 
 use std::fs;
@@ -27,6 +28,23 @@ fn example_data_folder(root: &Path) {
     );
     fs::create_dir_all(root.join("processed/tiles")).unwrap();
     fs::write(root.join("processed/tiles/municipalities_2025.pmtiles"), b"tiles").unwrap();
+    write_engine_site_files(root);
+}
+
+/// The engine's site files: the search index, the themes, one map and one candidate.
+fn write_engine_site_files(root: &Path) {
+    let engine_folder = root.join("processed/engine/site");
+    for folder in ["maps", "candidates"] {
+        fs::create_dir_all(engine_folder.join(folder)).unwrap();
+    }
+    for (name, text) in [
+        ("search.json", "{\"version\":1,\"candidates\":[]}"),
+        ("themes.json", "{\"version\":1}"),
+        ("maps/president_round_1.json", "{\"version\":1}"),
+        ("candidates/10.json", "{\"version\":1,\"candidate_id\":10}"),
+    ] {
+        fs::write(engine_folder.join(name), text).unwrap();
+    }
 }
 
 #[test]
@@ -44,6 +62,10 @@ fn the_site_is_built_from_scratch_with_page_tiles_and_results() {
         "index.html",
         "vendor/pmtiles.js",
         "tiles/municipalities_2025.pmtiles",
+        "search.json",
+        "themes.json",
+        "maps/president_round_1.json",
+        "candidates/10.json",
     ] {
         assert!(site_folder.join(file).is_file(), "{file}");
     }
@@ -52,6 +74,34 @@ fn the_site_is_built_from_scratch_with_page_tiles_and_results() {
         results.contains("\"BIA\"") && results.contains("3550308"),
         "{results}"
     );
+}
+
+#[test]
+fn the_manifest_lists_every_other_file_with_its_hash() {
+    let temporary_folder = tempfile::tempdir().unwrap();
+    let root = temporary_folder.path().canonicalize().unwrap();
+    example_data_folder(&root);
+    let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let site_folder = build_site(&root, &web_folder).unwrap();
+    let manifest = fs::read_to_string(site_folder.join("manifest.sha256")).unwrap();
+    let candidate_hash = site_files::hex_sha256(b"{\"version\":1,\"candidate_id\":10}");
+    assert!(
+        manifest.contains(&format!("{candidate_hash}  candidates/10.json\n")),
+        "{manifest}"
+    );
+    assert!(manifest.contains("  vendor/pmtiles.js\n") && !manifest.contains("manifest.sha256"));
+    assert_eq!(manifest.lines().count(), 13, "{manifest}");
+}
+
+#[test]
+fn a_file_not_on_the_list_stops_the_build() {
+    let temporary_folder = tempfile::tempdir().unwrap();
+    let root = temporary_folder.path().canonicalize().unwrap();
+    example_data_folder(&root);
+    fs::write(root.join("processed/engine/site/candidates/notes.txt"), b"x").unwrap();
+    let web_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let error = build_site(&root, &web_folder).unwrap_err();
+    assert!(error.to_string().contains("refusing"), "{error}");
 }
 
 #[test]

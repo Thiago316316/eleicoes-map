@@ -1,5 +1,5 @@
 //! Step 12e: what the map shows with no candidate chosen, one file per voted office and round,
-//! `engine/maps/<office>_round_<n>.json` (`docs/site_data.md` §4): the elected and the valid votes per
+//! `engine/site/maps/<office>_round_<n>.json` (`docs/site_data.md` §4): the elected and the valid votes per
 //! state, the most voted candidate and the valid votes per municipality. Names are left to `search.json`.
 //!
 //! # What this file does, function by function
@@ -27,7 +27,7 @@ use crate::candidate_files::vote_totals::VoteTotals;
 use crate::candidate_files::{self, ElectionResults};
 
 /// The folder of the files, under `data/`.
-const MAPS_FOLDER: &str = "processed/engine/maps";
+const MAPS_FOLDER: &str = "processed/engine/site/maps";
 
 /// One office and round (`docs/site_data.md` §4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

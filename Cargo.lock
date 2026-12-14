@@ -305,6 +305,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "files",
+ "regex",
  "serde",
  "serde_json",
  "tables",
