@@ -20,14 +20,15 @@
 - **11/12/2026** — Fetch everything (step 14).
   - Instagram `governor_2026_round_1` done on 11/12 (249 usernames: 177 fetched, 102,757 posts; 72 not visible).
   - Instagram `president_2026_round_1` done on 11/12 (42 usernames: 36 fetched, 15,030 posts) and ingested.
-  - Ads `state_deputy_2026_round_1_elected_and_runners_up` stopped on 11/12 at 21:49 (with the Instagram fetch:
-    WSL stopped) in request 21 of about 64 (631 pages, 1,081 candidates); the `.part` folder continues it.
+  - Ads `state_deputy_2026_round_1_elected_and_runners_up` done on 14/12 at 16:01 (64 requests, 3,998 answer
+    pages; continued from request 21); ingested and `just engine` on 14/12: 720,883 ads in `meta/ads`; 669,268 own
+    ads (`own_page` 207,022), 209,660 of them for 1,280 state deputy candidates; 159,818 mentions.
   - Instagram still to fetch (declared usernames): `senator_` 145, `federal_deputy_`
     621, `state_deputy_` 1,145, `district_deputy_2026_round_1_elected_and_runners_up` 30.
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
     Implementation); `district_deputy_2026_round_1_elected_and_runners_up` (8,174 ads, 4,875 linked) and
     `federal_deputy_2026_round_1_elected_and_runners_up` (11/12: 203,272 ads, 145,605 linked) done;
-    `state_deputy_` and the round-1 name searches not started. `just engine` on 11/12: 493,164 own ads
+    the round-1 name searches not started. `just engine` on 11/12: 493,164 own ads
     (`own_page` 141,400). Amapá's deputies still have no
     votes in `votes_by_municipality_zone` (TSE files of 01/12).
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
@@ -240,6 +241,9 @@
 
 ## Alteration
 
+- **14/12/2026** — Security before WASM (step 13b): `docs/security_risc_to_evaluate.md` rule #12.8 and the deploy
+  checklist cover the WASM module; `web/index.html` CSP `script-src 'self' 'wasm-unsafe-eval'`; `tools/serve.mjs`
+  serves `.wasm` as `application/wasm`.
 - **14/12/2026** — `search.json` and `maps/` move to `data/processed/engine/site/`. `candidate_files::write_json`
   makes a missing folder. `site_files::hex_sha256` shared (`pub(crate)`). `docs/site_data.md` §8 points 1 and 6
   decided; `bubble` `ignored` in `themes.json`. `just build-site` needs `just engine` first.

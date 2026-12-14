@@ -7,7 +7,7 @@ each caller as a `&'static str` constant (`TSE_HOST` in `ingest-tse`).
 
 - Written: 2026-11-10. Checked against `ureq` 3.5.1 and `zip` 9.5.1 (defaults read from their source).
 - Fixes: 2026-11-11. Each fix is marked with its risk number (`#N`) in the code comments.
-- Deployment rules (#12): 2026-11-15.
+- Deployment rules (#12): 2026-11-15. WASM (#12.8): 14/12/2026.
 
 ## ⚠️ HIGH ATTENTION — deployment rules (#12)
 
@@ -63,12 +63,31 @@ don't deploy until it's fixed.
 8. **No third-party code or requests at runtime.** Browser libraries are vendored in `web/vendor/`
    (pinned versions, published ≥ 2 weeks before use, SHA-256 checked by `build-site`), and the page's
    Content-Security-Policy allows scripts, data and workers only from the site itself.
+   **The WASM module (updated 14/12/2026, step 13b)** is our own Rust code, compiled at build time; it adds:
+   - **CSP `'wasm-unsafe-eval'`** in `script-src`, and nothing else. Browsers refuse to compile WebAssembly
+     under `script-src 'self'` alone; this keyword allows only that (`WebAssembly.instantiate`), not JS `eval`
+     or `new Function` (still refused, and still banned by `just lint-web`). Not `'unsafe-eval'`, which would
+     allow both. The module is fetched from the site itself (`connect-src 'self'`), so only our `.wasm` can be
+     compiled.
+   - **What it can do:** a module has no access to the page, the network or storage of its own. It gets only
+     what the JS shell passes (a candidate file's bytes, a day) and returns numbers. Built for
+     `wasm32-unknown-unknown` (no WASI: no files, no clock, no system calls).
+   - **Toolchain:** the `wasm32-unknown-unknown` target and the `wasm-bindgen` CLI (approved 2026-12-10). The
+     `wasm-bindgen` crate is pinned with `=` to the CLI's exact version (they must match; the build refuses a
+     different CLI), published ≥ 2 weeks before use, and checked by `cargo audit` like every crate.
+   - **The generated files** (`site_engine_bg.wasm` and its JS glue `site_engine.js`) are build output: not in
+     the repository, copied into `data/site/wasm/` by name like the other files (`build-site` allowlist), and
+     listed in `manifest.sha256`. The glue is JS that runs on the page, so `just lint-web` checks it too.
+   - **The server** sends `.wasm` as `application/wasm` (needed by `WebAssembly.instantiateStreaming`;
+     `tools/serve.mjs` does). Checklist below.
 9. **What the server serves must be exactly what was built** (#13). Before going live,
    compare every file the live site serves with the build's hash manifest (see #13).
 
 Checklist before each deploy:
 - [ ] The build folder contains only the files on the list (no `.sql`, `.just`, `.csv`, `data/raw`, `.env`).
 - [ ] The server sends the same Content-Security-Policy as a header too, and supports HTTP Range (PMTiles).
+- [ ] The server sends `.wasm` files as `application/wasm`, and the CSP has `'wasm-unsafe-eval'`, never
+      `'unsafe-eval'`.
 - [ ] `just ci` passes (fmt, clippy, tests, `cargo audit`).
 - [ ] No published table has a column outside the documented ones (no CPF, e-mail, título, race).
 - [ ] After upload: every file served by the live site matches `manifest.sha256` from the build (#13).

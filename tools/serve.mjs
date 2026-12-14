@@ -22,6 +22,8 @@ const contentTypes = {
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json",
   ".pmtiles": "application/octet-stream",
+  // Needed by WebAssembly.instantiateStreaming (security #12.8).
+  ".wasm": "application/wasm",
 };
 
 const server = createServer(async (request, response) => {

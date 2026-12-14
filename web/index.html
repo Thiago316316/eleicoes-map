@@ -6,11 +6,12 @@
   <!--
     Content Security Policy: the page may only load files from its own site.
     - script-src 'self': no inline scripts, no third-party scripts.
+    - 'wasm-unsafe-eval': compiling our own WebAssembly module only; JS eval stays refused (security #12.8).
     - worker-src 'self' blob: MapLibre starts its worker from its own file (or a blob that imports it).
     - connect-src 'self': data (tiles, results) only from this site.
   -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"><!-- need to configure report-uri -->
+        content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"><!-- need to configure report-uri -->
   <!-- No favicon file: an empty data URL stops the browser asking for /favicon.ico. -->
   <link rel="icon" href="data:,">
   <title>Eleições 2026 — Presidente, 2º turno</title>

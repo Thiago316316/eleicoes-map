@@ -258,8 +258,15 @@ Consequences for the model:
     Lula's 9.8 MB (1.3 MB gzipped), nearly all 18,466 own ads and 6,541 posts. Checked over every site text: no
     `@`, link or e-mail left, none over 280; the phone pattern, sampled, only took phone numbers.
     **Not yet:** `settings.json` (its `data_dates` need each source's fetch day): with 13c, which reads it.
-  - [ ] 13b. **Security before WASM:** #12.8 updated (`'wasm-unsafe-eval'` in the CSP; `.wasm` in the allowlist and
+  - [x] 13b. **Security before WASM:** #12.8 updated (`'wasm-unsafe-eval'` in the CSP; `.wasm` in the allowlist and
     the hash manifest). Then install the `wasm32-unknown-unknown` target and `wasm-bindgen` (approved 2026-12-10).
+    14/12/2026: #12.8 written (only `'wasm-unsafe-eval'`, never `'unsafe-eval'`; no WASI; the crate pinned with `=`
+    to the CLI's version; the generated `.wasm` and glue copied by name into `data/site/wasm/`, in the manifest,
+    the glue checked by `just lint-web`; served as `application/wasm`). CSP in `web/index.html` and `.wasm` in
+    `tools/serve.mjs` done. Found installed already: the `wasm32-unknown-unknown` target and the `wasm-bindgen` CLI
+    0.2.111 (the newest crate is 0.2.130, 30/10/2026). **Decided 14/12/2026:** pin `=0.2.130`; the CLI is updated by
+    hand (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`; installed 14/12/2026). The allowlist code
+    comes with the module (13c).
   - [ ] 13c. **The WASM module:** for one candidate's file and a day: the items that exist by then, their views,
     likes and comments at that day (the growth curve, `docs/ENGINE_MODEL.md` §4), the ranking for the chosen filter
     (spending, most paid, most viewed, most engaged), the sums for the cards. Tested natively like the rest.
