@@ -22,6 +22,8 @@
   --first-text: #8cc0f5;
   --second: #e76624;
   --second-text: #f6a771;
+  /* Labels of the numbers (UI round 6): pale gold, bold, so they stand out from the values and the notes. */
+  --label: #f1d98a;
 }
 
 [hidden] {
@@ -325,10 +327,10 @@ a:focus-visible {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--label);
 }
 
 .compare-value {
@@ -540,12 +542,87 @@ a:focus-visible {
 }
 
 .card h3 {
-  margin: 12px 0 4px;
+  margin: 14px 0 5px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--label);
+}
+
+.definition-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* A label with a "?" names a number of its own: gold, like the section titles. */
+.definition-label:has(.explain-button) {
+  color: var(--label);
+}
+
+/* The "?" after a label (explanations.js): a small round button. */
+.explain-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  margin-left: 6px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 1px;
+}
+
+.explain-button[aria-expanded="true"] {
+  background: var(--control);
+  color: var(--on-control);
+}
+
+/* The explanation, in one box placed next to its "?". */
+#explanation-box {
+  position: fixed;
+  z-index: 1000;
+  width: min(360px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: var(--panel-raised);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 55%);
+}
+
+.explanation-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--label);
+}
+
+.explanation-text {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.explanation-close {
+  padding: 3px 12px;
+  font-size: 13px;
+}
+
+.badge-line {
+  display: flex;
+  align-items: center;
+  margin: 2px 0 8px;
+}
+
+.card .badge-line .badge {
+  margin: 0;
 }
 
 .card p {
@@ -687,6 +764,11 @@ a:focus-visible {
 .details-muted {
   margin: 2px 0 6px;
   color: var(--muted);
+}
+
+.legend-subtitle {
+  font-weight: 600;
+  color: var(--label);
 }
 
 #map-details p {
@@ -868,8 +950,8 @@ option {
 
 .sum-label {
   font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
+  font-weight: 700;
+  color: var(--label);
 }
 
 #timeline-ranked {

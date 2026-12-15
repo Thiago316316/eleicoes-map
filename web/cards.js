@@ -5,7 +5,7 @@
 // What this file does, function by function:
 // 1. showCards: the candidate card and the chosen tab's card in the column; the tabs on its outer edge.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
-//       - resultBadgeClass: the badge's colour for the result.
+//       - badgeLine / resultBadgeClass: the badge (with its "?"), and its colour for the result.
 //    2. showTabs: the tab buttons, stacked, in the strip; shows the chosen (or preferred) tab's panel.
 //       - cardTabs: the buttons; a click (or the arrow keys) shows that tab's panel, hides the others.
 //       - chooseTab: marks the chosen tab and shows its panel.
@@ -15,8 +15,9 @@
 //    4. socialParts: Meta's spend ranges, the TSE's exact boosting, the audience, the accounts.
 //       - topRanges: the largest ranges of a `key → [lower, upper]` object.
 //       - accountLine: one Instagram account.
-// 2. card / tabPanel / definitionRow: the shared pieces.
+// 2. card / tabPanel / definitionRow / heading: the shared pieces (a label's "?" from explanations.js).
 
+import { withExplanation } from "./explanations.js";
 import {
   OFFICE_LABELS,
   RESULT_LABELS,
@@ -117,6 +118,7 @@ function candidateCard(cardData, entry) {
     definitionRow(
       `${round.round_number}º turno`,
       `${formatNumber(round.votes)} votos (${formatShare(round.valid_votes_share)})`,
+      "round_votes",
     ),
   );
   if (rounds.length === 0) {
@@ -126,9 +128,16 @@ function candidateCard(cardData, entry) {
     cardData.ballot_name,
     textElement("p", entry?.name ?? "", "card-full-name"),
     textElement("p", `${office} · ${cardData.state_abbreviation} · ${cardData.party_abbreviation}`, "card-office"),
-    textElement("p", result, resultBadgeClass(cardData.result)),
+    withExplanation(badgeLine(textElement("span", result, resultBadgeClass(cardData.result))), "result"),
     ...rounds,
   );
+}
+
+function badgeLine(badge) {
+  const line = document.createElement("div");
+  line.className = "badge-line";
+  line.append(badge);
+  return line;
 }
 
 // Elected and not elected each have their own colour; the word is always there too (never colour alone).
@@ -158,11 +167,11 @@ export function demographyParts(demography) {
   relationList.className = "relations";
   relationList.append(...relations);
   return [
-    textElement("h3", "Por região"),
+    heading("Por região", "by_region"),
     ...regionRows,
-    textElement("h3", "Municípios com mais votos"),
+    heading("Municípios com mais votos", "top_municipalities"),
     ...places,
-    textElement("h3", "Onde foi melhor"),
+    heading("Onde foi melhor", "census_relations"),
     relations.length > 0 ? relationList : textElement("p", "Menos de 30 municípios: sem comparação.", "card-note"),
     textElement("p", "Fala de lugares, não de pessoas: onde a votação foi maior, não quem votou.", "card-note"),
   ];
@@ -193,28 +202,28 @@ export function socialParts(file, themes) {
   const parts = [];
   if (spending !== null) {
     parts.push(
-      definitionRow("Anúncios na Meta", spending.meta_reais === null ? "—" : formatReaisRange(spending.meta_reais)),
-      definitionRow("Impulsionamento declarado ao TSE", spending.tse_boosting_cents === null ? "—" : `R$ ${formatCompact(spending.tse_boosting_cents / 100)}`),
+      definitionRow("Anúncios na Meta", spending.meta_reais === null ? "—" : formatReaisRange(spending.meta_reais), "meta_spend"),
+      definitionRow("Impulsionamento declarado ao TSE", spending.tse_boosting_cents === null ? "—" : `R$ ${formatCompact(spending.tse_boosting_cents / 100)}`, "tse_boosting"),
     );
     const themeRows = topRanges(spending.meta_reais_by_theme).map(([theme, range]) =>
       definitionRow(ownValue(themes.themes, theme)?.label ?? theme, formatReaisRange(range)),
     );
     if (themeRows.length > 0) {
-      parts.push(textElement("h3", "Gasto por tema (um anúncio pode ter vários)"), ...themeRows);
+      parts.push(heading("Gasto por tema (um anúncio pode ter vários)", "spend_by_theme"), ...themeRows);
     }
     const stateRows = topRanges(spending.meta_reais_by_state).map(([state, range]) => definitionRow(state, formatReaisRange(range)));
     if (stateRows.length > 0) {
-      parts.push(textElement("h3", "Gasto por estado"), ...stateRows);
+      parts.push(heading("Gasto por estado", "spend_by_state"), ...stateRows);
     }
     const audienceRows = topRanges(spending.meta_audience ?? {}).map(([group, [lower, upper]]) =>
       definitionRow(audienceLabel(group), `${formatShare(lower)} a ${formatShare(upper)}`),
     );
     if (audienceRows.length > 0) {
-      parts.push(textElement("h3", "Quem viu os anúncios"), ...audienceRows);
+      parts.push(heading("Quem viu os anúncios", "audience"), ...audienceRows);
     }
   }
   if (file.accounts.length > 0) {
-    parts.push(textElement("h3", "Contas no Instagram"), ...file.accounts.map(accountLine));
+    parts.push(heading("Contas no Instagram", "accounts"), ...file.accounts.map(accountLine));
   }
   if (parts.length === 0) {
     parts.push(textElement("p", "Nenhum anúncio nem conta do Instagram encontrados.", "card-note"));
@@ -254,9 +263,19 @@ function card(title, ...children) {
   return section;
 }
 
-function definitionRow(label, value) {
+// `explanationKey`: the label's "?" (explanations.js), or none.
+function definitionRow(label, value, explanationKey = null) {
   const row = document.createElement("div");
   row.className = "definition-row";
-  row.append(textElement("span", label), textElement("span", value, "definition-value"));
+  const labelElement = textElement("span", label, "definition-label");
+  if (explanationKey !== null) {
+    withExplanation(labelElement, explanationKey);
+  }
+  row.append(labelElement, textElement("span", value, "definition-value"));
   return row;
+}
+
+// A section's title, with its "?" (explanations.js).
+function heading(title, explanationKey) {
+  return withExplanation(textElement("h3", title), explanationKey);
 }

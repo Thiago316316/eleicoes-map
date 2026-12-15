@@ -25,6 +25,7 @@
 // readers, so the office view colours the 3 parties with most municipalities and folds the rest into
 // "Outros"; the candidate view is one hue, dark (little) to light (much). Rule #12: texts only with textContent.
 
+import { withExplanation } from "./explanations.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { formatNumber, formatShare, ownValue, textElement } from "./page_text.js";
 
@@ -201,7 +202,7 @@ function showOfficeLegend(officeLabel, roundNumber, slots) {
   }
   legendElement.replaceChildren(
     textElement("p", `${officeLabel}, ${roundNumber}º turno`, "legend-title"),
-    textElement("p", "Partido do mais votado em cada município", "legend-subtitle"),
+    withExplanation(textElement("p", "Partido do mais votado em cada município", "legend-subtitle"), "office_map"),
     ...rows,
   );
 }
@@ -284,7 +285,7 @@ function showCandidateLegend(ballotName, roundKey, { darkEnd, ramp }, municipali
     municipalities === 0 ? "Sem votos próprios neste turno" : "Parte dos votos válidos em cada município";
   legendElement.replaceChildren(
     textElement("p", `${ballotName}, ${roundKey}º turno`, "legend-title"),
-    textElement("p", subtitle, "legend-subtitle"),
+    withExplanation(textElement("p", subtitle, "legend-subtitle"), "map_share"),
     bar,
     labels,
   );

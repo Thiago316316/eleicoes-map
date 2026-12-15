@@ -41,6 +41,17 @@
 
 ## Implementation
 
+- **14/12/2026** — "Como foi calculado" explanations and highlighted labels (UI round 6).
+  - `web/explanations.js` (new, in `PAGE_FILES`; manifest test 25): `EXPLANATIONS` (24 short texts, from
+    `docs/site_data.md` and `docs/ENGINE_MODEL.md`), `explanationButton` (a "?" after a label), `openExplanation`,
+    `explanationBox` (one shared `#explanation-box`, `role="dialog"`), `placeBox`, `closeExplanation` (Escape, a
+    click elsewhere, a scroll, "Fechar"), `withExplanation`.
+  - The "?" is on: the result badge (`badgeLine`), each round's votes, every section title (`heading` in
+    `web/cards.js`), Meta spend and TSE boosting (`definitionRow` takes a key), every comparison row (`compareRow`
+    takes `{ label, key }`), every timeline sum, the ranking select (`web/main.js`) and both map legends.
+  - `web/style.css`: `--label` (pale gold): section titles, comparison labels, sum labels, legend subtitles and
+    labels with a "?" in gold and bold; `.explain-button`, `#explanation-box`, `.badge-line`.
+
 - **14/12/2026** — Two candidates side by side (UI round 5).
   - `web/compare.js` (new, in `PAGE_FILES`; manifest test 24): `showComparisonCards` with a heading card (both
     names, "Mapa e itens de" buttons) and three tabs (`COMPARE_TABS`): the summary rows (result, votes and share per

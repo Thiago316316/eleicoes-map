@@ -18,6 +18,7 @@
 // next to a swatch, so the colour is never the only clue.
 
 import { SOCIAL_TAB, VOTES_TAB, demographyParts, showTabs, socialParts, tabPanel } from "./cards.js";
+import { withExplanation } from "./explanations.js";
 import { OFFICE_LABELS, RESULT_LABELS, labelOf } from "./labels.js";
 import { formatCompact, formatNumber, formatReaisRange, formatShare, textElement } from "./page_text.js";
 
@@ -97,22 +98,22 @@ function comparisonRows(files) {
   const boosting = (file) => file.spending?.tse_boosting_cents ?? null;
   const countOf = (file, kind) => file.items.filter((item) => item.kind === kind).length;
   return [
-    compareRow("Resultado", [result(first), result(second)], null),
+    compareRow({ label: "Resultado", key: "result" }, [result(first), result(second)], null),
     ...roundRows(files),
     compareRow(
-      "Gasto em anúncios na Meta",
+      { label: "Gasto em anúncios na Meta", key: "meta_spend" },
       files.map((file) => (file.spending?.meta_reais ? formatReaisRange(file.spending.meta_reais) : "—")),
       [spendUpper(first), spendUpper(second)],
     ),
     compareRow(
-      "Impulsionamento declarado ao TSE",
+      { label: "Impulsionamento declarado ao TSE", key: "tse_boosting" },
       files.map((file) => (boosting(file) === null ? "—" : `R$ ${formatCompact(boosting(file) / 100)}`)),
       [boosting(first) ?? 0, boosting(second) ?? 0],
     ),
-    compareRow("Seguidores no Instagram", files.map((file) => formatCompact(followersOf(file))), files.map(followersOf)),
-    compareRow("Posts na linha do tempo", files.map((file) => formatNumber(countOf(file, "post"))), [countOf(first, "post"), countOf(second, "post")]),
-    compareRow("Anúncios próprios", files.map((file) => formatNumber(countOf(file, "ad"))), [countOf(first, "ad"), countOf(second, "ad")]),
-    compareRow("Menções em anúncios de outros", files.map((file) => formatNumber(mentionsOf(file))), files.map(mentionsOf)),
+    compareRow({ label: "Seguidores no Instagram", key: "followers" }, files.map((file) => formatCompact(followersOf(file))), files.map(followersOf)),
+    compareRow({ label: "Posts na linha do tempo", key: "timeline_posts" }, files.map((file) => formatNumber(countOf(file, "post"))), [countOf(first, "post"), countOf(second, "post")]),
+    compareRow({ label: "Anúncios próprios", key: "own_ads" }, files.map((file) => formatNumber(countOf(file, "ad"))), [countOf(first, "ad"), countOf(second, "ad")]),
+    compareRow({ label: "Menções em anúncios de outros", key: "mentions" }, files.map((file) => formatNumber(mentionsOf(file))), files.map(mentionsOf)),
   ];
 }
 
@@ -122,12 +123,12 @@ function roundRows(files) {
     const rounds = files.map((file) => file.card.rounds.find((round) => round.round_number === roundNumber) ?? null);
     return [
       compareRow(
-        `Votos no ${roundNumber}º turno`,
+        { label: `Votos no ${roundNumber}º turno`, key: "round_votes" },
         rounds.map((round) => (round === null ? "—" : formatNumber(round.votes))),
         rounds.map((round) => round?.votes ?? 0),
       ),
       compareRow(
-        `Parte dos válidos no ${roundNumber}º turno`,
+        { label: `Parte dos válidos no ${roundNumber}º turno`, key: "valid_share" },
         rounds.map((round) => (round === null ? "—" : formatShare(round.valid_votes_share))),
         rounds.map((round) => round?.valid_votes_share ?? 0),
       ),
@@ -145,11 +146,12 @@ function mentionsOf(file) {
   return Object.values(file.mentions_by_day).reduce((sum, count) => sum + count, 0);
 }
 
-// `amounts`: two numbers for the bars (the larger fills the row), or null for a row of text only.
-function compareRow(label, texts, amounts) {
+// `label` and `key`: the row's label and its "?" (explanations.js); `amounts`: two numbers for the bars (the
+// larger fills the row), or null for a row of text only.
+function compareRow({ label, key }, texts, amounts) {
   const row = document.createElement("div");
   row.className = "compare-row";
-  row.append(textElement("p", label, "compare-label"));
+  row.append(withExplanation(textElement("p", label, "compare-label"), key));
   const largest = amounts === null ? 0 : Math.max(...amounts);
   texts.forEach((text, side) => {
     const value = document.createElement("div");

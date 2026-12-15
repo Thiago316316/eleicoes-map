@@ -21,6 +21,7 @@
 
 import init, { CandidateTimeline } from "./wasm/site_engine.js";
 import { SIDES } from "./compare.js";
+import { withExplanation } from "./explanations.js";
 import { FORMAT_LABELS, PLATFORM_LABELS, RANKING_LABELS, labelOf } from "./labels.js";
 import {
   dayNumber,
@@ -211,23 +212,23 @@ function comparisonKey(files, focused) {
 // `sumsList`: one `sums` per candidate (one, or two when comparing).
 function drawSums(container, sumsList) {
   const comparing = sumsList.length > 1;
-  const sum = (label, format) => {
+  const sum = (label, format, explanationKey) => {
     const box = document.createElement("div");
     box.className = comparing ? "sum sum-compared" : "sum";
     const values = sumsList.map(format).map((text, side) =>
       textElement("span", text, comparing ? `sum-value compare-${SIDES[side]}` : "sum-value"),
     );
-    box.append(...values, textElement("span", label, "sum-label"));
+    box.append(...values, withExplanation(textElement("span", label, "sum-label"), explanationKey));
     return box;
   };
   container.replaceChildren(
-    sum("posts até o dia", (sums) => formatNumber(sums.posts)),
-    sum("anúncios próprios", (sums) => `${formatNumber(sums.own_ads)} (${formatNumber(sums.own_ads_running)} no ar)`),
-    sum("gasto nos anúncios", (sums) => formatReaisRange(sums.spend_reais)),
-    sum("visualizações (estimadas)", (sums) => formatCompact(sums.views)),
-    sum("curtidas (estimadas)", (sums) => formatCompact(sums.likes)),
-    sum("comentários (estimados)", (sums) => formatCompact(sums.comments)),
-    sum("menções em anúncios de outros", (sums) => formatNumber(sums.mentions)),
+    sum("posts até o dia", (sums) => formatNumber(sums.posts), "posts_by_day"),
+    sum("anúncios próprios", (sums) => `${formatNumber(sums.own_ads)} (${formatNumber(sums.own_ads_running)} no ar)`, "own_ads_by_day"),
+    sum("gasto nos anúncios", (sums) => formatReaisRange(sums.spend_reais), "spend_by_day"),
+    sum("visualizações (estimadas)", (sums) => formatCompact(sums.views), "estimated_counts"),
+    sum("curtidas (estimadas)", (sums) => formatCompact(sums.likes), "estimated_counts"),
+    sum("comentários (estimados)", (sums) => formatCompact(sums.comments), "estimated_counts"),
+    sum("menções em anúncios de outros", (sums) => formatNumber(sums.mentions), "mentions_by_day"),
   );
 }
 

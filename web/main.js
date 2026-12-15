@@ -21,6 +21,7 @@
 
 import { showCards } from "./cards.js";
 import { showComparisonCards } from "./compare.js";
+import { explanationButton } from "./explanations.js";
 import { MAP_OFFICES } from "./labels.js";
 import { createMap, resizeMap, showCandidateMap, showOfficeMap } from "./map.js";
 import { makeResizer } from "./resizers.js";
@@ -84,6 +85,7 @@ async function start() {
       chooseComparison(false);
     }
   });
+  byId("timeline-ranking").after(explanationButton("rankings"));
   makeResizers();
   await mapLoaded;
   const [linked, linkedCompared] = linkedCandidates();
