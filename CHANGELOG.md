@@ -278,6 +278,9 @@
 
 ## Alteration
 
+- **14/12/2026** — Page UI/UX, round 3: the candidate card stays on top; "De onde vieram os votos" and "Instagram e
+  anúncios" become two tabs under it, one shown at a time (`cardTabs`, `chooseTab`, `tabPanel`, `CARD_TABS` in
+  `web/cards.js`; `role="tablist"`, arrow keys move between tabs; the chosen tab is kept for the next candidate).
 - **14/12/2026** — Page UI/UX, round 2.
   - Every control in dark yellow (`--control` colours in `web/style.css`): buttons, pressed office and round buttons
     filled, the selects, the search box border, the day slider, "Ver mais", "Voltar ao mapa do cargo".

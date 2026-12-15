@@ -1,16 +1,19 @@
-// The three cards of a candidate (step 13d), from candidates/<id>.json (site_data.md §5).
+// The three cards of a candidate (step 13d), from candidates/<id>.json (site_data.md §5). The candidate card is
+// always shown; the other two share one place under tabs, so the column needs no long scroll.
 //
 // What this file does, function by function:
-// 1. showCards: the three cards, in order.
+// 1. showCards: the candidate card, then the tabs and the chosen tab's card.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
 //       - resultBadgeClass: the badge's colour for the result.
-//    2. demographyCard: where the votes came from (regions, top municipalities, census relations).
+//    2. cardTabs: the tab buttons; a click (or the arrow keys) shows that tab's card and hides the other.
+//       - chooseTab: marks the chosen tab and shows its panel.
+//    3. demographyCard: where the votes came from (regions, top municipalities, census relations).
 //       - barRow: one row of a bar list (label, bar, value).
 //       - relationSentence: one census relation as a sentence about places, never people.
-//    3. socialCard: Meta's spend ranges, the TSE's exact boosting, the audience, the accounts.
+//    4. socialCard: Meta's spend ranges, the TSE's exact boosting, the audience, the accounts.
 //       - topRanges: the largest ranges of a `key → [lower, upper]` object.
 //       - accountLine: one Instagram account.
-// 2. card / definitionRow: the shared pieces.
+// 2. card / tabPanel / definitionRow: the shared pieces.
 
 import {
   OFFICE_LABELS,
@@ -32,9 +35,60 @@ const TOP_SPENDING_ROWS = 5;
 const TOP_RELATIONS = 5;
 const TOP_MUNICIPALITIES_SHOWN = 5;
 
+// The tabs, in order. The chosen one is kept when another candidate is picked.
+const CARD_TABS = [
+  { key: "votes", label: "De onde vieram os votos" },
+  { key: "social", label: "Instagram e anúncios" },
+];
+let chosenTab = CARD_TABS[0].key;
+
 // `entry`: the candidate's search.json entry (full name); `themes`: themes.json.
 export function showCards(container, { file, entry, themes }) {
-  container.replaceChildren(candidateCard(file.card, entry), demographyCard(file.demography), socialCard(file, themes));
+  const panels = { votes: demographyCard(file.demography), social: socialCard(file, themes) };
+  container.replaceChildren(candidateCard(file.card, entry), cardTabs(panels), ...Object.values(panels));
+  chooseTab(container, chosenTab);
+}
+
+function cardTabs(panels) {
+  const tabList = document.createElement("div");
+  tabList.className = "card-tabs";
+  tabList.setAttribute("role", "tablist");
+  tabList.setAttribute("aria-label", "Informações do candidato");
+  for (const { key, label } of CARD_TABS) {
+    const tab = textElement("button", label, "card-tab");
+    tab.type = "button";
+    tab.id = `card-tab-${key}`;
+    tab.dataset.tab = key;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `card-panel-${key}`);
+    tab.addEventListener("click", () => chooseTab(tabList.parentElement, key));
+    tabList.append(tab);
+    panels[key].id = `card-panel-${key}`;
+    panels[key].setAttribute("role", "tabpanel");
+    panels[key].setAttribute("aria-labelledby", tab.id);
+  }
+  tabList.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (step !== undefined) {
+      const position = CARD_TABS.findIndex((tab) => tab.key === chosenTab);
+      const next = CARD_TABS[(position + step + CARD_TABS.length) % CARD_TABS.length].key;
+      chooseTab(tabList.parentElement, next);
+      tabList.querySelector(`[data-tab="${next}"]`).focus();
+    }
+  });
+  return tabList;
+}
+
+function chooseTab(container, key) {
+  chosenTab = key;
+  for (const tab of container.querySelectorAll(".card-tab")) {
+    const chosen = tab.dataset.tab === key;
+    tab.setAttribute("aria-selected", String(chosen));
+    tab.tabIndex = chosen ? 0 : -1;
+  }
+  for (const { key: panelKey } of CARD_TABS) {
+    container.querySelector(`#card-panel-${panelKey}`).hidden = panelKey !== key;
+  }
 }
 
 function candidateCard(cardData, entry) {
@@ -68,7 +122,7 @@ function resultBadgeClass(result) {
 
 function demographyCard(demography) {
   if (demography === null) {
-    return card("De onde vieram os votos", textElement("p", "Sem votos próprios.", "card-note"));
+    return tabPanel(textElement("p", "Sem votos próprios.", "card-note"));
   }
   const regions = Object.entries(demography.votes_by_major_region).sort((first, second) => second[1] - first[1]);
   const totalVotes = regions.reduce((sum, [, votes]) => sum + votes, 0);
@@ -84,8 +138,7 @@ function demographyCard(demography) {
   const relationList = document.createElement("ul");
   relationList.className = "relations";
   relationList.append(...relations);
-  return card(
-    "De onde vieram os votos",
+  return tabPanel(
     textElement("h3", "Por região"),
     ...regionRows,
     textElement("h3", "Municípios com mais votos"),
@@ -147,7 +200,7 @@ function socialCard(file, themes) {
   if (parts.length === 0) {
     parts.push(textElement("p", "Nenhum anúncio nem conta do Instagram encontrados.", "card-note"));
   }
-  return card("Instagram e anúncios", ...parts);
+  return tabPanel(...parts);
 }
 
 function topRanges(rangesByKey) {
@@ -165,6 +218,14 @@ function accountLine(account) {
     status += " · conta compartilhada com outro candidato";
   }
   return definitionRow(`@${account.username}`, status);
+}
+
+// A tab's card: its title is the tab's label, so the panel has none of its own.
+function tabPanel(...children) {
+  const section = document.createElement("section");
+  section.className = "card card-panel";
+  section.append(...children);
+  return section;
 }
 
 function card(title, ...children) {

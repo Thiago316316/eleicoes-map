@@ -173,6 +173,35 @@ a:focus-visible {
   border-top: 1px solid var(--border);
 }
 
+/* The tabs under the candidate card: one card shown at a time. */
+.card-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.card-tab {
+  padding: 7px 8px;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.card-tab[aria-selected="true"] {
+  background: var(--control);
+  border-color: var(--control);
+  color: var(--on-control);
+  font-weight: 700;
+}
+
+.card.card-panel {
+  margin-top: 6px;
+  padding-top: 2px;
+  border-top: none;
+}
+
 .card h2 {
   margin: 0 0 4px;
   font-size: 17px;
