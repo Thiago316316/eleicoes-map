@@ -40,6 +40,7 @@ const timelineElements = {
   track: byId("timeline-track"),
   sums: byId("timeline-sums"),
   ranked: byId("timeline-ranked"),
+  more: byId("timeline-more"),
 };
 
 async function start() {

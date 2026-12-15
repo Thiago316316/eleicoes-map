@@ -10,6 +10,7 @@
 // 2. drawTrack: the campaign periods and the mentions per day (a bar each), under the slider.
 // 3. drawDay: asks the module for the chosen day and filters, then draws the answer.
 //    - drawSums: the numbers at that day.
+//    - showMoreButton: shows or hides the ranked items past the first 5.
 //    - rankedEntry: one ranked item.
 //      - postLines / adLines: what is shown of a post, of an ad.
 //        - externalLink: a link out of the site, with a warning of where it goes (rule #12.7).
@@ -30,6 +31,8 @@ import {
 } from "./page_text.js";
 
 const RANKED_ITEMS = 10;
+// Ranked items shown before "Ver mais" (the rest stay hidden until asked for).
+const ITEMS_SHOWN_FIRST = 5;
 const INSTAGRAM_LINK_START = "https://www.instagram.com/";
 // The Ad Library page of one ad, built from its numeric id only (decided 14/12/2026, site_data.md §8 point 5).
 const AD_LIBRARY_LINK_START = "https://www.facebook.com/ads/library/?id=";
@@ -74,6 +77,15 @@ export async function showTimeline(elements, { file, fileText, settings, setting
     }
   };
   elements.controller = new AbortController();
+  elements.showingAll = false;
+  elements.more.addEventListener(
+    "click",
+    () => {
+      elements.showingAll = !elements.showingAll;
+      drawDay(elements, days, file);
+    },
+    { signal: elements.controller.signal },
+  );
   for (const control of [elements.slider, elements.ranking, elements.theme, elements.format]) {
     control.addEventListener("input", redraw, { signal: elements.controller.signal });
   }
@@ -146,10 +158,21 @@ function drawDay(elements, days, file) {
   const view = JSON.parse(timeline.day_view(JSON.stringify(query)));
   drawSums(elements.sums, view.sums);
   const entries = view.ranking.map((ranked) => rankedEntry(file, ranked));
+  for (const entry of entries.slice(ITEMS_SHOWN_FIRST)) {
+    entry.hidden = !elements.showingAll;
+  }
   if (entries.length === 0) {
     entries.push(textElement("li", "Nada para este dia com estes filtros.", "card-note"));
   }
   elements.ranked.replaceChildren(...entries);
+  showMoreButton(elements, entries.length - ITEMS_SHOWN_FIRST);
+}
+
+// `hiddenCount`: how many items are past the first ones; no button when none.
+function showMoreButton(elements, hiddenCount) {
+  elements.more.hidden = hiddenCount <= 0;
+  elements.more.textContent = elements.showingAll ? "Ver menos" : `Ver mais (${hiddenCount})`;
+  elements.more.setAttribute("aria-expanded", String(elements.showingAll));
 }
 
 function drawSums(container, sums) {

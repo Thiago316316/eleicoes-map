@@ -5,7 +5,8 @@
 // candidates/*.json (site_data.md §4, §5), joined here on `ibge_municipality_code` (`promoteId`).
 //
 // What this file does, function by function:
-// 1. createMap: the map, its two fill layers and the hover box; resolves once loaded.
+// 1. createMap: the map, its two fill layers and the hover box; resolves once loaded. Fits again whenever
+//    its box changes size (resizeMap).
 //    - mapStyle: the sources and layers.
 //    - watchHover: the hover outline and the details box.
 // 2. showOfficeMap: colours each municipality by the party of its most voted candidate.
@@ -21,7 +22,7 @@
 //
 // Colours (the dataviz rules): a choropleth keeps at most 3 categorical hues apart for colour-blind
 // readers, so the office view colours the 3 parties with most municipalities and folds the rest into
-// "Outros"; the candidate view is one hue, light to dark. Rule #12: texts only with textContent.
+// "Outros"; the candidate view is one hue, dark (little) to light (much). Rule #12: texts only with textContent.
 
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { formatNumber, formatShare, ownValue, textElement } from "./page_text.js";
@@ -29,10 +30,13 @@ import { formatNumber, formatShare, ownValue, textElement } from "./page_text.js
 const TILES_URL = new URL("tiles/municipalities_2025.pmtiles", document.baseURI).href;
 const LAYER = "municipalities"; // the tippecanoe layer name (ingest-ibge/src/tiles.rs)
 const SOURCE = { source: "municipalities", sourceLayer: LAYER };
-const PARTY_COLOURS = ["#257de0", "#f47230", "#00b894"];
-const OTHER_PARTIES_COLOUR = "#a9a9a3";
-const NO_DATA_COLOUR = "#e4e4df";
-const SHARE_RAMP = ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+// Dark theme (14/12/2026): the dark steps of the dataviz palette, checked against the map's dark background
+// (all pairs pass, colour-blind included). The share scale goes from dark (little) to light (much).
+const PARTY_COLOURS = ["#338ced", "#e76624", "#00a888"];
+const OTHER_PARTIES_COLOUR = "#6e7076";
+const NO_DATA_COLOUR = "#2c2e33";
+const SHARE_RAMP = ["#0e3d7e", "#1757ac", "#257de0", "#6aabf1", "#b6d5f8"];
+const MAP_BACKGROUND = "#17181b";
 const DEPUTY_NAMES_SHOWN = 5;
 const BRAZIL_BOUNDS = [
   [-74, -34],
@@ -57,9 +61,10 @@ export function createMap({ container, legend, details }) {
     center: [-53, -15],
     zoom: 3.4,
     minZoom: 2,
+    // Wide enough for a short, wide map box (the timeline open) to show all of Brazil.
     maxBounds: [
-      [-100, -45],
-      [-10, 15],
+      [-140, -60],
+      [20, 30],
     ],
     attributionControl: { customAttribution: "Votos: TSE · Malha municipal: IBGE" },
     style: mapStyle(),
@@ -68,6 +73,8 @@ export function createMap({ container, legend, details }) {
   return new Promise((resolve) => {
     map.on("load", () => {
       watchHover();
+      // The map's box changes when the timeline opens, closes or fills: fit again each time.
+      new ResizeObserver(() => resizeMap()).observe(document.getElementById(container));
       resolve();
     });
   });
@@ -92,7 +99,7 @@ function mapStyle() {
       },
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#f4f4f1" } },
+      { id: "background", type: "background", paint: { "background-color": MAP_BACKGROUND } },
       fillLayer("office-fill", "visible"),
       fillLayer("candidate-fill", "none"),
       {
@@ -101,7 +108,7 @@ function mapStyle() {
         source: "municipalities",
         "source-layer": LAYER,
         paint: {
-          "line-color": "#ffffff",
+          "line-color": MAP_BACKGROUND,
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0, 6, 0.3, 10, 1],
         },
       },
@@ -111,7 +118,7 @@ function mapStyle() {
         source: "municipalities",
         "source-layer": LAYER,
         paint: {
-          "line-color": "#1d1d1b",
+          "line-color": "#f2f2ee",
           "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 2, 0],
         },
       },

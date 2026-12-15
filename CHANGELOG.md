@@ -278,6 +278,15 @@
 
 ## Alteration
 
+- **14/12/2026** — Page UI/UX, round 1 (step 13d stays open for UI work).
+  - Timeline: the first 5 ranked items shown, the other 5 behind `#timeline-more` ("Ver mais (5)" / "Ver menos",
+    `showMoreButton` in `web/timeline.js`; stays open while the day or filters change); larger text (sums 22px,
+    items 14–15px, the day 17px), clearer contrast.
+  - Dark theme in `web/style.css` (dark grey panels, light grey text, MapLibre controls restyled); `web/map.js` uses
+    the dark steps of the palette (`PARTY_COLOURS`, `OTHER_PARTIES_COLOUR`, `NO_DATA_COLOUR`, `SHARE_RAMP` from
+    dark to light, `MAP_BACKGROUND`).
+  - `web/map.js`: the map fits again whenever its box changes size (`ResizeObserver`); `maxBounds` widened so a
+    short, wide map shows all of Brazil.
 - **14/12/2026** — Engine fixes found while building the page (step 13d); `just engine` must run again.
   - `item_texts::read_post_texts` reads each post once (`keep_the_row_with_a_caption`): posts fetched in round 1
     and round 2 had every term and theme twice in `engine/item_elements` (posts: 726,778 rows, 609,754 distinct).

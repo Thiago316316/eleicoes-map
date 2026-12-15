@@ -1,19 +1,31 @@
+/* Dark theme (14/12/2026): dark grey surfaces, light grey text. Muted text stays above 7:1 contrast on the
+   panels, so the small print is still easy to read. */
 :root {
-  --background: #f4f4f1;
-  --panel: #ffffff;
-  --text: #1d1d1b;
-  --muted: #6b6b66;
-  --border: #d8d8d2;
-  --accent: #257de0;
-  --accent-light: #cce3fd;
+  color-scheme: dark;
+  --background: #17181b;
+  --panel: #212226;
+  --panel-raised: #2a2c31;
+  --text: #ecece8;
+  --muted: #b3b4ae;
+  --faint: #8d8e88;
+  --border: #3a3c42;
+  --accent: #6aabf1;
+  --accent-strong: #338ced;
+  --accent-dark: #1b3a5e;
+  --focus: #9dc8f7;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html,
 body {
   margin: 0;
   height: 100%;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 14px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
   color: var(--text);
   background: var(--background);
 }
@@ -23,20 +35,24 @@ body {
   flex-direction: column;
 }
 
+a {
+  color: var(--accent);
+}
+
 /* Top bar: title, office filter, round filter. */
 #top-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 8px 12px;
+  padding: 8px 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
 
 h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
 }
 
 #office-filter,
@@ -48,25 +64,30 @@ h1 {
 
 button {
   font: inherit;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--panel-raised);
   color: var(--text);
   cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--faint);
 }
 
 button[aria-pressed="true"] {
   background: var(--text);
   border-color: var(--text);
-  color: var(--panel);
+  color: var(--background);
 }
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Middle: the side column (search, cards) and the map. */
@@ -77,10 +98,10 @@ select:focus-visible {
 }
 
 #side {
-  width: 340px;
+  width: 350px;
   flex-shrink: 0;
   overflow-y: auto;
-  padding: 10px 12px;
+  padding: 12px 14px;
   box-sizing: border-box;
   border-right: 1px solid var(--border);
   background: var(--panel);
@@ -95,10 +116,16 @@ select:focus-visible {
 #search-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 7px 9px;
   font: inherit;
+  color: var(--text);
+  background: var(--panel-raised);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+#search-input::placeholder {
+  color: var(--faint);
 }
 
 #search-results {
@@ -112,7 +139,7 @@ select:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   width: 100%;
-  margin-top: 2px;
+  margin-top: 3px;
   text-align: left;
 }
 
@@ -122,7 +149,7 @@ select:focus-visible {
 
 .search-details,
 .search-empty {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -131,19 +158,22 @@ select:focus-visible {
 }
 
 .card {
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
 .card h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .card h3 {
-  margin: 10px 0 4px;
+  margin: 12px 0 4px;
   font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -154,30 +184,30 @@ select:focus-visible {
 .card-subtitle,
 .card-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .error {
-  color: #b2182b;
+  color: #ff8a80;
 }
 
 .badge {
   display: inline-block;
-  padding: 1px 8px;
+  padding: 1px 9px;
   border-radius: 10px;
-  background: var(--background);
-  font-size: 12px;
+  background: var(--panel-raised);
+  font-size: 13px;
 }
 
 .badge-elected {
-  background: var(--accent-light);
+  background: var(--accent-dark);
 }
 
 .definition-row {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin: 2px 0;
+  margin: 3px 0;
 }
 
 .definition-value {
@@ -187,15 +217,15 @@ select:focus-visible {
 
 .bar-row {
   display: grid;
-  grid-template-columns: 90px 1fr 48px;
+  grid-template-columns: 96px 1fr 52px;
   align-items: center;
   gap: 6px;
-  margin: 2px 0;
+  margin: 3px 0;
 }
 
 .bar {
   height: 8px;
-  background: var(--background);
+  background: var(--panel-raised);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -203,7 +233,7 @@ select:focus-visible {
 .bar-fill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-strong);
   border-radius: 4px;
 }
 
@@ -215,6 +245,10 @@ select:focus-visible {
 .relations {
   margin: 0;
   padding-left: 18px;
+}
+
+.relations li {
+  margin: 3px 0;
 }
 
 #map-area {
@@ -232,14 +266,14 @@ select:focus-visible {
 #map-details {
   position: absolute;
   left: 12px;
-  width: 240px;
+  width: 250px;
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
-  font-size: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+  font-size: 13px;
 }
 
 #map-legend {
@@ -248,10 +282,6 @@ select:focus-visible {
 
 #map-details {
   bottom: 12px;
-}
-
-#map-details[hidden] {
-  display: none;
 }
 
 .legend-title,
@@ -280,8 +310,8 @@ select:focus-visible {
 
 .swatch {
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 2px;
 }
 
@@ -296,62 +326,82 @@ select:focus-visible {
   margin-top: 4px;
 }
 
-/* Bottom: the timeline. */
-#timeline {
-  max-height: 42vh;
-  overflow-y: auto;
-  padding: 8px 12px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
+/* MapLibre's own controls, in the dark theme. */
+.maplibregl-ctrl-group {
+  background: var(--panel-raised);
 }
 
-#timeline[hidden] {
-  display: none;
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+
+.maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: rgb(23 24 27 / 80%);
+  color: var(--muted);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--muted);
+}
+
+/* Bottom: the timeline. */
+#timeline {
+  max-height: 44vh;
+  overflow-y: auto;
+  padding: 10px 16px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
 }
 
 #timeline-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 10px;
 }
 
 #timeline-controls label {
+  font-size: 17px;
   font-weight: 600;
-  min-width: 110px;
+  min-width: 140px;
 }
 
 select {
   font: inherit;
-  padding: 3px 6px;
+  padding: 5px 8px;
+  color: var(--text);
+  background: var(--panel-raised);
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--panel);
 }
 
 #timeline-track {
   position: relative;
-  height: 34px;
-  margin: 8px 8px 0;
+  height: 38px;
+  margin: 10px 8px 0;
 }
 
 .period {
   position: absolute;
   top: 0;
-  height: 12px;
+  height: 16px;
   overflow: hidden;
   white-space: nowrap;
-  font-size: 10px;
-  line-height: 12px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--muted);
-  border-left: 1px solid var(--border);
-  padding-left: 3px;
+  border-left: 1px solid var(--faint);
+  padding-left: 4px;
   box-sizing: border-box;
 }
 
 .period-campaign_round_1,
 .period-between_rounds {
-  background: var(--background);
+  background: var(--panel-raised);
 }
 
 .mention-bar {
@@ -359,18 +409,21 @@ select {
   bottom: 0;
   width: 2px;
   max-height: 20px;
-  background: #a9a9a3;
+  background: var(--faint);
 }
 
 #timeline-day {
   width: 100%;
-  margin: 2px 0 6px;
+  margin: 4px 0 10px;
+  accent-color: var(--accent-strong);
 }
 
 #timeline-sums {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 10px 26px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .sum {
@@ -379,39 +432,46 @@ select {
 }
 
 .sum-value {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .sum-label {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 #timeline-ranked {
-  margin: 8px 0 0;
-  padding-left: 22px;
+  margin: 12px 0 0;
+  padding-left: 24px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 8px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px 28px;
+}
+
+.ranked-item::marker {
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .ranked-item p {
-  margin: 1px 0;
+  margin: 2px 0;
 }
 
 .item-heading {
+  font-size: 15px;
   font-weight: 600;
 }
 
 .item-counts {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
 }
 
 .item-text {
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1.45;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -419,15 +479,29 @@ select {
   overflow: hidden;
 }
 
+.item-link-block {
+  margin: 4px 0;
+}
+
 .item-link {
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--accent);
 }
 
 .item-link-warning {
   display: block;
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+#timeline-more {
+  display: block;
+  margin: 12px 0 4px 24px;
+}
+
+#timeline > .card-note {
+  margin: 10px 0 0;
 }
 
 #footer {
@@ -435,8 +509,8 @@ select {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 16px;
-  padding: 4px 12px;
-  font-size: 11px;
+  padding: 5px 14px;
+  font-size: 12px;
   color: var(--muted);
   background: var(--panel);
   border-top: 1px solid var(--border);
