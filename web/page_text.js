@@ -9,6 +9,8 @@
 // 4. formatNumber, formatShare, formatCompact, formatReais, formatRange, formatReaisRange, formatDay:
 //    numbers, shares, ranges and days as a Brazilian reader writes them.
 // 5. dayRange / dayNumber / dayFromNumber: the days of the timeline, in UTC like every date of the data.
+// 6. Links out of the site (rule #12.7): isInstagramLink, isAdId, adLibraryLink check and build them;
+//    externalLink makes one, with its warning (linkWarning, or one shared by several links).
 
 export const SITE_DATA_VERSION = 1;
 
@@ -104,4 +106,54 @@ export function dayRange(firstDay, lastDay) {
     days.push(dayFromNumber(number));
   }
   return days;
+}
+
+const INSTAGRAM_LINK_START = "https://www.instagram.com/";
+// The Ad Library page of one ad, built from its numeric id only (decided 14/12/2026, site_data.md §8 point 5).
+const AD_LIBRARY_LINK_START = "https://www.facebook.com/ads/library/?id=";
+const AD_ID_PATTERN = /^\d{1,25}$/u;
+let linkWarningCount = 0;
+
+export function isInstagramLink(address) {
+  return typeof address === "string" && address.startsWith(INSTAGRAM_LINK_START);
+}
+
+export function isAdId(adId) {
+  return typeof adId === "string" && AD_ID_PATTERN.test(adId);
+}
+
+// `adId`: checked with isAdId first.
+export function adLibraryLink(adId) {
+  return `${AD_LIBRARY_LINK_START}${adId}`;
+}
+
+// A link out of the site (rule #12.7): a new tab, no opener, no referrer, and a visible warning of where it
+// goes, tied to the link for screen readers. `address` must be one of the allowed kinds (checked by callers).
+// `sharedWarning`: a warning element already on screen for several links (it needs an id); none gives the link
+// a warning of its own under it.
+export function externalLink(address, label, warning, sharedWarning = null) {
+  const block = document.createElement("p");
+  block.className = "item-link-block";
+  const link = textElement("a", `${label} ↗`, "item-link");
+  link.href = address;
+  link.rel = "noopener noreferrer";
+  link.referrerPolicy = "no-referrer";
+  link.target = "_blank";
+  link.title = warning;
+  block.append(link);
+  let note = sharedWarning;
+  if (note === null) {
+    note = linkWarning(warning);
+    block.append(note);
+  }
+  link.setAttribute("aria-describedby", note.id);
+  return block;
+}
+
+// The visible warning of a link out of the site, with an id for aria-describedby.
+export function linkWarning(warning) {
+  const note = textElement("span", warning, "item-link-warning");
+  linkWarningCount += 1;
+  note.id = `link-warning-${linkWarningCount}`;
+  return note;
 }

@@ -60,6 +60,15 @@ don't deploy until it's fixed.
    `permalink` (only if it starts with `https://www.instagram.com/`), and an ad's Ad Library page
    `https://www.facebook.com/ads/library/?id=<ad_id>`, built in `web/timeline.js` only from an id of digits.
    Nothing from those sites is loaded by the page (the CSP still allows only our own site).
+   **"Fontes e links" (14/12/2026, UI round 7):** a third kind, the public sources, as fixed addresses written in
+   `web/sources.js` only (never from the data): `dadosabertos.tse.jus.br`, the TSE's files at `cdn.tse.jus.br`,
+   `sidra.ibge.gov.br`, `geoftp.ibge.gov.br`, `www.facebook.com/ads/library/`, `developers.facebook.com` and the
+   study's PDF at `www.ida.liu.se`; same new tab, `noopener noreferrer`, no referrer, and one visible warning per
+   source, tied to each link by `aria-describedby`.
+   **CSV downloads (same day):** made in the browser (`web/downloads.js`) from the site's own files only, so they
+   hold nothing the page doesn't show: a mention's advertiser is named only when it is a candidate, and a mention
+   has no link and no ad id. A text cell starting with `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet
+   never runs it as a formula. Saved through a `blob:` link; nothing is sent anywhere.
    **Stored in the browser (14/12/2026):** only two numbers in `localStorage`, the timeline's height and the card
    column's width the visitor dragged (`eleicoes.timelineHeight`, `eleicoes.sideWidth`, `web/resizers.js`); no
    cookie, nothing about the visitor, nothing sent anywhere.

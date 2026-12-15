@@ -11,9 +11,11 @@
 //!    4. [`president_round_2_results`]: the votes per municipality ([`race_results`]).
 //!    5. [`print_results_summary`]: each candidate's votes, and the municipalities.
 //!    6. [`write_results`]: the results JSON (the page of step 7; step 13d moves it to the files below).
-//!    7. [`engine_files::copy_engine_files`]: the engine's site files, by an allowlist of names
+//!    7. [`municipality_names::write_municipality_names`]: municipality names for the page's CSV downloads
+//!       ([`municipality_names`], UI round 7).
+//!    8. [`engine_files::copy_engine_files`]: the engine's site files, by an allowlist of names
 //!       ([`engine_files`], step 13a).
-//!    8. [`manifest::write_manifest`]: the SHA-256 of every file above ([`manifest`]).
+//!    9. [`manifest::write_manifest`]: the SHA-256 of every file above ([`manifest`]).
 //!
 //! # The folder
 //!
@@ -30,6 +32,7 @@
 //!   wasm/site_engine_bg.wasm, .js        the WASM module and its glue (`just build-wasm`, step 13c)
 //!   search.json, themes.json,            from the engine (`just engine`, docs/site_data.md)
 //!   settings.json
+//!   municipalities.json                  IBGE code → name and state, for the CSV downloads (made here)
 //!   maps/<office>_round_<n>.json         from the engine
 //!   candidates/<candidate_id>.json       from the engine: texts cut, the most seen mentions only
 //!   manifest.sha256                      the hash of every file above (security #13)
@@ -40,6 +43,7 @@
 
 mod engine_files;
 mod manifest;
+mod municipality_names;
 mod race_results;
 mod site_files;
 
@@ -80,6 +84,8 @@ fn build_site(root: &Path, (web_folder, wasm_folder): (&Path, &Path)) -> Result<
     let results = president_round_2_results(root)?;
     print_results_summary(&results);
     write_results(root, &site_folder, &results)?;
+    let municipality_count = municipality_names::write_municipality_names(root, &site_folder, ELECTION_YEAR)?;
+    println!("municipality names: {municipality_count}");
     let engine_counts = engine_files::copy_engine_files(root, &site_folder)?;
     let manifest_files = manifest::write_manifest(root, &site_folder)?;
     println!(

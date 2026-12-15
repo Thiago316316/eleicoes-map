@@ -78,6 +78,7 @@ fn the_site_is_built_from_scratch_with_page_tiles_and_results() {
         "settings.json",
         "wasm/site_engine_bg.wasm",
         "wasm/site_engine.js",
+        "municipalities.json",
     ] {
         assert!(site_folder.join(file).is_file(), "{file}");
     }
@@ -102,7 +103,7 @@ fn the_manifest_lists_every_other_file_with_its_hash() {
         "{manifest}"
     );
     assert!(manifest.contains("  vendor/pmtiles.js\n") && !manifest.contains("manifest.sha256"));
-    assert_eq!(manifest.lines().count(), 25, "{manifest}");
+    assert_eq!(manifest.lines().count(), 28, "{manifest}");
 }
 
 #[test]

@@ -1089,3 +1089,89 @@ option {
     min-height: 50vh;
   }
 }
+
+/* "Fontes e links" (sources.js): the button at the top left, and its window. */
+#sources-open {
+  font-weight: 700;
+}
+
+#sources-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0 20px 20px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 60%);
+}
+
+#sources-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.sources-heading {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.sources-heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+#sources-dialog h3 {
+  margin: 18px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.download-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.download-button {
+  text-align: left;
+  padding: 8px 12px;
+}
+
+.source-block {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--panel-raised);
+  border-radius: 8px;
+}
+
+.source-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+.source-used {
+  margin: 0 0 6px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.source-block .item-link-block {
+  margin: 4px 0;
+}
+
+.source-block > .item-link-warning {
+  margin-bottom: 6px;
+  color: var(--label);
+}

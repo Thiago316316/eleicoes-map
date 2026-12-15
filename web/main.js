@@ -17,7 +17,8 @@
 // 4. Comparison (compare.js): chooseComparison turns the search box into "compare with" (or back);
 //    startComparison reads the second candidate; showComparison draws the comparison cards and tabs, both
 //    candidates' sums and the map and items of the one in focus; leaveComparison goes back.
-// 5. showError: a message instead of wrong numbers.
+// 5. openSources: the "Fontes e links" window (sources.js) for what is on screen.
+// 6. showError: a message instead of wrong numbers.
 
 import { showCards } from "./cards.js";
 import { showComparisonCards } from "./compare.js";
@@ -27,6 +28,7 @@ import { createMap, resizeMap, showCandidateMap, showOfficeMap } from "./map.js"
 import { makeResizer } from "./resizers.js";
 import { checkVersion, fetchSiteFile, fetchSiteText, formatDay, textElement } from "./page_text.js";
 import { createSearchBox } from "./search.js";
+import { openSourcesPanel } from "./sources.js";
 import { hideTimeline, showTimeline } from "./timeline.js";
 
 const page = {
@@ -34,6 +36,8 @@ const page = {
   settingsText: null,
   themes: null,
   candidatesById: new Map(),
+  // search.json's entries, in its order (the "every candidate" download).
+  candidateList: [],
   office: MAP_OFFICES[0],
   roundNumber: 2,
   candidate: null,
@@ -67,7 +71,9 @@ async function start() {
   showDataDates(page.settings.data_dates);
   const [search, themes] = await Promise.all([fetchSiteFile("search.json"), fetchSiteFile("themes.json")]);
   page.themes = themes;
+  page.candidateList = search.candidates;
   page.candidatesById = new Map(search.candidates.map((candidate) => [candidate.candidate_id, candidate]));
+  byId("sources-open").addEventListener("click", openSources);
   const mapLoaded = createMap({ container: "map", legend: byId("map-legend"), details: byId("map-details") });
   buildOfficeFilter();
   createSearchBox({
@@ -287,6 +293,16 @@ function linkedCandidates() {
     return [null, null];
   }
   return [Number(match[1]), match[2] === undefined ? null : Number(match[2])];
+}
+
+// "Fontes e links", for what is on screen: the office map, and the candidate (and the one compared).
+function openSources() {
+  const candidates = [page.candidate, page.compared?.file].filter((file) => file !== null && file !== undefined);
+  // The map of the candidate's office when it has one (vices and substitutes don't), else the filter's.
+  const office = MAP_OFFICES.find((entry) => entry.office === page.candidate?.card.office) ?? page.office;
+  const roundNumber = office.rounds.includes(page.roundNumber) ? page.roundNumber : office.rounds.at(-1);
+  const state = { ...page, office, roundNumber, candidates, dataDates: page.settings.data_dates };
+  openSourcesPanel(byId("sources-dialog"), state);
 }
 
 function showError(error) {

@@ -44,6 +44,11 @@ hand-written part: the engine follows it, and a test checks a generated file aga
 | `candidates/<candidate_id>.json` | candidate (20,989: the 28 round-2 rows repeat round-1 ids) | when a candidate is chosen |
 | `themes.json` | site | with the first candidate (cards and graph view) |
 | `settings.json` | site | when the page opens |
+| `municipalities.json` | site | on the first CSV download that needs names ("Fontes e links") |
+
+`municipalities.json` (added 14/12/2026, UI round 7) is written by `build-site` from the TSE's table of TSE and
+IBGE codes: `{ "version": 1, "municipalities": { "3550308": ["São Paulo", "SP"] } }`, IBGE's spelling, places
+abroad left out (5,571 municipalities, the map's).
 
 All under `data/site/`. Offices (`<office>`): `president`, `governor`, `senator`, `federal_deputy`,
 `state_deputy`, `district_deputy`.

@@ -16,7 +16,6 @@
 //    - showMoreButton: shows or hides the ranked items past the first 5.
 //    - rankedEntry: one ranked item.
 //      - postLines / adLines: what is shown of a post, of an ad.
-//        - externalLink: a link out of the site, with a warning of where it goes (rule #12.7).
 // 4. hideTimeline: frees the module's copies of the candidates.
 
 import init, { CandidateTimeline } from "./wasm/site_engine.js";
@@ -31,6 +30,10 @@ import {
   formatNumber,
   formatRange,
   formatReaisRange,
+  adLibraryLink,
+  externalLink,
+  isAdId,
+  isInstagramLink,
   ownValue,
   textElement,
 } from "./page_text.js";
@@ -38,10 +41,6 @@ import {
 const RANKED_ITEMS = 10;
 // Ranked items shown before "Ver mais" (the rest stay hidden until asked for).
 const ITEMS_SHOWN_FIRST = 5;
-const INSTAGRAM_LINK_START = "https://www.instagram.com/";
-// The Ad Library page of one ad, built from its numeric id only (decided 14/12/2026, site_data.md §8 point 5).
-const AD_LIBRARY_LINK_START = "https://www.facebook.com/ads/library/?id=";
-const AD_ID_PATTERN = /^\d{1,25}$/u;
 const PERIOD_LABELS = {
   before_campaign: "Pré-campanha",
   campaign_round_1: "Campanha do 1º turno",
@@ -51,7 +50,6 @@ const PERIOD_LABELS = {
 let engineReady = null;
 // The candidate's timeline first, then the compared candidate's, if any.
 let timelines = [];
-let linkWarningCount = 0;
 
 function loadEngine() {
   engineReady ??= init();
@@ -258,7 +256,7 @@ function postLines(file, item, ranked) {
   countsLine.className = "item-counts item-counts-post";
   countsLine.append(textElement("span", counts.join(" · "), "count-values"), textElement("span", "estimado neste dia", "count-note"));
   const lines = [textElement("p", heading, "item-heading"), countsLine];
-  if (typeof item.permalink === "string" && item.permalink.startsWith(INSTAGRAM_LINK_START)) {
+  if (isInstagramLink(item.permalink)) {
     lines.push(externalLink(item.permalink, "Abrir no Instagram", "Abre a página do post no Instagram, fora deste site."));
   }
   return lines;
@@ -276,32 +274,15 @@ function adLines(item) {
       "item-counts",
     ),
   ];
-  if (typeof item.ad_id === "string" && AD_ID_PATTERN.test(item.ad_id)) {
+  if (isAdId(item.ad_id)) {
     const warning = "Abre a página do anúncio na Biblioteca de Anúncios da Meta (facebook.com), fora deste site.";
-    lines.push(externalLink(`${AD_LIBRARY_LINK_START}${item.ad_id}`, "Ver na Biblioteca de Anúncios", warning));
+    lines.push(externalLink(adLibraryLink(item.ad_id), "Ver na Biblioteca de Anúncios", warning));
   }
   return lines;
 }
 
 // The link opens in a new tab, without telling the other site where the visitor came from; the warning is
 // shown under it and read by screen readers with it.
-function externalLink(address, label, warning) {
-  const block = document.createElement("p");
-  block.className = "item-link-block";
-  const link = textElement("a", `${label} ↗`, "item-link");
-  link.href = address;
-  link.rel = "noopener noreferrer";
-  link.referrerPolicy = "no-referrer";
-  link.target = "_blank";
-  link.title = warning;
-  const note = textElement("span", warning, "item-link-warning");
-  linkWarningCount += 1;
-  note.id = `link-warning-${linkWarningCount}`;
-  link.setAttribute("aria-describedby", note.id);
-  block.append(link, note);
-  return block;
-}
-
 export function hideTimeline(elements) {
   elements.controller?.abort();
   elements.container.hidden = true;

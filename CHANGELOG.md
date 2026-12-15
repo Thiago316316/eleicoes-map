@@ -23,12 +23,17 @@
   - Ads `state_deputy_2026_round_1_elected_and_runners_up` done on 14/12 at 16:01 (64 requests, 3,998 answer
     pages; continued from request 21); ingested and `just engine` on 14/12: 720,883 ads in `meta/ads`; 669,268 own
     ads (`own_page` 207,022), 209,660 of them for 1,280 state deputy candidates; 159,818 mentions.
+  - Checked on 15/12: two fetches stopped on 14/12, nothing running. Ads name search `president_2026_round_1`
+    (started 14/12 at 17:46, stopped at 20:35): 1,372 answer pages, requests 1–4 done (SAMARA, ZEMA, RENAN SANTOS,
+    HERTZ DIAS), request 5 (LULA) stopped at page 1,123; 9 names left. Instagram
+    `district_deputy_2026_round_1_elected_and_runners_up` (stopped at 21:20): 23 of 30 usernames started (269
+    answers, the last one `pastordanieldecastro`).
   - Instagram still to fetch (declared usernames): `senator_` 145, `federal_deputy_`
-    621, `state_deputy_` 1,145, `district_deputy_2026_round_1_elected_and_runners_up` 30.
+    621, `state_deputy_` 1,145; `district_deputy_` 30 (23 started).
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
     Implementation); `district_deputy_2026_round_1_elected_and_runners_up` (8,174 ads, 4,875 linked) and
     `federal_deputy_2026_round_1_elected_and_runners_up` (11/12: 203,272 ads, 145,605 linked) done;
-    the round-1 name searches not started. `just engine` on 11/12: 493,164 own ads
+    the round-1 name searches: `president_` started (see above), `governor_` and `senator_` not started. `just engine` on 11/12: 493,164 own ads
     (`own_page` 141,400). Amapá's deputies still have no
     votes in `votes_by_municipality_zone` (TSE files of 01/12).
   Estimate: 1,967 candidates, 2,229 usernames, ~19,000 Instagram calls (~11 days); ~470,000 page ads (~7 h); name
@@ -40,6 +45,21 @@
   - `config/events.toml` not started.
 
 ## Implementation
+
+- **14/12/2026** — "Fontes e links": the sources and CSV downloads (UI round 7).
+  - `web/sources.js` (new): `#sources-open` at the top left opens `#sources-dialog` (`openSourcesPanel`): the
+    download buttons (`downloadsSection`, `candidateDownloads`, `downloadButton`, `municipalityNames`) and the
+    sources with their links (`SOURCES`, `sourcesSection`, `sourceBlock`: TSE, IBGE, Meta, the Instagram study).
+  - `web/downloads.js` (new): `downloadCsv` (`;`, decimal comma, UTF-8 with BOM, formula cells escaped), `fileSlug`,
+    and the tables `officeMapTable`, `candidateVotesTable`, `candidateItemsTable` (`itemRow`),
+    `candidateSummaryTable` (`spendingRows`), `candidateListTable`, `themeTermsTable`.
+  - `web/page_text.js`: `externalLink` moved here from `web/timeline.js` (with `isInstagramLink`, `isAdId`,
+    `adLibraryLink`, `linkWarning`; a warning can be shared by several links).
+  - `web/main.js`: `openSources` (the map of the candidate's office, else the filter's; the candidates on screen).
+  - `crates/build-site/src/municipality_names.rs` (new): `write_municipality_names`, `municipality_names` →
+    `municipalities.json` (5,571 municipalities); test `names_are_keyed_by_ibge_code_and_abroad_is_left_out`.
+    `PAGE_FILES` gets `downloads.js` and `sources.js`; manifest test 28.
+  - `docs/site_data.md` §2 and `docs/security_risc_to_evaluate.md` rule 12.7: the new file, links and downloads.
 
 - **14/12/2026** — "Como foi calculado" explanations and highlighted labels (UI round 6).
   - `web/explanations.js` (new, in `PAGE_FILES`; manifest test 25): `EXPLANATIONS` (24 short texts, from
