@@ -3,20 +3,24 @@
 // this file only draws them.
 //
 // What this file does, function by function:
-// 1. showTimeline: reads the candidate into the WASM module, builds the controls, draws the first day.
+// 1. showTimeline: reads the candidate (and the one compared, if any) into the WASM module, builds the
+//    controls, draws the first day. When comparing, the days cover both timelines, the sums show both
+//    candidates, and the ranked items are those of the candidate in focus.
 //    - loadEngine: starts the WASM module once.
 //    - fillSelect: the options of one filter.
 //    - presentThemes / presentFormats: the themes and formats the candidate's items have.
 // 2. drawTrack: the campaign periods and the mentions per day (a bar each), under the slider.
 // 3. drawDay: asks the module for the chosen day and filters, then draws the answer.
-//    - drawSums: the numbers at that day.
+//    - comparisonKey: when comparing, which colour is which candidate, and whose items are listed.
+//    - drawSums: the numbers at that day, one value per candidate (coloured when comparing).
 //    - showMoreButton: shows or hides the ranked items past the first 5.
 //    - rankedEntry: one ranked item.
 //      - postLines / adLines: what is shown of a post, of an ad.
 //        - externalLink: a link out of the site, with a warning of where it goes (rule #12.7).
-// 4. hideTimeline: frees the module's copy of the candidate.
+// 4. hideTimeline: frees the module's copies of the candidates.
 
 import init, { CandidateTimeline } from "./wasm/site_engine.js";
+import { SIDES } from "./compare.js";
 import { FORMAT_LABELS, PLATFORM_LABELS, RANKING_LABELS, labelOf } from "./labels.js";
 import {
   dayNumber,
@@ -44,7 +48,8 @@ const PERIOD_LABELS = {
 };
 
 let engineReady = null;
-let timeline = null;
+// The candidate's timeline first, then the compared candidate's, if any.
+let timelines = [];
 let linkWarningCount = 0;
 
 function loadEngine() {
@@ -53,26 +58,35 @@ function loadEngine() {
 }
 
 // `elements`: the timeline's parts in index.html; `file` and `fileText`: the candidate's file, parsed and as
-// read; `settings` and `settingsText`: settings.json, the same.
-export async function showTimeline(elements, { file, fileText, settings, settingsText, themes }) {
+// read; `settings` and `settingsText`: settings.json, the same; `compared`: `{ file, fileText }` of a second
+// candidate, or null; `focus`: 0 or 1, whose items are ranked.
+export async function showTimeline(elements, options) {
+  const { file, fileText, settings, settingsText, themes, compared = null, focus = 0 } = options;
   hideTimeline(elements);
   await loadEngine();
-  timeline = new CandidateTimeline(fileText, settingsText);
-  const days = dayRange(file.timeline_start, file.timeline_end);
+  const files = compared === null ? [file] : [file, compared.file];
+  timelines = [new CandidateTimeline(fileText, settingsText)];
+  if (compared !== null) {
+    timelines.push(new CandidateTimeline(compared.fileText, settingsText));
+  }
+  const focused = Math.min(focus, files.length - 1);
+  const firstDay = files.map((candidateFile) => candidateFile.timeline_start).sort()[0];
+  const lastDay = files.map((candidateFile) => candidateFile.timeline_end).sort().at(-1);
+  const days = dayRange(firstDay, lastDay);
   elements.slider.min = "0";
   elements.slider.max = String(days.length - 1);
   elements.slider.value = String(days.length - 1);
   fillSelect(elements.ranking, Object.entries(RANKING_LABELS), null);
-  fillSelect(elements.theme, presentThemes(file, themes), "Todos os temas");
-  fillSelect(elements.format, presentFormats(file), "Todos os formatos");
-  drawTrack(elements.track, days, file, settings);
+  fillSelect(elements.theme, presentThemes(files[focused], themes), "Todos os temas");
+  fillSelect(elements.format, presentFormats(files[focused]), "Todos os formatos");
+  drawTrack(elements.track, days, files[focused], settings);
   let pending = false;
   const redraw = () => {
     if (!pending) {
       pending = true;
       requestAnimationFrame(() => {
         pending = false;
-        drawDay(elements, days, file);
+        drawDay(elements, days, { files, focused });
       });
     }
   };
@@ -82,7 +96,7 @@ export async function showTimeline(elements, { file, fileText, settings, setting
     "click",
     () => {
       elements.showingAll = !elements.showingAll;
-      drawDay(elements, days, file);
+      drawDay(elements, days, { files, focused });
     },
     { signal: elements.controller.signal },
   );
@@ -90,7 +104,7 @@ export async function showTimeline(elements, { file, fileText, settings, setting
     control.addEventListener("input", redraw, { signal: elements.controller.signal });
   }
   elements.container.hidden = false;
-  drawDay(elements, days, file);
+  drawDay(elements, days, { files, focused });
 }
 
 function fillSelect(select, keysAndLabels, allLabel) {
@@ -145,7 +159,7 @@ function drawTrack(track, days, file, settings) {
   track.replaceChildren(...marks);
 }
 
-function drawDay(elements, days, file) {
+function drawDay(elements, days, { files, focused }) {
   const day = days[Number(elements.slider.value)];
   elements.dayLabel.textContent = formatDay(day);
   const query = {
@@ -155,9 +169,12 @@ function drawDay(elements, days, file) {
     format: elements.format.value || null,
     limit: RANKED_ITEMS,
   };
-  const view = JSON.parse(timeline.day_view(JSON.stringify(query)));
-  drawSums(elements.sums, view.sums);
-  const entries = view.ranking.map((ranked) => rankedEntry(file, ranked));
+  const views = timelines.map((candidateTimeline) => JSON.parse(candidateTimeline.day_view(JSON.stringify(query))));
+  drawSums(elements.sums, views.map((view) => view.sums));
+  if (files.length > 1) {
+    elements.sums.prepend(comparisonKey(files, focused));
+  }
+  const entries = views[focused].ranking.map((ranked) => rankedEntry(files[focused], ranked));
   for (const entry of entries.slice(ITEMS_SHOWN_FIRST)) {
     entry.hidden = !elements.showingAll;
   }
@@ -175,23 +192,45 @@ function showMoreButton(elements, hiddenCount) {
   elements.more.setAttribute("aria-expanded", String(elements.showingAll));
 }
 
-function drawSums(container, sums) {
-  const sum = (label, value) => {
+// Above the sums when comparing: which colour is which candidate, and whose items are listed below.
+function comparisonKey(files, focused) {
+  const key = document.createElement("div");
+  key.className = "comparison-key";
+  files.forEach((candidateFile, side) => {
+    const entry = document.createElement("span");
+    entry.className = `comparison-key-entry compare-${SIDES[side]}`;
+    const swatch = document.createElement("span");
+    swatch.className = "compare-swatch-inline";
+    entry.append(swatch, textElement("span", candidateFile.card.ballot_name));
+    key.append(entry);
+  });
+  key.append(textElement("span", `Itens listados: ${files[focused].card.ballot_name}`, "comparison-key-focus"));
+  return key;
+}
+
+// `sumsList`: one `sums` per candidate (one, or two when comparing).
+function drawSums(container, sumsList) {
+  const comparing = sumsList.length > 1;
+  const sum = (label, format) => {
     const box = document.createElement("div");
-    box.className = "sum";
-    box.append(textElement("span", value, "sum-value"), textElement("span", label, "sum-label"));
+    box.className = comparing ? "sum sum-compared" : "sum";
+    const values = sumsList.map(format).map((text, side) =>
+      textElement("span", text, comparing ? `sum-value compare-${SIDES[side]}` : "sum-value"),
+    );
+    box.append(...values, textElement("span", label, "sum-label"));
     return box;
   };
   container.replaceChildren(
-    sum("posts até o dia", formatNumber(sums.posts)),
-    sum("anúncios próprios", `${formatNumber(sums.own_ads)} (${formatNumber(sums.own_ads_running)} no ar)`),
-    sum("gasto nos anúncios", formatReaisRange(sums.spend_reais)),
-    sum("visualizações (estimadas)", formatCompact(sums.views)),
-    sum("curtidas (estimadas)", formatCompact(sums.likes)),
-    sum("comentários (estimados)", formatCompact(sums.comments)),
-    sum("menções em anúncios de outros", formatNumber(sums.mentions)),
+    sum("posts até o dia", (sums) => formatNumber(sums.posts)),
+    sum("anúncios próprios", (sums) => `${formatNumber(sums.own_ads)} (${formatNumber(sums.own_ads_running)} no ar)`),
+    sum("gasto nos anúncios", (sums) => formatReaisRange(sums.spend_reais)),
+    sum("visualizações (estimadas)", (sums) => formatCompact(sums.views)),
+    sum("curtidas (estimadas)", (sums) => formatCompact(sums.likes)),
+    sum("comentários (estimados)", (sums) => formatCompact(sums.comments)),
+    sum("menções em anúncios de outros", (sums) => formatNumber(sums.mentions)),
   );
 }
+
 
 function rankedEntry(file, ranked) {
   const item = file.items[ranked.item];
@@ -265,6 +304,8 @@ function externalLink(address, label, warning) {
 export function hideTimeline(elements) {
   elements.controller?.abort();
   elements.container.hidden = true;
-  timeline?.free();
-  timeline = null;
+  for (const candidateTimeline of timelines) {
+    candidateTimeline.free();
+  }
+  timelines = [];
 }

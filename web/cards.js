@@ -1,16 +1,18 @@
 // The three cards of a candidate (step 13d), from candidates/<id>.json (site_data.md §5). The candidate card is
 // always shown; the other two share one place, switched by tabs on the column's outer edge (UI round 4).
+// The comparison (compare.js) uses the same tabs and the same parts, one column per candidate.
 //
 // What this file does, function by function:
 // 1. showCards: the candidate card and the chosen tab's card in the column; the tabs on its outer edge.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
 //       - resultBadgeClass: the badge's colour for the result.
-//    2. cardTabs: the tab buttons, stacked; a click (or the arrow keys) shows that tab's card, hides the other.
+//    2. showTabs: the tab buttons, stacked, in the strip; shows the chosen (or preferred) tab's panel.
+//       - cardTabs: the buttons; a click (or the arrow keys) shows that tab's panel, hides the others.
 //       - chooseTab: marks the chosen tab and shows its panel.
-//    3. demographyCard: where the votes came from (regions, top municipalities, census relations).
+//    3. demographyParts: where the votes came from (regions, top municipalities, census relations).
 //       - barRow: one row of a bar list (label, bar, value).
 //       - relationSentence: one census relation as a sentence about places, never people.
-//    4. socialCard: Meta's spend ranges, the TSE's exact boosting, the audience, the accounts.
+//    4. socialParts: Meta's spend ranges, the TSE's exact boosting, the audience, the accounts.
 //       - topRanges: the largest ranges of a `key → [lower, upper]` object.
 //       - accountLine: one Instagram account.
 // 2. card / tabPanel / definitionRow: the shared pieces.
@@ -36,20 +38,31 @@ const TOP_RELATIONS = 5;
 const TOP_MUNICIPALITIES_SHOWN = 5;
 
 // The tabs, in order, each label on two lines. The chosen one is kept when another candidate is picked.
-const CARD_TABS = [
-  { key: "votes", lines: ["De onde vieram", "os votos"] },
-  { key: "social", lines: ["Instagram e", "anúncios"] },
-];
-let chosenTab = CARD_TABS[0].key;
+export const VOTES_TAB = { key: "votes", lines: ["De onde vieram", "os votos"] };
+export const SOCIAL_TAB = { key: "social", lines: ["Instagram e", "anúncios"] };
+const CARD_TABS = [VOTES_TAB, SOCIAL_TAB];
+let chosenTab = VOTES_TAB.key;
+// The tabs shown now (one candidate, or the comparison's).
+let shownTabs = CARD_TABS;
 
 // `entry`: the candidate's search.json entry (full name); `themes`: themes.json.
-// `containers.cards`: the card column; `containers.tabs`: the strip on its outer edge, next to the map.
+// `containers.cards`: the card column; `containers.tabs`: the tabs' place in the strip on its outer edge.
 export function showCards(containers, { file, entry, themes }) {
-  const panels = { votes: demographyCard(file.demography), social: socialCard(file, themes) };
+  const panels = {
+    votes: tabPanel(...demographyParts(file.demography)),
+    social: tabPanel(...socialParts(file, themes)),
+  };
   containers.cards.replaceChildren(candidateCard(file.card, entry), ...Object.values(panels));
-  containers.tabs.replaceChildren(cardTabs(panels));
-  containers.tabs.hidden = false;
-  chooseTab(chosenTab);
+  showTabs(containers.tabs, panels, CARD_TABS, null);
+}
+
+// `panels`: key → panel, already in the column; `tabs`: their buttons, in order; `preferred`: a key to show
+// instead of the last chosen one (null keeps the last chosen, if this set has it).
+export function showTabs(tabSlot, panels, tabs, preferred) {
+  shownTabs = tabs;
+  tabSlot.replaceChildren(cardTabs(panels));
+  const wanted = preferred ?? chosenTab;
+  chooseTab(tabs.some((tab) => tab.key === wanted) ? wanted : tabs[0].key);
 }
 
 function cardTabs(panels) {
@@ -58,7 +71,7 @@ function cardTabs(panels) {
   tabList.setAttribute("role", "tablist");
   tabList.setAttribute("aria-orientation", "vertical");
   tabList.setAttribute("aria-label", "Informações do candidato");
-  for (const { key, lines } of CARD_TABS) {
+  for (const { key, lines } of shownTabs) {
     const tab = document.createElement("button");
     tab.className = "card-tab";
     tab.append(...lines.map((line) => textElement("span", line, "card-tab-line")));
@@ -77,8 +90,8 @@ function cardTabs(panels) {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (step !== undefined) {
       event.preventDefault();
-      const position = CARD_TABS.findIndex((tab) => tab.key === chosenTab);
-      const next = CARD_TABS[(position + step + CARD_TABS.length) % CARD_TABS.length].key;
+      const position = shownTabs.findIndex((tab) => tab.key === chosenTab);
+      const next = shownTabs[(position + step + shownTabs.length) % shownTabs.length].key;
       chooseTab(next);
       document.getElementById(`card-tab-${next}`).focus();
     }
@@ -88,7 +101,7 @@ function cardTabs(panels) {
 
 function chooseTab(key) {
   chosenTab = key;
-  for (const { key: tabKey } of CARD_TABS) {
+  for (const { key: tabKey } of shownTabs) {
     const chosen = tabKey === key;
     const tab = document.getElementById(`card-tab-${tabKey}`);
     tab.setAttribute("aria-selected", String(chosen));
@@ -126,9 +139,9 @@ function resultBadgeClass(result) {
   return result === "not_elected" ? "badge badge-not-elected" : "badge";
 }
 
-function demographyCard(demography) {
+export function demographyParts(demography) {
   if (demography === null) {
-    return tabPanel(textElement("p", "Sem votos próprios.", "card-note"));
+    return [textElement("p", "Sem votos próprios.", "card-note")];
   }
   const regions = Object.entries(demography.votes_by_major_region).sort((first, second) => second[1] - first[1]);
   const totalVotes = regions.reduce((sum, [, votes]) => sum + votes, 0);
@@ -144,7 +157,7 @@ function demographyCard(demography) {
   const relationList = document.createElement("ul");
   relationList.className = "relations";
   relationList.append(...relations);
-  return tabPanel(
+  return [
     textElement("h3", "Por região"),
     ...regionRows,
     textElement("h3", "Municípios com mais votos"),
@@ -152,7 +165,7 @@ function demographyCard(demography) {
     textElement("h3", "Onde foi melhor"),
     relations.length > 0 ? relationList : textElement("p", "Menos de 30 municípios: sem comparação.", "card-note"),
     textElement("p", "Fala de lugares, não de pessoas: onde a votação foi maior, não quem votou.", "card-note"),
-  );
+  ];
 }
 
 function barRow(label, fraction, valueText) {
@@ -175,7 +188,7 @@ function relationSentence(relation) {
   return `Votação maior em municípios com ${direction} ${variable} (r = ${strength})`;
 }
 
-function socialCard(file, themes) {
+export function socialParts(file, themes) {
   const spending = file.spending;
   const parts = [];
   if (spending !== null) {
@@ -206,7 +219,7 @@ function socialCard(file, themes) {
   if (parts.length === 0) {
     parts.push(textElement("p", "Nenhum anúncio nem conta do Instagram encontrados.", "card-note"));
   }
-  return tabPanel(...parts);
+  return parts;
 }
 
 function topRanges(rangesByKey) {
@@ -227,7 +240,7 @@ function accountLine(account) {
 }
 
 // A tab's card: its title is the tab's label, so the panel has none of its own.
-function tabPanel(...children) {
+export function tabPanel(...children) {
   const section = document.createElement("section");
   section.className = "card card-panel";
   section.append(...children);

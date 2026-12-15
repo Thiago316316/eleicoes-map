@@ -9,11 +9,18 @@
 //    - makeResizers: the drag handles of the timeline and of the card column (resizers.js).
 // 2. showOffice: the office map of the filter (no candidate chosen).
 //    - markChosen: which button of a group is pressed.
-// 3. showCandidate: reads candidates/<id>.json, then fills the cards, the map and the timeline.
-//    - candidateIdFromLink: the id in the address, if it is one.
-// 4. showError: a message instead of wrong numbers.
+// 3. showCandidate: reads candidates/<id>.json (and leaves any comparison), then shows it.
+//    - readCandidate: one candidate file, as text and parsed.
+//    - showChosenCandidate: fills the cards, the map and the timeline for the candidate.
+//    - showFocusedMap: the map of the candidate in focus, in their colour.
+//    - linkedCandidates: the ids in the address (#candidato=<id>, and &comparar=<id>), if they are ids.
+// 4. Comparison (compare.js): chooseComparison turns the search box into "compare with" (or back);
+//    startComparison reads the second candidate; showComparison draws the comparison cards and tabs, both
+//    candidates' sums and the map and items of the one in focus; leaveComparison goes back.
+// 5. showError: a message instead of wrong numbers.
 
 import { showCards } from "./cards.js";
+import { showComparisonCards } from "./compare.js";
 import { MAP_OFFICES } from "./labels.js";
 import { createMap, resizeMap, showCandidateMap, showOfficeMap } from "./map.js";
 import { makeResizer } from "./resizers.js";
@@ -29,6 +36,13 @@ const page = {
   office: MAP_OFFICES[0],
   roundNumber: 2,
   candidate: null,
+  candidateText: null,
+  candidateId: null,
+  // The candidate compared: { id, file, fileText }, or null; `focus`: 0 or 1, whose map and items are shown.
+  compared: null,
+  focus: 0,
+  // The search box picks the candidate to compare with (after "Comparar com outro candidato").
+  choosingComparison: false,
 };
 
 const byId = (id) => document.getElementById(id);
@@ -59,13 +73,28 @@ async function start() {
     input: byId("search-input"),
     list: byId("search-results"),
     candidates: search.candidates,
-    onChoose: (candidate) => showCandidate(candidate.candidate_id),
+    onChoose: (candidate) =>
+      page.choosingComparison ? startComparison(candidate.candidate_id) : showCandidate(candidate.candidate_id),
   });
   byId("clear-candidate").addEventListener("click", () => showOffice());
+  byId("compare-start").addEventListener("click", () => chooseComparison(!page.choosingComparison));
+  byId("compare-exit").addEventListener("click", () => leaveComparison());
+  byId("search-input").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      chooseComparison(false);
+    }
+  });
   makeResizers();
   await mapLoaded;
-  const linked = candidateIdFromLink();
-  await (linked !== null && page.candidatesById.has(linked) ? showCandidate(linked) : showOffice());
+  const [linked, linkedCompared] = linkedCandidates();
+  if (linked === null || !page.candidatesById.has(linked)) {
+    await showOffice();
+    return;
+  }
+  await showCandidate(linked);
+  if (linkedCompared !== null && page.candidatesById.has(linkedCompared)) {
+    await startComparison(linkedCompared);
+  }
 }
 
 // The timeline (drag its top edge) and the card column (drag its right edge) can be resized; sizes in pixels.
@@ -121,7 +150,7 @@ function buildOfficeFilter() {
     button.dataset.round = String(roundNumber);
     button.addEventListener("click", () => {
       page.roundNumber = roundNumber;
-      return page.candidate === null ? showOffice() : showCandidateMap(page.candidate, String(roundNumber));
+      return page.candidate === null ? showOffice() : showFocusedMap();
     });
     return button;
   });
@@ -130,10 +159,11 @@ function buildOfficeFilter() {
 
 async function showOffice() {
   page.candidate = null;
+  page.compared = null;
   history.replaceState(null, "", location.pathname);
   hideTimeline(timelineElements);
+  chooseComparison(false);
   byId("cards").replaceChildren(textElement("p", "Busque um candidato para ver seus votos, gastos e posts.", "card-note"));
-  byId("clear-candidate").hidden = true;
   byId("card-tabs").hidden = true;
   markChosen(page.office.office, page.roundNumber, page.office.rounds);
   try {
@@ -157,28 +187,104 @@ function markChosen(office, roundNumber, rounds) {
 
 async function showCandidate(candidateId) {
   try {
-    const fileText = await fetchSiteText(`candidates/${candidateId}.json`);
-    const file = JSON.parse(fileText);
-    checkVersion(file, "arquivo do candidato");
-    page.candidate = file;
+    const { file, fileText } = await readCandidate(candidateId);
+    Object.assign(page, { candidate: file, candidateText: fileText, candidateId, compared: null, focus: 0 });
     history.replaceState(null, "", `#candidato=${candidateId}`);
-    const containers = { cards: byId("cards"), tabs: byId("card-tabs") };
-    showCards(containers, { file, entry: page.candidatesById.get(candidateId), themes: page.themes });
-    byId("clear-candidate").hidden = false;
-    const rounds = Object.keys(file.votes_by_municipality).map(Number);
-    page.roundNumber = rounds.length > 0 ? Math.max(...rounds) : 1;
-    markChosen(file.card.office, page.roundNumber, rounds);
-    showCandidateMap(file, String(page.roundNumber));
-    await showTimeline(timelineElements, { file, fileText, ...page });
+    await showChosenCandidate();
   } catch (error) {
     showError(error);
   }
   resizeMap();
 }
 
-function candidateIdFromLink() {
-  const match = /^#candidato=(\d{1,15})$/u.exec(location.hash);
-  return match === null ? null : Number(match[1]);
+async function readCandidate(candidateId) {
+  const fileText = await fetchSiteText(`candidates/${candidateId}.json`);
+  const file = JSON.parse(fileText);
+  checkVersion(file, "arquivo do candidato");
+  return { file, fileText };
+}
+
+async function showChosenCandidate() {
+  const file = page.candidate;
+  const containers = { cards: byId("cards"), tabs: byId("card-tab-slot") };
+  showCards(containers, { file, entry: page.candidatesById.get(page.candidateId), themes: page.themes });
+  byId("card-tabs").hidden = false;
+  byId("compare-exit").hidden = true;
+  const rounds = Object.keys(file.votes_by_municipality).map(Number);
+  page.roundNumber = rounds.length > 0 ? Math.max(...rounds) : 1;
+  markChosen(file.card.office, page.roundNumber, rounds);
+  showFocusedMap();
+  await showTimeline(timelineElements, { file, fileText: page.candidateText, ...page, compared: null });
+}
+
+function showFocusedMap() {
+  const file = page.focus === 1 && page.compared !== null ? page.compared.file : page.candidate;
+  const rounds = Object.keys(file.votes_by_municipality).map(Number);
+  const roundNumber = rounds.includes(page.roundNumber) || rounds.length === 0 ? page.roundNumber : Math.max(...rounds);
+  markChosen(file.card.office, roundNumber, rounds);
+  showCandidateMap(file, String(roundNumber), page.compared === null ? 0 : page.focus);
+}
+
+// `choosing`: true turns the search box into "compare with" (orange), false back to the normal search.
+function chooseComparison(choosing) {
+  page.choosingComparison = choosing && page.candidate !== null;
+  byId("search").classList.toggle("choosing-comparison", page.choosingComparison);
+  byId("search-label").textContent = page.choosingComparison ? "Comparar com qual candidato?" : "Buscar candidato";
+  byId("compare-start").setAttribute("aria-pressed", String(page.choosingComparison));
+  if (page.choosingComparison) {
+    byId("search-input").focus();
+  }
+}
+
+async function startComparison(candidateId) {
+  chooseComparison(false);
+  if (candidateId === page.candidateId) {
+    return;
+  }
+  try {
+    const { file, fileText } = await readCandidate(candidateId);
+    page.compared = { id: candidateId, file, fileText };
+    page.focus = 0;
+    history.replaceState(null, "", `#candidato=${page.candidateId}&comparar=${candidateId}`);
+    await showComparison(true);
+  } catch (error) {
+    showError(error);
+  }
+  resizeMap();
+}
+
+// `startOnSummary`: a new comparison opens on the summary tab; a change of focus keeps the tab.
+async function showComparison(startOnSummary) {
+  const files = [page.candidate, page.compared.file];
+  const entries = [page.candidatesById.get(page.candidateId), page.candidatesById.get(page.compared.id)];
+  const onFocus = (side) => {
+    page.focus = side;
+    showComparison(false);
+  };
+  const containers = { cards: byId("cards"), tabs: byId("card-tab-slot") };
+  showComparisonCards(containers, { files, entries, themes: page.themes, focus: page.focus, onFocus, startOnSummary });
+  byId("card-tabs").hidden = false;
+  byId("compare-exit").hidden = false;
+  showFocusedMap();
+  const timelineOptions = { file: page.candidate, fileText: page.candidateText, ...page };
+  await showTimeline(timelineElements, { ...timelineOptions, compared: page.compared, focus: page.focus });
+}
+
+async function leaveComparison() {
+  chooseComparison(false);
+  page.compared = null;
+  page.focus = 0;
+  history.replaceState(null, "", `#candidato=${page.candidateId}`);
+  await showChosenCandidate();
+  resizeMap();
+}
+
+function linkedCandidates() {
+  const match = /^#candidato=(\d{1,15})(?:&comparar=(\d{1,15}))?$/u.exec(location.hash);
+  if (match === null) {
+    return [null, null];
+  }
+  return [Number(match[1]), match[2] === undefined ? null : Number(match[2])];
 }
 
 function showError(error) {

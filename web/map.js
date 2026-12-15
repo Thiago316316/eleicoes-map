@@ -12,7 +12,8 @@
 // 2. showOfficeMap: colours each municipality by the party of its most voted candidate.
 //    - partySlots: the 3 parties with most municipalities get a colour; the others are grey.
 //    - showOfficeLegend / officeDetails: the legend, and the details of one municipality.
-// 3. showCandidateMap: colours each municipality by the candidate's share there.
+// 3. showCandidateMap: colours each municipality by the candidate's share there (blue, or orange for the
+//    candidate compared).
 //    - shareScale: the share at the dark end (the 95th percentile, so one town doesn't wash out the rest).
 //    - showCandidateLegend / candidateDetails: the legend, and the details of one municipality.
 // 4. clearVotes: removes the previous view's colours.
@@ -35,7 +36,11 @@ const SOURCE = { source: "municipalities", sourceLayer: LAYER };
 const PARTY_COLOURS = ["#338ced", "#e76624", "#00a888"];
 const OTHER_PARTIES_COLOUR = "#6e7076";
 const NO_DATA_COLOUR = "#2c2e33";
-const SHARE_RAMP = ["#0e3d7e", "#1757ac", "#257de0", "#6aabf1", "#b6d5f8"];
+// One scale per side of a comparison (compare.js): blue for the first candidate, orange for the second.
+const SHARE_RAMPS = [
+  ["#0e3d7e", "#1757ac", "#257de0", "#6aabf1", "#b6d5f8"],
+  ["#4a1d07", "#8c3510", "#e76624", "#f4a066", "#fcd5b5"],
+];
 const MAP_BACKGROUND = "#17181b";
 const DEPUTY_NAMES_SHOWN = 5;
 const BRAZIL_BOUNDS = [
@@ -233,8 +238,9 @@ function officeDetails(properties, mapFile, candidatesById, partyOf) {
   return lines;
 }
 
-// `file`: candidates/<id>.json; `roundKey`: "1" or "2".
-export function showCandidateMap(file, roundKey) {
+// `file`: candidates/<id>.json; `roundKey`: "1" or "2"; `side`: 0 (blue) or 1 (orange, the candidate compared).
+export function showCandidateMap(file, roundKey, side = 0) {
+  const ramp = SHARE_RAMPS[side];
   clearVotes();
   const votes = ownValue(file.votes_by_municipality, roundKey) ?? {};
   const shares = Object.entries(votes).map(([code, [candidateVotes, validVotes]]) => {
@@ -245,15 +251,15 @@ export function showCandidateMap(file, roundKey) {
   const darkEnd = shareScale(shares);
   const state = file.card.state_abbreviation;
   const inRace = state === "BR" ? true : ["==", ["get", "state_abbreviation"], state];
-  const steps = SHARE_RAMP.flatMap((colour, step) => [(darkEnd * step) / (SHARE_RAMP.length - 1), colour]);
+  const steps = ramp.flatMap((colour, step) => [(darkEnd * step) / (ramp.length - 1), colour]);
   map.setPaintProperty("candidate-fill", "fill-color", [
     "case",
     ["boolean", ["feature-state", "has_result"], false],
     ["interpolate", ["linear"], ["to-number", ["feature-state", "share"], 0], ...steps],
-    ["case", inRace, SHARE_RAMP[0], NO_DATA_COLOUR],
+    ["case", inRace, ramp[0], NO_DATA_COLOUR],
   ]);
   showLayer("candidate-fill");
-  showCandidateLegend(file.card.ballot_name, roundKey, darkEnd, shares.length);
+  showCandidateLegend(file.card.ballot_name, roundKey, { darkEnd, ramp }, shares.length);
   fittedState = state;
   currentView = { details: (properties) => candidateDetails(properties, votes) };
 }
@@ -267,10 +273,10 @@ function shareScale(shares) {
   return Math.max(percentile, 0.01);
 }
 
-function showCandidateLegend(ballotName, roundKey, darkEnd, municipalities) {
+function showCandidateLegend(ballotName, roundKey, { darkEnd, ramp }, municipalities) {
   const bar = document.createElement("div");
   bar.className = "legend-bar";
-  bar.style.background = `linear-gradient(to right, ${SHARE_RAMP.join(", ")})`;
+  bar.style.background = `linear-gradient(to right, ${ramp.join(", ")})`;
   const labels = document.createElement("div");
   labels.className = "legend-labels";
   labels.append(textElement("span", "0%"), textElement("span", `${formatShare(darkEnd)} ou mais`));

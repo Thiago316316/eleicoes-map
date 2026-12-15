@@ -17,6 +17,11 @@
   --control-strong: #e8bd45;
   --control-dark: #3d3216;
   --on-control: #1a1505;
+  /* Comparison (compare.js): the first candidate blue, the second orange; the light steps for text. */
+  --first: #338ced;
+  --first-text: #8cc0f5;
+  --second: #e76624;
+  --second-text: #f6a771;
 }
 
 [hidden] {
@@ -164,8 +169,258 @@ a:focus-visible {
   color: var(--muted);
 }
 
-#clear-candidate {
-  margin-top: 10px;
+/* After "Comparar com outro candidato": the search box picks the second candidate, in its colour. */
+#search.choosing-comparison label {
+  color: var(--second-text);
+}
+
+#search.choosing-comparison input {
+  border-color: var(--second);
+  box-shadow: 0 0 0 2px var(--second);
+}
+
+/* The comparison card: two columns, blue (first) and orange (second). */
+.compare-headings,
+.compare-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+}
+
+.compare-heading {
+  position: relative;
+  padding: 8px 0 0 18px;
+  border-top: 4px solid;
+}
+
+.compare-heading p {
+  margin: 1px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.compare-heading .compare-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.compare-swatch {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.compare-first.compare-heading {
+  border-top-color: var(--first);
+}
+
+.compare-second.compare-heading {
+  border-top-color: var(--second);
+}
+
+.compare-first .compare-swatch {
+  background: var(--first);
+}
+
+.compare-second .compare-swatch {
+  background: var(--second);
+}
+
+.compare-first .compare-name,
+.compare-first .compare-number,
+.sum-value.compare-first {
+  color: var(--first-text);
+}
+
+.compare-second .compare-name,
+.compare-second .compare-number,
+.sum-value.compare-second {
+  color: var(--second-text);
+}
+
+.compare-focus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  margin: 12px 0 4px;
+}
+
+.compare-focus-label {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.compare-focus button {
+  padding: 5px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Above the timeline's sums when comparing. */
+.comparison-key {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.comparison-key-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comparison-key-entry.compare-first {
+  color: var(--first-text);
+}
+
+.comparison-key-entry.compare-second {
+  color: var(--second-text);
+}
+
+.compare-swatch-inline {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.compare-first .compare-swatch-inline {
+  background: var(--first);
+}
+
+.compare-second .compare-swatch-inline {
+  background: var(--second);
+}
+
+.comparison-key-focus {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.compare-focus .compare-focus-first[aria-pressed="true"] {
+  background: var(--first);
+  border-color: var(--first);
+  color: #ffffff;
+}
+
+.compare-focus .compare-focus-second[aria-pressed="true"] {
+  background: var(--second);
+  border-color: var(--second);
+  color: #1a0d05;
+}
+
+.compare-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.compare-row .compare-label {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.compare-value {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.compare-number {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-bar {
+  display: block;
+  height: 6px;
+  min-width: 2px;
+  border-radius: 3px;
+}
+
+.compare-first .compare-bar {
+  background: var(--first);
+}
+
+.compare-second .compare-bar {
+  background: var(--second);
+}
+
+/* The "where the votes came from" and "Instagram and ads" tabs of a comparison: one column per candidate. */
+.compare-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.compare-column {
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 4px solid;
+}
+
+.compare-column.compare-first {
+  border-top-color: var(--first);
+}
+
+.compare-column.compare-second {
+  border-top-color: var(--second);
+}
+
+.compare-column-name {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.compare-first .compare-column-name {
+  color: var(--first-text);
+}
+
+.compare-second .compare-column-name {
+  color: var(--second-text);
+}
+
+/* Narrow columns: the bar under its label and value; a definition's value under its label. */
+.compare-column .bar-row {
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+}
+
+.compare-column .bar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.compare-column .definition-row {
+  flex-direction: column;
+  gap: 0;
+  margin: 5px 0;
+}
+
+.compare-column .definition-value {
+  text-align: left;
+  font-weight: 600;
+}
+
+.compare-first .bar-fill {
+  background: var(--first);
+}
+
+.compare-second .bar-fill {
+  background: var(--second);
 }
 
 .card {
@@ -176,6 +431,9 @@ a:focus-visible {
 
 /* The card tabs: a strip on the column's outer edge, buttons stacked, each label on up to two lines. */
 #card-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   flex-shrink: 0;
   overflow-y: auto;
   width: 150px;
@@ -189,6 +447,29 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* The actions under the tabs, set apart by a line and drawn lighter than a tab. */
+#candidate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.strip-action {
+  padding: 7px 6px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+#compare-start[aria-pressed="true"] {
+  background: var(--second);
+  border-color: var(--second);
+  color: #1a0d05;
 }
 
 .card-tab {
@@ -579,6 +860,12 @@ option {
   font-variant-numeric: tabular-nums;
 }
 
+/* Comparing: the two values stacked, each in its candidate's colour. */
+.sum-compared .sum-value {
+  font-size: 19px;
+  line-height: 1.2;
+}
+
 .sum-label {
   font-size: 14px;
   font-weight: 500;
@@ -687,6 +974,18 @@ option {
 
   #side-resizer {
     display: none;
+  }
+
+  #card-tabs,
+  #candidate-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #candidate-actions {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
   }
 
   #card-tabs {

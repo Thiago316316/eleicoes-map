@@ -30,15 +30,27 @@
   <main id="layout">
     <aside id="side">
       <div id="search">
-        <label for="search-input">Buscar candidato</label>
+        <label id="search-label" for="search-input">Buscar candidato</label>
         <input id="search-input" type="search" autocomplete="off" placeholder="Nome ou nome de urna">
         <ul id="search-results"></ul>
       </div>
-      <button id="clear-candidate" type="button" hidden>Voltar ao mapa do cargo</button>
       <div id="cards"></div>
     </aside>
-    <!-- The card tabs, on the column's outer edge (filled by cards.js when a candidate is chosen). -->
-    <nav id="card-tabs" aria-label="Informações do candidato" hidden></nav>
+    <!-- The strip on the column's outer edge: the card tabs (filled by cards.js), then the actions. -->
+    <nav id="card-tabs" aria-label="Informações do candidato" hidden>
+      <div id="card-tab-slot"></div>
+      <div id="candidate-actions">
+        <button id="compare-start" class="strip-action" type="button" aria-controls="search-input" aria-pressed="false">
+          <span class="card-tab-line">Comparar com</span><span class="card-tab-line">outro candidato</span>
+        </button>
+        <button id="compare-exit" class="strip-action" type="button" hidden>
+          <span class="card-tab-line">Sair da</span><span class="card-tab-line">comparação</span>
+        </button>
+        <button id="clear-candidate" class="strip-action" type="button">
+          <span class="card-tab-line">Voltar ao</span><span class="card-tab-line">mapa do cargo</span>
+        </button>
+      </div>
+    </nav>
     <div id="side-resizer" class="resizer resizer-vertical" aria-label="Largura da coluna de informações"
          title="Arraste para alargar ou estreitar (duplo clique volta ao tamanho inicial)"></div>
     <section id="map-area">

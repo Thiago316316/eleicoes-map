@@ -41,6 +41,24 @@
 
 ## Implementation
 
+- **14/12/2026** — Two candidates side by side (UI round 5).
+  - `web/compare.js` (new, in `PAGE_FILES`; manifest test 24): `showComparisonCards` with a heading card (both
+    names, "Mapa e itens de" buttons) and three tabs (`COMPARE_TABS`): the summary rows (result, votes and share per
+    round, Meta spend, TSE boosting, Instagram followers, posts, own ads, mentions; each value in its candidate's
+    colour with a bar), and `sideBySide` columns for "De onde vieram os votos" and "Instagram e anúncios"; `SIDES`.
+  - `web/cards.js`: `showTabs` (any tab set, with a preferred tab); `demographyParts` and `socialParts` return
+    parts (were `demographyCard` and `socialCard`); `VOTES_TAB`, `SOCIAL_TAB` and `tabPanel` exported.
+  - `web/index.html`: the strip `#card-tabs` holds `#card-tab-slot` and `#candidate-actions` (`#compare-start`,
+    `#compare-exit`, `#clear-candidate`, labels on two lines); `#search-label`.
+  - `web/main.js`: `chooseComparison` (the search box picks the second candidate, in orange; Escape cancels),
+    `readCandidate`, `showChosenCandidate`, `showFocusedMap`, `startComparison`, `showComparison`,
+    `leaveComparison`, `linkedCandidates` (link `#candidato=<id>&comparar=<id>`).
+  - `web/timeline.js`: `showTimeline` takes `compared` and `focus` (two `CandidateTimeline`s, the days of both);
+    `drawSums` shows both values; `comparisonKey`.
+  - `web/map.js`: `SHARE_RAMPS` (blue, orange); `showCandidateMap` takes `side`.
+  - `web/style.css`: `--first`/`--second` colours, the `compare-*` classes, `.strip-action`,
+    `#search.choosing-comparison`.
+
 - **14/12/2026** — The page (step 13d), replacing the step-8 page.
   - `web/index.html`: top bar (office filter `#office-filter`, round filter `#round-filter`), side column (search box,
     cards), map, timeline `#timeline`, footer with `settings.json` `data_dates`.
