@@ -278,6 +278,13 @@
 
 ## Alteration
 
+- **14/12/2026** — Page UI/UX, round 2.
+  - Every control in dark yellow (`--control` colours in `web/style.css`): buttons, pressed office and round buttons
+    filled, the selects, the search box border, the day slider, "Ver mais", "Voltar ao mapa do cargo".
+  - Highlighted: the day (`#timeline-day-label`, a yellow tag), the sum labels, the candidate's full name
+    (`card-full-name`), office line (`card-office`), the result badge (`resultBadgeClass` in `web/cards.js`: green
+    `badge-elected`, red `badge-not-elected`), and each post's counts (`count-values`, with "estimado neste dia" as
+    `count-note` below, in `web/timeline.js`).
 - **14/12/2026** — Page UI/UX, round 1 (step 13d stays open for UI work).
   - Timeline: the first 5 ranked items shown, the other 5 behind `#timeline-more` ("Ver mais (5)" / "Ver menos",
     `showMoreButton` in `web/timeline.js`; stays open while the day or filters change); larger text (sums 22px,

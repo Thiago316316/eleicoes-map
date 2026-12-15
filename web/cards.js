@@ -3,6 +3,7 @@
 // What this file does, function by function:
 // 1. showCards: the three cards, in order.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
+//       - resultBadgeClass: the badge's colour for the result.
 //    2. demographyCard: where the votes came from (regions, top municipalities, census relations).
 //       - barRow: one row of a bar list (label, bar, value).
 //       - relationSentence: one census relation as a sentence about places, never people.
@@ -50,11 +51,19 @@ function candidateCard(cardData, entry) {
   }
   return card(
     cardData.ballot_name,
-    textElement("p", entry?.name ?? "", "card-subtitle"),
-    textElement("p", `${office} · ${cardData.state_abbreviation} · ${cardData.party_abbreviation}`),
-    textElement("p", result, cardData.result === "elected" ? "badge badge-elected" : "badge"),
+    textElement("p", entry?.name ?? "", "card-full-name"),
+    textElement("p", `${office} · ${cardData.state_abbreviation} · ${cardData.party_abbreviation}`, "card-office"),
+    textElement("p", result, resultBadgeClass(cardData.result)),
     ...rounds,
   );
+}
+
+// Elected and not elected each have their own colour; the word is always there too (never colour alone).
+function resultBadgeClass(result) {
+  if (result === "elected") {
+    return "badge badge-elected";
+  }
+  return result === "not_elected" ? "badge badge-not-elected" : "badge";
 }
 
 function demographyCard(demography) {

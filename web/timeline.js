@@ -214,10 +214,10 @@ function postLines(file, item, ranked) {
     ranked.likes === null ? null : `${formatCompact(ranked.likes)} curtidas`,
     ranked.comments === null ? null : `${formatCompact(ranked.comments)} comentários`,
   ].filter((part) => part !== null);
-  const lines = [
-    textElement("p", heading, "item-heading"),
-    textElement("p", `${counts.join(" · ")} (estimado neste dia)`, "item-counts"),
-  ];
+  const countsLine = document.createElement("p");
+  countsLine.className = "item-counts item-counts-post";
+  countsLine.append(textElement("span", counts.join(" · "), "count-values"), textElement("span", "estimado neste dia", "count-note"));
+  const lines = [textElement("p", heading, "item-heading"), countsLine];
   if (typeof item.permalink === "string" && item.permalink.startsWith(INSTAGRAM_LINK_START)) {
     lines.push(externalLink(item.permalink, "Abrir no Instagram", "Abre a página do post no Instagram, fora deste site."));
   }
