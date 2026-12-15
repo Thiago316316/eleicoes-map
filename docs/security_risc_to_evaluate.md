@@ -60,6 +60,9 @@ don't deploy until it's fixed.
    `permalink` (only if it starts with `https://www.instagram.com/`), and an ad's Ad Library page
    `https://www.facebook.com/ads/library/?id=<ad_id>`, built in `web/timeline.js` only from an id of digits.
    Nothing from those sites is loaded by the page (the CSP still allows only our own site).
+   **Stored in the browser (14/12/2026):** only two numbers in `localStorage`, the timeline's height and the card
+   column's width the visitor dragged (`eleicoes.timelineHeight`, `eleicoes.sideWidth`, `web/resizers.js`); no
+   cookie, nothing about the visitor, nothing sent anywhere.
    In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
    `just lint-web` (part of `just ci`) fails if any page script uses a call that turns a string
    into HTML or code (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`,

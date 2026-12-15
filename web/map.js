@@ -310,6 +310,10 @@ export function resizeMap() {
     return;
   }
   map.resize();
+  const canvas = map.getCanvas();
+  if (canvas.clientWidth < FIT_PADDING.left + FIT_PADDING.right + 40 || canvas.clientHeight < 80) {
+    return; // too small to fit Brazil yet (while the page lays out): the next resize fits it
+  }
   const bounds = fittedState === "BR" ? null : stateBounds(fittedState);
   map.fitBounds(bounds ?? BRAZIL_BOUNDS, { padding: FIT_PADDING, animate: false });
 }

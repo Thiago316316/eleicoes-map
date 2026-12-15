@@ -6,6 +6,7 @@
 //    the candidate of the link (#candidato=<id>) or the office map.
 //    - showDataDates: "data up to..." in the footer (settings.json `data_dates`).
 //    - buildOfficeFilter: the office buttons and the round buttons.
+//    - makeResizers: the drag handles of the timeline and of the card column (resizers.js).
 // 2. showOffice: the office map of the filter (no candidate chosen).
 //    - markChosen: which button of a group is pressed.
 // 3. showCandidate: reads candidates/<id>.json, then fills the cards, the map and the timeline.
@@ -15,6 +16,7 @@
 import { showCards } from "./cards.js";
 import { MAP_OFFICES } from "./labels.js";
 import { createMap, resizeMap, showCandidateMap, showOfficeMap } from "./map.js";
+import { makeResizer } from "./resizers.js";
 import { checkVersion, fetchSiteFile, fetchSiteText, formatDay, textElement } from "./page_text.js";
 import { createSearchBox } from "./search.js";
 import { hideTimeline, showTimeline } from "./timeline.js";
@@ -31,7 +33,7 @@ const page = {
 
 const byId = (id) => document.getElementById(id);
 const timelineElements = {
-  container: byId("timeline"),
+  container: byId("timeline-area"),
   slider: byId("timeline-day"),
   dayLabel: byId("timeline-day-label"),
   ranking: byId("timeline-ranking"),
@@ -60,9 +62,34 @@ async function start() {
     onChoose: (candidate) => showCandidate(candidate.candidate_id),
   });
   byId("clear-candidate").addEventListener("click", () => showOffice());
+  makeResizers();
   await mapLoaded;
   const linked = candidateIdFromLink();
   await (linked !== null && page.candidatesById.has(linked) ? showCandidate(linked) : showOffice());
+}
+
+// The timeline (drag its top edge) and the card column (drag its right edge) can be resized; sizes in pixels.
+function makeResizers() {
+  makeResizer({
+    handle: byId("timeline-resizer"),
+    target: byId("timeline-area"),
+    property: "height",
+    direction: -1,
+    defaultSize: () => window.innerHeight * 0.4,
+    minimum: () => 120,
+    maximum: () => window.innerHeight - 160,
+    storageKey: "eleicoes.timelineHeight",
+  });
+  makeResizer({
+    handle: byId("side-resizer"),
+    target: byId("side"),
+    property: "width",
+    direction: 1,
+    defaultSize: () => Math.min(560, Math.max(380, window.innerWidth * 0.3)),
+    minimum: () => 280,
+    maximum: () => window.innerWidth * 0.65,
+    storageKey: "eleicoes.sideWidth",
+  });
 }
 
 function showDataDates(dataDates) {
@@ -107,6 +134,7 @@ async function showOffice() {
   hideTimeline(timelineElements);
   byId("cards").replaceChildren(textElement("p", "Busque um candidato para ver seus votos, gastos e posts.", "card-note"));
   byId("clear-candidate").hidden = true;
+  byId("card-tabs").hidden = true;
   markChosen(page.office.office, page.roundNumber, page.office.rounds);
   try {
     const mapFile = await fetchSiteFile(`maps/${page.office.office}_round_${page.roundNumber}.json`);
@@ -134,7 +162,8 @@ async function showCandidate(candidateId) {
     checkVersion(file, "arquivo do candidato");
     page.candidate = file;
     history.replaceState(null, "", `#candidato=${candidateId}`);
-    showCards(byId("cards"), { file, entry: page.candidatesById.get(candidateId), themes: page.themes });
+    const containers = { cards: byId("cards"), tabs: byId("card-tabs") };
+    showCards(containers, { file, entry: page.candidatesById.get(candidateId), themes: page.themes });
     byId("clear-candidate").hidden = false;
     const rounds = Object.keys(file.votes_by_municipality).map(Number);
     page.roundNumber = rounds.length > 0 ? Math.max(...rounds) : 1;

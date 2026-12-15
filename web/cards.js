@@ -1,11 +1,11 @@
 // The three cards of a candidate (step 13d), from candidates/<id>.json (site_data.md §5). The candidate card is
-// always shown; the other two share one place under tabs, so the column needs no long scroll.
+// always shown; the other two share one place, switched by tabs on the column's outer edge (UI round 4).
 //
 // What this file does, function by function:
-// 1. showCards: the candidate card, then the tabs and the chosen tab's card.
+// 1. showCards: the candidate card and the chosen tab's card in the column; the tabs on its outer edge.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
 //       - resultBadgeClass: the badge's colour for the result.
-//    2. cardTabs: the tab buttons; a click (or the arrow keys) shows that tab's card and hides the other.
+//    2. cardTabs: the tab buttons, stacked; a click (or the arrow keys) shows that tab's card, hides the other.
 //       - chooseTab: marks the chosen tab and shows its panel.
 //    3. demographyCard: where the votes came from (regions, top municipalities, census relations).
 //       - barRow: one row of a bar list (label, bar, value).
@@ -35,59 +35,65 @@ const TOP_SPENDING_ROWS = 5;
 const TOP_RELATIONS = 5;
 const TOP_MUNICIPALITIES_SHOWN = 5;
 
-// The tabs, in order. The chosen one is kept when another candidate is picked.
+// The tabs, in order, each label on two lines. The chosen one is kept when another candidate is picked.
 const CARD_TABS = [
-  { key: "votes", label: "De onde vieram os votos" },
-  { key: "social", label: "Instagram e anúncios" },
+  { key: "votes", lines: ["De onde vieram", "os votos"] },
+  { key: "social", lines: ["Instagram e", "anúncios"] },
 ];
 let chosenTab = CARD_TABS[0].key;
 
 // `entry`: the candidate's search.json entry (full name); `themes`: themes.json.
-export function showCards(container, { file, entry, themes }) {
+// `containers.cards`: the card column; `containers.tabs`: the strip on its outer edge, next to the map.
+export function showCards(containers, { file, entry, themes }) {
   const panels = { votes: demographyCard(file.demography), social: socialCard(file, themes) };
-  container.replaceChildren(candidateCard(file.card, entry), cardTabs(panels), ...Object.values(panels));
-  chooseTab(container, chosenTab);
+  containers.cards.replaceChildren(candidateCard(file.card, entry), ...Object.values(panels));
+  containers.tabs.replaceChildren(cardTabs(panels));
+  containers.tabs.hidden = false;
+  chooseTab(chosenTab);
 }
 
 function cardTabs(panels) {
   const tabList = document.createElement("div");
-  tabList.className = "card-tabs";
+  tabList.className = "card-tab-list";
   tabList.setAttribute("role", "tablist");
+  tabList.setAttribute("aria-orientation", "vertical");
   tabList.setAttribute("aria-label", "Informações do candidato");
-  for (const { key, label } of CARD_TABS) {
-    const tab = textElement("button", label, "card-tab");
+  for (const { key, lines } of CARD_TABS) {
+    const tab = document.createElement("button");
+    tab.className = "card-tab";
+    tab.append(...lines.map((line) => textElement("span", line, "card-tab-line")));
     tab.type = "button";
     tab.id = `card-tab-${key}`;
     tab.dataset.tab = key;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", `card-panel-${key}`);
-    tab.addEventListener("click", () => chooseTab(tabList.parentElement, key));
+    tab.addEventListener("click", () => chooseTab(key));
     tabList.append(tab);
     panels[key].id = `card-panel-${key}`;
     panels[key].setAttribute("role", "tabpanel");
     panels[key].setAttribute("aria-labelledby", tab.id);
   }
   tabList.addEventListener("keydown", (event) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (step !== undefined) {
+      event.preventDefault();
       const position = CARD_TABS.findIndex((tab) => tab.key === chosenTab);
       const next = CARD_TABS[(position + step + CARD_TABS.length) % CARD_TABS.length].key;
-      chooseTab(tabList.parentElement, next);
-      tabList.querySelector(`[data-tab="${next}"]`).focus();
+      chooseTab(next);
+      document.getElementById(`card-tab-${next}`).focus();
     }
   });
   return tabList;
 }
 
-function chooseTab(container, key) {
+function chooseTab(key) {
   chosenTab = key;
-  for (const tab of container.querySelectorAll(".card-tab")) {
-    const chosen = tab.dataset.tab === key;
+  for (const { key: tabKey } of CARD_TABS) {
+    const chosen = tabKey === key;
+    const tab = document.getElementById(`card-tab-${tabKey}`);
     tab.setAttribute("aria-selected", String(chosen));
     tab.tabIndex = chosen ? 0 : -1;
-  }
-  for (const { key: panelKey } of CARD_TABS) {
-    container.querySelector(`#card-panel-${panelKey}`).hidden = panelKey !== key;
+    document.getElementById(`card-panel-${tabKey}`).hidden = !chosen;
   }
 }
 

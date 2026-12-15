@@ -37,13 +37,20 @@
       <button id="clear-candidate" type="button" hidden>Voltar ao mapa do cargo</button>
       <div id="cards"></div>
     </aside>
+    <!-- The card tabs, on the column's outer edge (filled by cards.js when a candidate is chosen). -->
+    <nav id="card-tabs" aria-label="Informações do candidato" hidden></nav>
+    <div id="side-resizer" class="resizer resizer-vertical" aria-label="Largura da coluna de informações"
+         title="Arraste para alargar ou estreitar (duplo clique volta ao tamanho inicial)"></div>
     <section id="map-area">
       <div id="map"></div>
       <div id="map-legend"></div>
       <div id="map-details" hidden></div>
     </section>
   </main>
-  <section id="timeline" hidden>
+  <section id="timeline-area" hidden>
+  <div id="timeline-resizer" class="resizer resizer-horizontal" aria-label="Altura da linha do tempo"
+       title="Arraste para subir ou descer (duplo clique volta ao tamanho inicial)"></div>
+  <div id="timeline">
     <div id="timeline-controls">
       <label>Dia <output id="timeline-day-label"></output></label>
       <select id="timeline-ranking" aria-label="Ordenar por"></select>
@@ -57,6 +64,7 @@
     <button id="timeline-more" type="button" aria-controls="timeline-ranked" hidden></button>
     <p class="card-note">Visualizações, curtidas e comentários de cada dia são estimados a partir da contagem do dia
       da coleta. Os gastos são faixas da Meta, nunca um valor exato.</p>
+  </div>
   </section>
   <footer id="footer">
     <span id="data-dates"></span>

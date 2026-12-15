@@ -33,6 +33,7 @@ const PAGE_FILES: &[&str] = &[
     "map.js",
     "cards.js",
     "timeline.js",
+    "resizers.js",
 ];
 
 /// Libraries in `web/vendor/`. Each must match its hash in `web/vendor/SHA256SUMS`.

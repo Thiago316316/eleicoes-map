@@ -278,6 +278,18 @@
 
 ## Alteration
 
+- **14/12/2026** — Page UI/UX, round 4.
+  - New `web/resizers.js` (`makeResizer`, `applySize`, `savedSize`, `forgetSize`): drag handles
+    `#timeline-resizer` (the timeline's height, now `#timeline-area`) and `#side-resizer` (the card column's width);
+    mouse, touch, arrow keys, double click or Home back to the default; a dragged size kept in `localStorage`
+    (`docs/security_risc_to_evaluate.md` #12.7). `makeResizers` in `web/main.js`.
+  - The card tabs moved out of the column into `#card-tabs`, a strip on its outer edge next to the map, the buttons
+    stacked, each label written across on two fixed lines (`CARD_TABS` `lines`, `.card-tab-line`; `showCards` takes
+    `{ cards, tabs }`; `chooseTab` by id; arrow keys up/down). `resizeMap` skips fitting while the map's box is
+    still too small.
+  - The card column is wider by default (30% of the window, 380–560px; was 350px); the timeline starts at 40% of
+    the window's height.
+  - `build-site` `PAGE_FILES` adds `resizers.js`; the manifest test counts 23 files.
 - **14/12/2026** — Page UI/UX, round 3: the candidate card stays on top; "De onde vieram os votos" and "Instagram e
   anúncios" become two tabs under it, one shown at a time (`cardTabs`, `chooseTab`, `tabPanel`, `CARD_TABS` in
   `web/cards.js`; `role="tablist"`, arrow keys move between tabs; the chosen tab is kept for the next candidate).
