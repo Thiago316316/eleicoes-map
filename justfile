@@ -131,6 +131,11 @@ build-site: build-wasm
 serve:
     node tools/serve.mjs data/site
 
+# No fetch, no token: new data comes from the fetch and ingest recipes first. Runs the engine (steps 12–13a,
+# ~5 min), builds the WASM module and data/site/ (~2 min), then serves it (Ctrl+C stops the server).
+# Everything up from the saved data, offline, at http://127.0.0.1:8000.
+up: engine build-site serve
+
 # Tests of every crate.
 test:
     cargo test --workspace

@@ -37,6 +37,10 @@ pub struct AccountFacts {
     pub shared: bool,
 }
 
+/// Impressions as Meta gives them: the lower bound, and the upper bound; `None` for Meta's open top band
+/// (1,000,000 or more: 6,467 ads on 14/12/2026). Written as `[lower, null]`.
+pub type ImpressionRange = (u64, Option<u64>);
+
 /// An ad's dates, money (ranges) and platforms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdFacts {
@@ -45,7 +49,7 @@ pub struct AdFacts {
     pub spend_reais: Option<[u64; 2]>,
     /// The spend is Meta's estimate in reais of another currency.
     pub spend_estimated: bool,
-    pub impressions: Option<[u64; 2]>,
+    pub impressions: Option<ImpressionRange>,
     pub platforms: Vec<String>,
 }
 
@@ -191,8 +195,7 @@ fn ad_facts(political_ad: &PoliticalAd) -> AdFacts {
         spend_estimated: in_reais.is_none() && estimated.is_some(),
         impressions: political_ad
             .impressions_lower
-            .zip(political_ad.impressions_upper)
-            .map(|(lower, upper)| [lower, upper]),
+            .map(|lower| (lower, political_ad.impressions_upper)),
         platforms: political_ad
             .platforms
             .split(',')

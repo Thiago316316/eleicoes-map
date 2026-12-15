@@ -6,7 +6,7 @@
 //! 1. [`demography`]: the card, from the candidate's last round with votes; none for offices without
 //!    votes of their own.
 //!    1. [`votes_by_major_region`]: votes summed per IBGE major region.
-//!    2. [`top_municipalities`]: the 10 municipalities with most votes, and the share there.
+//!    2. [`top_municipalities`]: the 10 municipalities with most votes, their name, and the share there.
 //!    3. [`census_relations`]: per variable, the voter-weighted correlation between the candidate's
 //!       share and the variable, over every municipality of the race.
 //!       - [`race_municipalities`]: the race's municipalities (the state, or Brazil for president).
@@ -50,6 +50,9 @@ pub struct Demography {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TopMunicipality {
     pub ibge_municipality_code: u32,
+    /// From the census table; `None` for a municipality not in it (Boa Esperança do Norte, newer).
+    pub municipality_name: Option<String>,
+    pub state_abbreviation: Option<String>,
     pub votes: u64,
     pub share: f64,
 }
@@ -74,7 +77,7 @@ pub fn demography(
     })?;
     Some(Demography {
         votes_by_major_region: votes_by_major_region(votes, profiles),
-        top_municipalities: top_municipalities(row, votes, vote_totals),
+        top_municipalities: top_municipalities((row, votes), vote_totals, profiles),
         census_relations: census_relations(row, votes, vote_totals, profiles),
     })
 }
@@ -93,11 +96,11 @@ fn votes_by_major_region(
     by_region
 }
 
-/// The municipalities with most votes (ties: lower code first), with votes ÷ valid votes there.
+/// The municipalities with most votes (ties: lower code first), with their name and votes ÷ valid votes there.
 fn top_municipalities(
-    row: &Candidate,
-    votes: &CandidateVotes,
+    (row, votes): (&Candidate, &CandidateVotes),
     vote_totals: &VoteTotals,
+    profiles: &HashMap<u32, MunicipalityProfile>,
 ) -> Vec<TopMunicipality> {
     let mut ranked: Vec<(&u32, &u64)> = votes.by_municipality.iter().collect();
     ranked.sort_by_key(|(code, municipality_votes)| (Reverse(**municipality_votes), **code));
@@ -106,8 +109,11 @@ fn top_municipalities(
         .take(TOP_MUNICIPALITIES)
         .map(|(code, municipality_votes)| {
             let valid = vote_totals.office_valid_votes_in(row.office_code, row.round_number, *code);
+            let profile = profiles.get(code);
             TopMunicipality {
                 ibge_municipality_code: *code,
+                municipality_name: profile.map(|found| found.municipality_name.clone()),
+                state_abbreviation: profile.map(|found| found.state_abbreviation.clone()),
                 votes: *municipality_votes,
                 share: rounded_share(*municipality_votes, valid),
             }

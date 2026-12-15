@@ -23,7 +23,17 @@ use files::safe_fs;
 use sha2::{Digest, Sha256};
 
 /// The page's own files, in `web/`.
-const PAGE_FILES: &[&str] = &["index.html", "style.css", "map.js"];
+const PAGE_FILES: &[&str] = &[
+    "index.html",
+    "style.css",
+    "main.js",
+    "page_text.js",
+    "labels.js",
+    "search.js",
+    "map.js",
+    "cards.js",
+    "timeline.js",
+];
 
 /// Libraries in `web/vendor/`. Each must match its hash in `web/vendor/SHA256SUMS`.
 const VENDOR_FILES: &[&str] = &[

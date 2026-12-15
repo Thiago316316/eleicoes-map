@@ -4,6 +4,8 @@
 use serde::Serialize;
 use tables::engine::OwnAdLinkMethod;
 
+use crate::candidate_files::item_sources::ImpressionRange;
+
 /// One of the candidate's accounts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Account {
@@ -40,7 +42,7 @@ pub struct AdItem {
     pub delivery_stop: Option<String>,
     pub spend_reais: Option<[u64; 2]>,
     pub spend_estimated: bool,
-    pub impressions: Option<[u64; 2]>,
+    pub impressions: Option<ImpressionRange>,
     pub platforms: Vec<String>,
     pub link_method: OwnAdLinkMethod,
     pub themes: Vec<String>,
@@ -56,7 +58,7 @@ pub struct MentionItem {
     pub delivery_stop: Option<String>,
     pub spend_reais: Option<[u64; 2]>,
     pub spend_estimated: bool,
-    pub impressions: Option<[u64; 2]>,
+    pub impressions: Option<ImpressionRange>,
     pub platforms: Vec<String>,
     pub search_terms: String,
     pub by_candidate_id: Option<u64>,

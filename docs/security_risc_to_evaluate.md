@@ -55,6 +55,11 @@ don't deploy until it's fixed.
    a file on disk outlives the run; the recipes ask for tokens instead.
 7. **The site links and shows only what we rebuilt** (#11): escaped text, and links made from a
    validated handle (`https://www.instagram.com/<handle>/`), never the raw `DS_URL`.
+   **Links out of the site (14/12/2026, step 13d):** only two kinds, both opened in a new tab with
+   `noopener noreferrer` and no referrer, each with a visible warning that it leaves the site: a post's
+   `permalink` (only if it starts with `https://www.instagram.com/`), and an ad's Ad Library page
+   `https://www.facebook.com/ads/library/?id=<ad_id>`, built in `web/timeline.js` only from an id of digits.
+   Nothing from those sites is loaded by the page (the CSP still allows only our own site).
    In `web/map.js`, text from the data is set only with `textContent`, never `innerHTML`.
    `just lint-web` (part of `just ci`) fails if any page script uses a call that turns a string
    into HTML or code (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`,

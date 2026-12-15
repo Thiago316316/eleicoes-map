@@ -99,7 +99,7 @@ pub fn read_spending_totals(root: &Path, year: u16, own: &[CandidateOwnAd]) -> R
     Ok(totals)
 }
 
-/// Ad id → its candidate, spend and impressions, for the own ads that have both ranges.
+/// Ad id → its candidate, spend and impressions, for the own ads that have a spend range.
 fn read_own_ad_money(root: &Path, year: u16, own: &[CandidateOwnAd]) -> Result<HashMap<u64, OwnAdMoney>> {
     let owners: HashMap<u64, u64> = own
         .iter()
@@ -119,7 +119,10 @@ fn read_own_ad_money(root: &Path, year: u16, own: &[CandidateOwnAd]) -> Result<H
     Ok(money)
 }
 
-/// The ad's spend (in reais, or Meta's estimate in reais) and impressions; none without both ranges.
+/// The ad's spend (in reais, or Meta's estimate in reais) and impressions; none without a spend range.
+/// Meta's open top band of impressions (1,000,000 or more, no upper bound) weighs its lower bound twice;
+/// an ad without impressions weighs nothing in the audience. Before 14/12/2026 both left the ad out of every
+/// sum: Lula's spend was R$ 7.5–10.8 mi instead of R$ 14.4–19.2 mi.
 fn own_ad_money(political_ad: &PoliticalAd, candidate_id: u64) -> Option<OwnAdMoney> {
     let lower = political_ad
         .spend_lower_reais
@@ -127,7 +130,11 @@ fn own_ad_money(political_ad: &PoliticalAd, candidate_id: u64) -> Option<OwnAdMo
     let upper = political_ad
         .spend_upper_reais
         .or(political_ad.spend_upper_reais_estimated)?;
-    let impressions = [political_ad.impressions_lower?, political_ad.impressions_upper?];
+    let impressions_lower = political_ad.impressions_lower.unwrap_or(0);
+    let impressions = [
+        impressions_lower,
+        political_ad.impressions_upper.unwrap_or(impressions_lower),
+    ];
     Some(OwnAdMoney {
         candidate_id,
         spend: [lower, upper],

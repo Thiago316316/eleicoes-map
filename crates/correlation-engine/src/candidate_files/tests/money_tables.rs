@@ -17,7 +17,7 @@ use tables::tse::CampaignExpense;
 
 use super::*;
 
-/// Ads 11 (R$ 100–199, 1,000–1,999 impressions) and 12 (R$ 1,000–1,499, 10,000–14,999), with their
+/// Ads 11 (R$ 100–199, 1,000–1,999 impressions) and 12 (R$ 1,000–1,499, 1,000,000 or more), with their
 /// delivery and audience; Lula's boosting expenses (R$ 5,000 and R$ 2,500) and another expense.
 pub(super) fn write_money_tables(root: &Path) {
     write_rows(root, YEAR, &lula_ads());
@@ -54,11 +54,12 @@ pub(super) fn workers_theme_of_ad_11() -> ItemElement {
     }
 }
 
-/// Ad 11 (R$ 100–199, 1,000–1,999 impressions) and ad 12 (R$ 1,000–1,499, 10,000–14,999).
+/// Ad 11 (R$ 100–199, 1,000–1,999 impressions) and ad 12 (R$ 1,000–1,499, Meta's open top band: 1,000,000
+/// or more, no upper bound).
 fn lula_ads() -> [tables::meta::PoliticalAd; 2] {
     let mut bigger = crate::tests::political_ad(12, 10, None);
     (bigger.spend_lower_reais, bigger.spend_upper_reais) = (Some(1000), Some(1499));
-    (bigger.impressions_lower, bigger.impressions_upper) = (Some(10_000), Some(14_999));
+    (bigger.impressions_lower, bigger.impressions_upper) = (Some(1_000_000), None);
     [crate::tests::political_ad(11, 10, None), bigger]
 }
 
@@ -124,15 +125,24 @@ fn spending_sums_the_own_ads_ranges_by_state_theme_and_audience() {
     let temporary_folder = example_folder();
     let root = temporary_folder.path().canonicalize().unwrap();
     write_example_files(&root);
-    // Audience: female (0.6 × 1,000 + 0.2 × 10,000) ÷ 11,000 by the lowest impressions, 4,199.2 ÷ 16,998 by
-    // the highest.
+    // Ad 12 is in Meta's open top band: its spend counts, and its audience weighs 1,000,000 both times.
+    // Audience: female (0.6 × 1,000 + 0.2 × 1,000,000) ÷ 1,001,000 by the lowest impressions,
+    // (0.6 × 1,999 + 0.2 × 1,000,000) ÷ 1,001,999 by the highest.
     let expected = json!({
         "meta_reais": [1100, 1698],
         "meta_reais_by_state": { "RJ": [25, 50], "SP": [1075, 1648] },
         "meta_reais_by_theme": { "workers": [100, 199] },
         "tse_boosting_cents": 750_000,
-        "meta_audience": { "female_25-34": [0.2364, 0.247], "male_25-34": [0.753, 0.7636] }
+        "meta_audience": { "female_25-34": [0.2004, 0.2008], "male_25-34": [0.7992, 0.7996] }
     });
-    assert_eq!(written_file(&root, LULA)["spending"], expected);
+    let lula_file = written_file(&root, LULA);
+    assert_eq!(lula_file["spending"], expected);
+    let ad_12 = lula_file["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ad_id"] == "12")
+        .unwrap();
+    assert_eq!(ad_12["impressions"], json!([1_000_000, null]));
     assert_eq!(written_file(&root, FLAVIO)["spending"], Value::Null);
 }

@@ -150,7 +150,8 @@ the next 3.8 MB.
   },
   "demography": {
     "votes_by_major_region": { "Nordeste": 21000345 },
-    "top_municipalities": [ { "ibge_municipality_code": 3550308, "votes": 3200450, "share": 0.52 } ],
+    "top_municipalities": [ { "ibge_municipality_code": 3550308, "municipality_name": "São Paulo",
+                              "state_abbreviation": "SP", "votes": 3200450, "share": 0.52 } ],
     "census_relations": [
       { "variable": "evangelical_share", "correlation": -0.41, "municipalities": 5570 }
     ]
@@ -221,7 +222,7 @@ them).
 | Field | Kind | Notes |
 |---|---|---|
 | `votes_by_major_region` | exact | votes summed per IBGE major region (the last round with votes; votes abroad are left out) |
-| `top_municipalities` | exact / derived | the 10 municipalities with most votes; `share` = votes ÷ valid votes there |
+| `top_municipalities` | exact / derived | the 10 municipalities with most votes; `share` = votes ÷ valid votes there; `municipality_name` and `state_abbreviation` from the census (added 14/12/2026, step 13d: the page can't count on the map tiles for names), `null` for a municipality not in it |
 | `census_relations` | derived | per variable (below): the correlation between the candidate's vote share and the variable, weighted by voters, over every municipality of the candidate's race (`municipalities`; a municipality without votes for them counts as 0%). Left out (empty list) when the race has fewer than **30 municipalities** (decided 2026-12-10: DF 1, RR 15, AP 16 and AC 22 are left out) |
 
 Variables (decided 2026-12-10: all of them), per municipality: from the census (`census_municipalities`), the
@@ -248,7 +249,7 @@ The 25 keys of `variable`: `catholic_share`, `evangelical_share`, `spiritist_sha
 | `meta_reais_by_state` | range, derived | each ad's range × its `impression_share` in the state, summed, rounded to whole reais; delivery to no known state is left out |
 | `meta_reais_by_theme` | range, derived | the range of the ads having the theme, summed (an ad with two themes counts in both: the shares don't add up to the total) |
 | `tse_boosting_cents` | exact | contracted "impulsionamento" expenses (category 20420000) declared to the TSE; `null` when none |
-| `meta_audience` | range, derived | who saw the candidate's own ads, per `<gender>_<age band>` (Meta's `ad_demographics`): the share of the views, as `[lower, upper]`. Computed twice, weighting each ad's share by its lowest impressions, then by its highest; the two results, smaller first (decided 2026-12-10). `null` with no ads. Mentions never count |
+| `meta_audience` | range, derived | who saw the candidate's own ads, per `<gender>_<age band>` (Meta's `ad_demographics`): the share of the views, as `[lower, upper]`. Computed twice, weighting each ad's share by its lowest impressions, then by its highest (Meta's open top band, 1,000,000 or more, weighs its lower bound both times); the two results, smaller first (decided 2026-12-10). `null` with no ads. Mentions never count |
 
 ### `accounts`
 
@@ -289,7 +290,7 @@ page; never ads of shared pages, never name-search mentions).
 | Field | Kind | Notes |
 |---|---|---|
 | `delivery_stop` | exact | `null` while running; the page then uses the fetch day |
-| `spend_reais`, `impressions` | range | as Meta gives them; for other currencies, Meta's estimate in reais, with `spend_estimated` `true` (added 11/12/2026) |
+| `spend_reais`, `impressions` | range | as Meta gives them; for other currencies, Meta's estimate in reais, with `spend_estimated` `true` (added 11/12/2026); `impressions` is `[lower, null]` in Meta's open top band (1,000,000 or more: 6,467 ads; fixed 14/12/2026, those ads were left out of `spending` before); `null` when Meta gives none |
 | `link_method` | exact | how the ad was tied to the candidate: the `meta/ads` values (`campaign_cnpj`, `candidate_name`, `candidate_name_ignoring_spaces`, `candidate_name_and_office`), or `own_page` (new, step 12b) |
 | `themes`, `terms`, `text` | | as for posts (ad texts: each distinct body, title and description once, joined by a blank line) |
 
@@ -307,7 +308,7 @@ isn't one of their own ads: for or against them, by anyone. Never counted in `sp
 Dropped: hits where the name only appears inside another candidate's name (`CADU DE LULA` in `LULA`, step 12b).
 
 **Only the most seen** (decided 14/12/2026): the site's copy keeps the 500 mentions with the most impressions
-(upper bound, then lower bound), then the most spend (upper bound), then by `ad_id`; the whole file keeps them all.
+(upper bound, then lower bound; Meta's open top band first), then the most spend (upper bound), then by `ad_id`; the whole file keeps them all.
 
 ### `mentions_by_day` (added 14/12/2026, site copy only)
 
@@ -371,8 +372,9 @@ when the themes file has none. Step 13a writes `data/processed/engine/site/theme
 2. ~~`census_relations`~~: decided 2026-12-10, all variables, weighted by voters, minimum 30 municipalities (§5).
 3. ~~Ad audiences~~: decided 2026-12-10, `spending.meta_audience`, weighted by the lowest and highest impressions (§5).
 4. ~~Mentions~~: decided 2026-12-10, an item kind of their own (§5).
-5. **An Ad Library link per ad** (`https://www.facebook.com/ads/library/?id=<ad_id>`, built from the numeric id):
-   useful, but a link to a third-party page; to decide with step 13d.
+5. ~~An Ad Library link per ad~~: decided 14/12/2026, yes: `https://www.facebook.com/ads/library/?id=<ad_id>`,
+   built by the page from the numeric id only (no field in the file), opened in a new tab with a warning that it
+   leaves the site (security #12.7). Shown for own ads in the timeline.
 6. ~~The largest files~~: decided 14/12/2026, the 500 most seen mentions, and every mention counted per day
    (`mentions_by_day`, §5). Lula's whole file was 79 MB, nearly all of it 143,819 mentions.
 

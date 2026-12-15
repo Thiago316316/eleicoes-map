@@ -1,4 +1,4 @@
-//! What the demography card compares votes with, per IBGE municipality: its state, major region,
+//! What the demography card compares votes with, per IBGE municipality: its name, state, major region,
 //! registered voters, and 25 variables from the 2022 census and the 2026 electorate profile.
 //!
 //! # What this file does, function by function
@@ -64,6 +64,7 @@ const SCHOOLING_LEVELS: usize = 8;
 #[derive(Debug, Clone, PartialEq)]
 pub struct MunicipalityProfile {
     pub ibge_municipality_code: u32,
+    pub municipality_name: String,
     pub state_abbreviation: String,
     pub major_region: String,
     pub voters: u64,
@@ -98,6 +99,7 @@ pub fn read_municipality_profiles(
             variables[10..].copy_from_slice(&electorate_variables(&counts));
             let profile = MunicipalityProfile {
                 ibge_municipality_code: code,
+                municipality_name: municipality.municipality_name.clone(),
                 state_abbreviation: municipality.state_abbreviation.clone(),
                 major_region: regions.get(&code).cloned().unwrap_or_default(),
                 voters: counts.voters,

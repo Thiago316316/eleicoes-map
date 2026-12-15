@@ -1,76 +1,100 @@
-// The first map (step 8b): every municipality coloured by the share of the
-// most voted candidate in the 2026 presidential 2nd round.
+// The map in the center (step 13d): with no candidate, who was most voted in each municipality for
+// the office of the filter; with a candidate, their share of the valid votes in each municipality.
 //
-// Two files, joined here in the browser on `ibge_municipality_code`:
-// - tiles/municipalities_2025.pmtiles: the shapes (built by ingest-ibge);
-// - results/president_2026_round_2.json: the votes (built by build-site).
+// The shapes come from tiles/municipalities_2025.pmtiles (ingest-ibge); the votes from maps/*.json and
+// candidates/*.json (site_data.md §4, §5), joined here on `ibge_municipality_code` (`promoteId`).
 //
-// Rule #12: text from the data is only ever set with `textContent`, never as
-// HTML, so a name can't inject markup.
+// What this file does, function by function:
+// 1. createMap: the map, its two fill layers and the hover box; resolves once loaded.
+//    - mapStyle: the sources and layers.
+//    - watchHover: the hover outline and the details box.
+// 2. showOfficeMap: colours each municipality by the party of its most voted candidate.
+//    - partySlots: the 3 parties with most municipalities get a colour; the others are grey.
+//    - showOfficeLegend / officeDetails: the legend, and the details of one municipality.
+// 3. showCandidateMap: colours each municipality by the candidate's share there.
+//    - shareScale: the share at the dark end (the 95th percentile, so one town doesn't wash out the rest).
+//    - showCandidateLegend / candidateDetails: the legend, and the details of one municipality.
+// 4. clearVotes: removes the previous view's colours.
+// 5. resizeMap: fits the map to its box again, on Brazil or on the candidate's state.
+//    - stateBounds: the box around a state's municipalities, from the loaded tiles.
+//      - extendBounds: grows a box by every point of a geometry.
+//
+// Colours (the dataviz rules): a choropleth keeps at most 3 categorical hues apart for colour-blind
+// readers, so the office view colours the 3 parties with most municipalities and folds the rest into
+// "Outros"; the candidate view is one hue, light to dark. Rule #12: texts only with textContent.
 
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
+import { formatNumber, formatShare, ownValue, textElement } from "./page_text.js";
 
 const TILES_URL = new URL("tiles/municipalities_2025.pmtiles", document.baseURI).href;
-const RESULTS_URL = "results/president_2026_round_2.json";
 const LAYER = "municipalities"; // the tippecanoe layer name (ingest-ibge/src/tiles.rs)
+const SOURCE = { source: "municipalities", sourceLayer: LAYER };
+const PARTY_COLOURS = ["#257de0", "#f47230", "#00b894"];
+const OTHER_PARTIES_COLOUR = "#a9a9a3";
+const NO_DATA_COLOUR = "#e4e4df";
+const SHARE_RAMP = ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+const DEPUTY_NAMES_SHOWN = 5;
+const BRAZIL_BOUNDS = [
+  [-74, -34],
+  [-34.7, 5.3],
+];
+// Room for the legend, at the top left.
+const FIT_PADDING = { top: 20, bottom: 20, left: 270, right: 20 };
 
-// First candidate (most voted) red, second blue; white = 50/50.
-const FIRST_COLOUR = "#b2182b";
-const SECOND_COLOUR = "#2166ac";
-const NO_DATA_COLOUR = "#d0d0cc";
+let map = null;
+let currentView = null;
+let legendElement = null;
+let detailsElement = null;
+let fittedState = "BR";
 
-const numberFormat = new Intl.NumberFormat("pt-BR");
-const percentFormat = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+export function createMap({ container, legend, details }) {
+  legendElement = legend;
+  detailsElement = details;
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  map = new maplibregl.Map({
+    container,
+    center: [-53, -15],
+    zoom: 3.4,
+    minZoom: 2,
+    maxBounds: [
+      [-100, -45],
+      [-10, 15],
+    ],
+    attributionControl: { customAttribution: "Votos: TSE · Malha municipal: IBGE" },
+    style: mapStyle(),
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  return new Promise((resolve) => {
+    map.on("load", () => {
+      watchHover();
+      resolve();
+    });
+  });
+}
 
-// `pmtiles` is the global defined by vendor/pmtiles.js. The protocol lets
-// MapLibre read tiles from one .pmtiles file with HTTP Range requests.
-const protocol = new pmtiles.Protocol();
-maplibregl.addProtocol("pmtiles", protocol.tile);
-
-const map = new maplibregl.Map({
-  container: "map",
-  center: [-53, -15],
-  zoom: 3.4,
-  minZoom: 2,
-  maxBounds: [
-    [-100, -45],
-    [-10, 15],
-  ],
-  attributionControl: { customAttribution: "Votos: TSE · Malha municipal: IBGE" },
-  style: {
+function mapStyle() {
+  const fillLayer = (id, visibility) => ({
+    id,
+    type: "fill",
+    source: "municipalities",
+    "source-layer": LAYER,
+    layout: { visibility },
+    paint: { "fill-color": NO_DATA_COLOUR },
+  });
+  return {
     version: 8,
     sources: {
       municipalities: {
         type: "vector",
         url: `pmtiles://${TILES_URL}`,
-        // Use the IBGE code as each feature's id, so we can attach the votes
-        // to it with setFeatureState.
         promoteId: { [LAYER]: "ibge_municipality_code" },
       },
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#898989" } },
-      {
-        id: "municipalities-fill",
-        type: "fill",
-        source: "municipalities",
-        "source-layer": LAYER,
-        paint: {
-          "fill-color": [
-            "case",
-            ["boolean", ["feature-state", "has_result"], false],
-            [
-              "interpolate",
-              ["linear"],
-              ["feature-state", "first_share"],
-              0.2, SECOND_COLOUR,
-              0.5, "#f7f7f7",
-              0.8, FIRST_COLOUR,
-            ],
-            NO_DATA_COLOUR,
-          ],
-        },
-      },
+      { id: "background", type: "background", paint: { "background-color": "#f4f4f1" } },
+      fillLayer("office-fill", "visible"),
+      fillLayer("candidate-fill", "none"),
       {
         id: "municipalities-border",
         type: "line",
@@ -78,7 +102,6 @@ const map = new maplibregl.Map({
         "source-layer": LAYER,
         paint: {
           "line-color": "#ffffff",
-          // Borders only once zoomed in; at country level they would hide the colours.
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0, 6, 0.3, 10, 1],
         },
       },
@@ -93,108 +116,215 @@ const map = new maplibregl.Map({
         },
       },
     ],
-  },
-});
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  };
+}
 
-map.on("load", async () => {
-  const response = await fetch(RESULTS_URL);
-  if (!response.ok) {
-    showMessage(`Não foi possível carregar os resultados (${response.status}).`);
-    return;
-  }
-  const results = await response.json();
-  showLegend(results.candidates);
-
-  for (const [code, votes] of Object.entries(results.votes_by_municipality)) {
-    const total = votes.reduce((sum, count) => sum + count, 0);
-    map.setFeatureState(
-      { source: "municipalities", sourceLayer: LAYER, id: Number(code) },
-      { has_result: total > 0, first_share: total > 0 ? votes[0] / total : 0 },
-    );
-  }
-  watchHover(results);
-});
-
-function watchHover(results) {
+function watchHover() {
   let hoveredCode = null;
   const setHover = (code, hover) => {
     if (code !== null) {
-      map.setFeatureState({ source: "municipalities", sourceLayer: LAYER, id: code }, { hover });
+      map.setFeatureState({ ...SOURCE, id: code }, { hover });
     }
   };
-
-  map.on("mousemove", "municipalities-fill", (event) => {
+  const showDetails = (event) => {
     const feature = event.features[0];
     if (feature.id !== hoveredCode) {
       setHover(hoveredCode, false);
       hoveredCode = feature.id;
       setHover(hoveredCode, true);
-      showDetails(feature.properties, results);
+      detailsElement.replaceChildren(...(currentView?.details(feature.properties) ?? []));
+      detailsElement.hidden = false;
     }
     map.getCanvas().style.cursor = "pointer";
-  });
-  map.on("mouseleave", "municipalities-fill", () => {
-    setHover(hoveredCode, false);
-    hoveredCode = null;
-    map.getCanvas().style.cursor = "";
-  });
+  };
+  for (const layer of ["office-fill", "candidate-fill"]) {
+    map.on("mousemove", layer, showDetails);
+    map.on("mouseleave", layer, () => {
+      setHover(hoveredCode, false);
+      hoveredCode = null;
+      detailsElement.hidden = true;
+      map.getCanvas().style.cursor = "";
+    });
+  }
 }
 
-function showLegend(candidates) {
-  const legend = document.getElementById("legend");
+// `mapFile`: maps/<office>_round_<n>.json; `candidatesById`: search.json's entries by id.
+export function showOfficeMap(mapFile, officeLabel, candidatesById) {
+  clearVotes();
+  const partyOf = (candidateId) => candidatesById.get(candidateId)?.party_abbreviation ?? "?";
+  const slots = partySlots(mapFile, partyOf);
+  for (const [code, municipality] of Object.entries(mapFile.municipalities)) {
+    const slot = slots.colourSlot.get(partyOf(municipality.most_voted)) ?? -1;
+    map.setFeatureState({ ...SOURCE, id: Number(code) }, { has_result: true, slot });
+  }
+  const colours = PARTY_COLOURS.flatMap((colour, slot) => [slot, colour]);
+  map.setPaintProperty("office-fill", "fill-color", [
+    "case",
+    ["boolean", ["feature-state", "has_result"], false],
+    ["match", ["to-number", ["feature-state", "slot"], -1], ...colours, OTHER_PARTIES_COLOUR],
+    NO_DATA_COLOUR,
+  ]);
+  showLayer("office-fill");
+  showOfficeLegend(officeLabel, mapFile.round_number, slots);
+  fittedState = "BR";
+  currentView = { details: (properties) => officeDetails(properties, mapFile, candidatesById, partyOf) };
+}
+
+function partySlots(mapFile, partyOf) {
+  const municipalitiesByParty = new Map();
+  for (const municipality of Object.values(mapFile.municipalities)) {
+    const party = partyOf(municipality.most_voted);
+    municipalitiesByParty.set(party, (municipalitiesByParty.get(party) ?? 0) + 1);
+  }
+  const ranked = [...municipalitiesByParty].sort((first, second) => second[1] - first[1]);
+  const coloured = ranked.slice(0, PARTY_COLOURS.length);
+  const others = ranked.slice(PARTY_COLOURS.length).reduce((sum, [, count]) => sum + count, 0);
+  return { coloured, others, colourSlot: new Map(coloured.map(([party], slot) => [party, slot])) };
+}
+
+function showOfficeLegend(officeLabel, roundNumber, slots) {
+  const rows = slots.coloured.map(([party, count], slot) => legendRow(PARTY_COLOURS[slot], party, count));
+  if (slots.others > 0) {
+    rows.push(legendRow(OTHER_PARTIES_COLOUR, "Outros partidos", slots.others));
+  }
+  legendElement.replaceChildren(
+    textElement("p", `${officeLabel}, ${roundNumber}º turno`, "legend-title"),
+    textElement("p", "Partido do mais votado em cada município", "legend-subtitle"),
+    ...rows,
+  );
+}
+
+function legendRow(colour, label, municipalities) {
+  const row = document.createElement("div");
+  row.className = "legend-row";
+  const swatch = document.createElement("span");
+  swatch.className = "swatch";
+  swatch.style.background = colour;
+  row.append(swatch, textElement("span", label), textElement("span", `${formatNumber(municipalities)} mun.`));
+  return row;
+}
+
+function officeDetails(properties, mapFile, candidatesById, partyOf) {
+  const lines = [textElement("p", `${properties.municipality_name} (${properties.state_abbreviation})`, "details-title")];
+  const municipality = ownValue(mapFile.municipalities, String(properties.ibge_municipality_code));
+  if (municipality === undefined) {
+    return [...lines, textElement("p", "Sem resultado.")];
+  }
+  const winner = candidatesById.get(municipality.most_voted);
+  const share = municipality.most_voted_votes / municipality.valid_votes;
+  lines.push(
+    textElement("p", `Mais votado: ${winner?.ballot_name ?? "?"} (${partyOf(municipality.most_voted)})`),
+    textElement("p", `${formatNumber(municipality.most_voted_votes)} votos · ${formatShare(share)} dos válidos`),
+  );
+  const state = ownValue(mapFile.states, properties.state_abbreviation) ?? ownValue(mapFile.states, "BR");
+  if (state !== undefined && state.elected.length > 0) {
+    const names = state.elected.slice(0, DEPUTY_NAMES_SHOWN).map((id) => candidatesById.get(id)?.ballot_name ?? "?");
+    const more = state.elected.length - names.length;
+    const moreText = more > 0 ? ` e mais ${more}` : "";
+    lines.push(textElement("p", `Eleitos: ${names.join(", ")}${moreText}`, "details-muted"));
+  }
+  return lines;
+}
+
+// `file`: candidates/<id>.json; `roundKey`: "1" or "2".
+export function showCandidateMap(file, roundKey) {
+  clearVotes();
+  const votes = ownValue(file.votes_by_municipality, roundKey) ?? {};
+  const shares = Object.entries(votes).map(([code, [candidateVotes, validVotes]]) => {
+    const share = validVotes > 0 ? candidateVotes / validVotes : 0;
+    map.setFeatureState({ ...SOURCE, id: Number(code) }, { has_result: true, share });
+    return share;
+  });
+  const darkEnd = shareScale(shares);
+  const state = file.card.state_abbreviation;
+  const inRace = state === "BR" ? true : ["==", ["get", "state_abbreviation"], state];
+  const steps = SHARE_RAMP.flatMap((colour, step) => [(darkEnd * step) / (SHARE_RAMP.length - 1), colour]);
+  map.setPaintProperty("candidate-fill", "fill-color", [
+    "case",
+    ["boolean", ["feature-state", "has_result"], false],
+    ["interpolate", ["linear"], ["to-number", ["feature-state", "share"], 0], ...steps],
+    ["case", inRace, SHARE_RAMP[0], NO_DATA_COLOUR],
+  ]);
+  showLayer("candidate-fill");
+  showCandidateLegend(file.card.ballot_name, roundKey, darkEnd, shares.length);
+  fittedState = state;
+  currentView = { details: (properties) => candidateDetails(properties, votes) };
+}
+
+function shareScale(shares) {
+  if (shares.length === 0) {
+    return 1;
+  }
+  const sorted = [...shares].sort((first, second) => first - second);
+  const percentile = sorted[Math.floor((sorted.length - 1) * 0.95)];
+  return Math.max(percentile, 0.01);
+}
+
+function showCandidateLegend(ballotName, roundKey, darkEnd, municipalities) {
   const bar = document.createElement("div");
   bar.className = "legend-bar";
-  bar.style.background = `linear-gradient(to right, ${SECOND_COLOUR}, #f7f7f7, ${FIRST_COLOUR})`;
-  // Names above the bar, shares below: blue end = 80%+ for the second
-  // candidate, white = 50/50, red end = 80%+ for the first.
-  const names = document.createElement("div");
-  names.className = "legend-labels legend-names";
-  names.append(textElement("span", candidates[1].ballot_name), textElement("span", candidates[0].ballot_name));
-  const shares = document.createElement("div");
-  shares.className = "legend-labels";
-  shares.append(textElement("span", "80%+"), textElement("span", "50%"), textElement("span", "80%+"));
-  legend.replaceChildren(names, bar, shares);
+  bar.style.background = `linear-gradient(to right, ${SHARE_RAMP.join(", ")})`;
+  const labels = document.createElement("div");
+  labels.className = "legend-labels";
+  labels.append(textElement("span", "0%"), textElement("span", `${formatShare(darkEnd)} ou mais`));
+  const subtitle =
+    municipalities === 0 ? "Sem votos próprios neste turno" : "Parte dos votos válidos em cada município";
+  legendElement.replaceChildren(
+    textElement("p", `${ballotName}, ${roundKey}º turno`, "legend-title"),
+    textElement("p", subtitle, "legend-subtitle"),
+    bar,
+    labels,
+  );
 }
 
-function showDetails(properties, results) {
-  const details = document.getElementById("details");
-  const title = textElement(
-    "p",
-    `${properties.municipality_name} (${properties.state_abbreviation})`,
-  );
-  title.className = "municipality-name";
-  // Object.hasOwn: only the JSON's own keys count. A plain `[code]` lookup with a
-  // key like "__proto__" would return the built-in prototype instead of undefined.
-  const votesByMunicipality = results.votes_by_municipality;
-  const code = String(properties.ibge_municipality_code);
-  const votes = Object.hasOwn(votesByMunicipality, code) ? votesByMunicipality[code] : undefined;
-  if (votes === undefined) {
-    details.replaceChildren(title, textElement("p", "Sem resultado."));
+function candidateDetails(properties, votes) {
+  const title = textElement("p", `${properties.municipality_name} (${properties.state_abbreviation})`, "details-title");
+  const municipality = ownValue(votes, String(properties.ibge_municipality_code));
+  if (municipality === undefined) {
+    return [title, textElement("p", "Nenhum voto aqui.")];
+  }
+  const [candidateVotes, validVotes] = municipality;
+  const share = validVotes > 0 ? candidateVotes / validVotes : 0;
+  return [title, textElement("p", `${formatNumber(candidateVotes)} votos · ${formatShare(share)} dos válidos`)];
+}
+
+function showLayer(visibleLayer) {
+  for (const layer of ["office-fill", "candidate-fill"]) {
+    map.setLayoutProperty(layer, "visibility", layer === visibleLayer ? "visible" : "none");
+  }
+}
+
+function clearVotes() {
+  map.removeFeatureState(SOURCE);
+}
+
+export function resizeMap() {
+  if (map === null) {
     return;
   }
-  const total = votes.reduce((sum, count) => sum + count, 0);
-  const rows = results.candidates.map((candidate, position) => {
-    const row = document.createElement("div");
-    row.className = "candidate-row";
-    const name = document.createElement("span");
-    const swatch = document.createElement("span");
-    swatch.className = "swatch";
-    swatch.style.background = position === 0 ? FIRST_COLOUR : SECOND_COLOUR;
-    name.append(swatch, document.createTextNode(`${candidate.ballot_name} (${candidate.party_abbreviation})`));
-    const share = total > 0 ? votes[position] / total : 0;
-    row.append(name, textElement("span", `${percentFormat.format(share)} · ${numberFormat.format(votes[position])}`));
-    return row;
+  map.resize();
+  const bounds = fittedState === "BR" ? null : stateBounds(fittedState);
+  map.fitBounds(bounds ?? BRAZIL_BOUNDS, { padding: FIT_PADDING, animate: false });
+}
+
+function stateBounds(state) {
+  const features = map.querySourceFeatures("municipalities", {
+    sourceLayer: LAYER,
+    filter: ["==", ["get", "state_abbreviation"], state],
   });
-  details.replaceChildren(title, ...rows);
+  const bounds = new maplibregl.LngLatBounds();
+  for (const feature of features) {
+    extendBounds(bounds, feature.geometry.coordinates);
+  }
+  return bounds.isEmpty() ? null : bounds;
 }
 
-function showMessage(message) {
-  document.getElementById("details").replaceChildren(textElement("p", message));
-}
-
-function textElement(tag, text) {
-  const element = document.createElement(tag);
-  element.textContent = text;
-  return element;
+function extendBounds(bounds, coordinates) {
+  if (typeof coordinates[0] === "number") {
+    bounds.extend(coordinates);
+    return;
+  }
+  for (const inner of coordinates) {
+    extendBounds(bounds, inner);
+  }
 }

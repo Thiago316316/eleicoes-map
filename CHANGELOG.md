@@ -41,6 +41,30 @@
 
 ## Implementation
 
+- **14/12/2026** — The page (step 13d), replacing the step-8 page.
+  - `web/index.html`: top bar (office filter `#office-filter`, round filter `#round-filter`), side column (search box,
+    cards), map, timeline `#timeline`, footer with `settings.json` `data_dates`.
+  - `web/main.js` (`start`, `showDataDates`, `buildOfficeFilter`, `showOffice`, `markChosen`, `showCandidate`,
+    `candidateIdFromLink`, `showError`); the address keeps the candidate (`#candidato=<id>`).
+  - `web/page_text.js` (`textElement`, `fetchSiteFile`, `fetchSiteText`, `checkVersion`, `ownValue`, number, range
+    and day formats, `dayRange`); `web/labels.js` (Portuguese labels of offices, results, formats, rankings, the 25
+    census variables, platforms; `audienceLabel`).
+  - `web/search.js` (`createSearchBox`, `showMatches`, `matchingCandidates`, `compareMatches`, `resultButton`,
+    `foldName`, `foldLetter`): `foldName` folds like `tables::name_text::normalize`.
+  - `web/map.js` rewritten (`createMap`, `mapStyle`, `watchHover`, `showOfficeMap`, `partySlots`,
+    `showOfficeLegend`, `officeDetails`, `showCandidateMap`, `shareScale`, `showCandidateLegend`,
+    `candidateDetails`, `clearVotes`, `resizeMap`, `stateBounds`, `extendBounds`): office view by the party of the
+    most voted (3 colours + "Outros"), candidate view by vote share.
+  - `web/cards.js` (`showCards`, `candidateCard`, `demographyCard`, `barRow`, `relationSentence`, `socialCard`,
+    `topRanges`, `accountLine`): candidate, demography and Instagram/ads cards.
+  - `web/timeline.js` (`showTimeline`, `loadEngine`, `fillSelect`, `presentThemes`, `presentFormats`, `drawTrack`,
+    `drawDay`, `drawSums`, `rankedEntry`, `postLines`, `adLines`, `hideTimeline`): the day slider, ranking, theme
+    and format filters, the sums and the 10 first items from `CandidateTimeline::day_view`; `externalLink`: each
+    post links to Instagram and each own ad to its Ad Library page (`https://www.facebook.com/ads/library/?id=`,
+    digits only), in a new tab, with a warning under the link that it leaves the site
+    (`docs/security_risc_to_evaluate.md` #12.7, `docs/site_data.md` §8 point 5 decided).
+  - `just up`: `just engine`, `just build-site`, then `just serve` (offline, from the saved data).
+  - `build-site` `PAGE_FILES` lists the 7 page files; the manifest test counts 22 files.
 - **14/12/2026** — The WASM module (step 13c).
   - New crate `site-engine` (lib, `cdylib` + `rlib`): `Timeline::from_json` (`check_version`),
     `Timeline::day_view_json`, `Timeline::day_view`, `Timeline::post_counts_at`, `Timeline::day_sums`,
@@ -254,6 +278,17 @@
 
 ## Alteration
 
+- **14/12/2026** — Engine fixes found while building the page (step 13d); `just engine` must run again.
+  - `item_texts::read_post_texts` reads each post once (`keep_the_row_with_a_caption`): posts fetched in round 1
+    and round 2 had every term and theme twice in `engine/item_elements` (posts: 726,778 rows, 609,754 distinct).
+  - Meta's open top band of impressions (1,000,000 or more, no upper bound; 6,467 ads): new type
+    `item_sources::ImpressionRange`, written `[lower, null]`; `spending::own_ad_money` counts those ads (and ads
+    without impressions) instead of leaving them out (Lula's `meta_reais`: [7,506,900, 10,822,434] →
+    [14,433,900, 19,183,636]); `site_copy::seen_rank` ranks them above every closed range. `site-engine`
+    `AdDelivery::impressions` reads the open band.
+  - `demography::top_municipalities` adds `municipality_name` and `state_abbreviation` (`MunicipalityProfile`
+    `municipality_name`).
+  - `docs/site_data.md` §5: those fields; `spend_reais` and `impressions` can be `null`.
 - **14/12/2026** — `just lint` also runs clippy for `wasm32-unknown-unknown`; `just lint-web` builds the module
   and checks its glue; `clippy.toml` `allow-invalid` on `std::os::unix::fs::symlink` (absent on `wasm32`);
   `tools/coverage_exceptions.txt` allows the WASM bindings. `build_site` takes the WASM folder.

@@ -35,7 +35,8 @@ pub struct AdDelivery {
     pub delivery_start: String,
     pub delivery_stop: Option<String>,
     pub spend_reais: Option<[u64; 2]>,
-    pub impressions: Option<[u64; 2]>,
+    /// `[lower, null]` for Meta's open top band (1,000,000 or more).
+    pub impressions: Option<(u64, Option<u64>)>,
     pub themes: Vec<String>,
 }
 

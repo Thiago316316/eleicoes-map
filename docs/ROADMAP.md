@@ -276,11 +276,24 @@ Consequences for the model:
     dates: TSE 2026-12-10, newest ad 2026-11-25, Instagram 2026-12-12). On Lula's real file (9.7 MB), in Node:
     read in 80 ms, each day's answer in 2–9 ms. `build-site` copies the module by name; `just lint-web` checks the
     glue; `just lint` runs clippy for `wasm32` too.
-  - [ ] 13d. **The page (JS shell):** office filter; the map in the center (no candidate: the office's winners;
+  - [x] 13d. **The page (JS shell):** office filter; the map in the center (no candidate: the office's winners;
     deputies: the elected per state; a candidate: their votes); the search box at the upper middle left; the three
-    cards; the timeline at the bottom with its movable day and filters; the graph view of the terms' engagement.
-    `textContent` only (`just lint-web`).
-  - [ ] 13e. **Charts:** the chart library chosen by measuring its weight (decided 2026-11-26), for the graph view.
+    cards; the timeline at the bottom with its movable day and filters. `textContent` only (`just lint-web`).
+    Done 14/12/2026: `web/main.js` and its modules (`page_text.js`, `labels.js`, `search.js`, `map.js`, `cards.js`,
+    `timeline.js`); the old step-8 page is replaced. Choices made: the office map colours each municipality by
+    the party of its most voted candidate, only the 3 parties with most municipalities in colour and the rest
+    grey ("Outros"; more hues can't be told apart on a map by colour-blind readers); a candidate's map is one
+    blue scale up to their 95th percentile share, zoomed to their state; ranges always shown with both ends
+    ("R$ 1,2 mi a 1,8 mi", Meta's open band as "1 mi ou mais"); the address keeps the candidate
+    (`#candidato=<id>`); each own ad links to its Ad Library page and each post to Instagram, in a new tab, with a
+    warning under the link that it leaves the site (decided 14/12/2026; security #12.7). Checked in headless
+    Chromium on the real data. Found and fixed in the engine on the way: posts fetched in both rounds had their
+    terms counted twice (`read_post_texts`); ads in Meta's open top band of impressions (1,000,000 or more, 6,467
+    ads) were left out of `spending` and ranked last among mentions (Lula's Meta spend was R$ 7.5–10.8 mi instead
+    of R$ 14.4–19.2 mi); `top_municipalities` now carries the names. Left for later: the old
+    `results/president_2026_round_2.json` is still written by `build-site` but no longer read.
+  - [ ] 13e. **Charts:** the chart library chosen by measuring its weight (decided 2026-11-26), for the graph view
+    of the terms' engagement (moved from 13d: it needs the library).
   - [ ] 13f. **Freeze the schema:** every column in `columns.md`; the new risks in the security file.
   - Not blocking, filled in any time (data, not code): the corruption labels and the 114 unlabeled terms in
     `config/themes.toml`; `config/events.toml` (event marks on the timeline).

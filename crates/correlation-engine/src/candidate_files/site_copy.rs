@@ -95,15 +95,14 @@ fn most_seen_mentions(items: &[Item]) -> HashSet<usize> {
         .collect()
 }
 
-/// Most impressions first, then most spend; ties by ad id. A missing range counts as zero.
+/// Most impressions first (Meta's open top band, 1,000,000 or more, above every closed range), then most
+/// spend; ties by ad id. A missing range counts as zero.
 fn seen_rank(mention: &MentionItem) -> SeenRank<'_> {
-    let [impressions_lower, impressions_upper] = mention.impressions.unwrap_or_default();
+    let impressions = mention
+        .impressions
+        .map_or([0, 0], |(lower, upper)| [upper.unwrap_or(u64::MAX), lower]);
     let [_, spend_upper] = mention.spend_reais.unwrap_or_default();
-    (
-        Reverse([impressions_upper, impressions_lower]),
-        Reverse(spend_upper),
-        &mention.ad_id,
-    )
+    (Reverse(impressions), Reverse(spend_upper), &mention.ad_id)
 }
 
 /// The posts, the own ads and the `shown` mentions of `items`, in order, each pointing to its cut text

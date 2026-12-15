@@ -3,7 +3,8 @@
 //!
 //! # What this file does, function by function
 //!
-//! 1. [`read_post_texts`]: every post of `instagram/posts`: its caption and format.
+//! 1. [`read_post_texts`]: every post of `instagram/posts` once: its caption and format.
+//!    - [`keep_the_row_with_a_caption`]: of two rows of one post, the one with a caption.
 //!    - [`post_format`]: Instagram's media type and product type → `reel`, `carousel`, `image`, `video`.
 //! 2. [`read_ad_texts`]: the texts of the chosen ads (the big `meta/ad_texts`, in batches). An ad
 //!    without texts has no row.
@@ -25,18 +26,29 @@ pub struct ItemTexts {
     pub format: Option<&'static str>,
 }
 
-/// Every post, with its caption (none when the post has no caption) and format.
+/// Every post once, sorted by id, with its caption (none when the post has no caption) and format. A post
+/// fetched in two samples (round 1 and round 2) has two rows; its terms are counted once (found 14/12/2026).
 pub fn read_post_texts(root: &Path, year: u16) -> Result<Vec<ItemTexts>> {
-    let mut posts = Vec::new();
+    let mut posts: BTreeMap<u64, ItemTexts> = BTreeMap::new();
     for batch in tables::read_batches::<InstagramPost>(root, year)? {
-        posts.extend(batch?.into_iter().map(|post| ItemTexts {
-            item_kind: ItemKind::Post,
-            item_id: post.post_id,
-            format: Some(post_format(&post.media_type, post.media_product_type.as_deref())),
-            texts: post.caption.into_iter().collect(),
-        }));
+        for post in batch? {
+            let texts = ItemTexts {
+                item_kind: ItemKind::Post,
+                item_id: post.post_id,
+                format: Some(post_format(&post.media_type, post.media_product_type.as_deref())),
+                texts: post.caption.into_iter().collect(),
+            };
+            keep_the_row_with_a_caption(posts.entry(post.post_id).or_insert_with(|| texts.clone()), texts);
+        }
     }
-    Ok(posts)
+    Ok(posts.into_values().collect())
+}
+
+/// Replaces `kept` by `other` when only `other` has a caption (rows fetched before step 11a have none).
+fn keep_the_row_with_a_caption(kept: &mut ItemTexts, other: ItemTexts) {
+    if kept.texts.is_empty() && !other.texts.is_empty() {
+        *kept = other;
+    }
 }
 
 /// `REELS` → reel; `CAROUSEL_ALBUM` → carousel; `IMAGE` → image; any other video → video.

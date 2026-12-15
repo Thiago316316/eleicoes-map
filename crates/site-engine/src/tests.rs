@@ -12,7 +12,8 @@ use crate::candidate_data::Item;
 pub(crate) const EXAMPLE_SETTINGS: &str = r#"{"version":1,"growth_curve":{"alpha":0.5,"tau_hours":1.17},
     "periods":{},"elections":{},"data_dates":{"tse":null,"meta_ads":null,"instagram":null}}"#;
 
-/// Two posts, two own ads, a mention and a kind this module doesn't know (positions 0 to 5).
+/// Two posts, two own ads (ad 4 in Meta's open top band of impressions, `[1000000, null]`), a mention and a kind
+/// this module doesn't know (positions 0 to 5).
 pub(crate) const EXAMPLE_FILE: &str = r#"{
   "version": 1, "candidate_id": 1, "timeline_start": "2026-01-01", "timeline_end": "2026-10-03",
   "texts": [],
@@ -31,7 +32,7 @@ pub(crate) const EXAMPLE_FILE: &str = r#"{
       "carousel_item_count": null, "fetched_date": "2026-10-26", "views": null, "likes": 500, "comments": 50,
       "themes": [], "terms": [], "text": null, "permalink": null },
     { "kind": "ad", "ad_id": "13", "delivery_start": "2026-09-04", "delivery_stop": null,
-      "spend_reais": [1000, 1499], "spend_estimated": false, "impressions": null, "platforms": [],
+      "spend_reais": [1000, 1499], "spend_estimated": false, "impressions": [1000000, null], "platforms": [],
       "link_method": "campaign_cnpj", "themes": [], "terms": [], "text": null },
     { "kind": "story", "story_id": "9" }
   ],

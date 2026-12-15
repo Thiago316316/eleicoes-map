@@ -23,7 +23,7 @@
 //!
 //! ```text
 //! data/site/
-//!   index.html, style.css, map.js        the page (from web/)
+//!   index.html, style.css, *.js          the page (from web/: main.js and its modules, step 13d)
 //!   vendor/                              MapLibre + PMTiles (hash-checked)
 //!   tiles/municipalities_2025.pmtiles    the shapes (from ingest-ibge)
 //!   results/president_2026_round_2.json  the votes (made here)

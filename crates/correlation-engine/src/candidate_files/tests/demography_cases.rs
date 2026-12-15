@@ -20,6 +20,7 @@ fn thirty_municipalities() -> (HashMap<u32, MunicipalityProfile>, VoteTotals) {
         let major_region = "Sudeste".to_owned();
         let profile = MunicipalityProfile {
             ibge_municipality_code: code,
+            municipality_name: format!("Município {code}"),
             state_abbreviation,
             major_region,
             voters: 100,
@@ -48,6 +49,11 @@ fn demography_says_where_the_votes_came_from() {
         (first.ibge_municipality_code, first.votes, first.share),
         (30, 30, 0.3)
     );
+    let place = (
+        first.municipality_name.as_deref(),
+        first.state_abbreviation.as_deref(),
+    );
+    assert_eq!(place, (Some("Município 30"), Some("SP")));
     // Only the catholic share varies and is known everywhere.
     assert_eq!(found.census_relations.len(), 1);
     let relation = &found.census_relations[0];

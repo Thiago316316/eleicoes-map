@@ -36,7 +36,7 @@ unlabeled = ["🙏", "#deusacimadetodos"]
 pub(crate) const LULA: u64 = 1;
 const CADU_DE_LULA: u64 = 2;
 
-/// Lula's page (10) and Cadu's page (20); ad 1 is Lula's pre-campaign ad, ad 2 Cadu's, ad 3 a
+/// Lula's page (10) and Cadu's page (20); post 100 read three times (one row without its caption); ad 1 is Lula's pre-campaign ad, ad 2 Cadu's, ad 3 a
 /// stranger's naming Lula.
 fn example_data_folder() -> tempfile::TempDir {
     let temporary_folder = tempfile::tempdir().unwrap();
@@ -47,7 +47,10 @@ fn example_data_folder() -> tempfile::TempDir {
     write_table(&root, ELECTION_YEAR, &advertisers).unwrap();
     write_ad_tables(&root);
     let caption = "Trabalhadoras e trabalhadores! Salários mínimos 🙏🏽 #DeusAcimaDeTodos @LulaOficial";
+    // Post 100 twice, as when an account is fetched in round 1 and round 2: its terms count once.
     let posts = [
+        post(100, ("VIDEO", "REELS"), None),
+        post(100, ("VIDEO", "REELS"), Some(caption)),
         post(100, ("VIDEO", "REELS"), Some(caption)),
         post(101, ("IMAGE", "FEED"), None),
         post(102, ("CAROUSEL_ALBUM", "FEED"), None),

@@ -14,23 +14,52 @@
         content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"><!-- need to configure report-uri -->
   <!-- No favicon file: an empty data URL stops the browser asking for /favicon.ico. -->
   <link rel="icon" href="data:,">
-  <title>Eleições 2026 — Presidente, 2º turno</title>
+  <title>Eleições 2026: votos, anúncios e Instagram</title>
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
   <!-- A plain script: defines the global `pmtiles`, used by map.js. -->
   <script src="vendor/pmtiles.js"></script>
-  <script type="module" src="map.js"></script>
+  <script type="module" src="main.js"></script>
 </head>
 <body>
-  <div id="map"></div>
-  <aside id="panel">
-    <h1>Presidente 2026, 2º turno</h1>
-    <p class="subtitle">Votos válidos por município</p>
-    <div id="legend"></div>
-    <div id="details">
-      <p class="hint">Passe o mouse sobre um município.</p>
+  <header id="top-bar">
+    <h1>Eleições 2026</h1>
+    <nav id="office-filter" aria-label="Cargo"></nav>
+    <div id="round-filter" role="group" aria-label="Turno"></div>
+  </header>
+  <main id="layout">
+    <aside id="side">
+      <div id="search">
+        <label for="search-input">Buscar candidato</label>
+        <input id="search-input" type="search" autocomplete="off" placeholder="Nome ou nome de urna">
+        <ul id="search-results"></ul>
+      </div>
+      <button id="clear-candidate" type="button" hidden>Voltar ao mapa do cargo</button>
+      <div id="cards"></div>
+    </aside>
+    <section id="map-area">
+      <div id="map"></div>
+      <div id="map-legend"></div>
+      <div id="map-details" hidden></div>
+    </section>
+  </main>
+  <section id="timeline" hidden>
+    <div id="timeline-controls">
+      <label>Dia <output id="timeline-day-label"></output></label>
+      <select id="timeline-ranking" aria-label="Ordenar por"></select>
+      <select id="timeline-theme" aria-label="Tema"></select>
+      <select id="timeline-format" aria-label="Formato"></select>
     </div>
-    <p class="sources">Votos: TSE · Malha municipal: IBGE 2025</p>
-  </aside>
+    <div id="timeline-track" aria-hidden="true"></div>
+    <input id="timeline-day" type="range" aria-label="Dia da linha do tempo">
+    <div id="timeline-sums"></div>
+    <ol id="timeline-ranked"></ol>
+    <p class="card-note">Visualizações, curtidas e comentários de cada dia são estimados a partir da contagem do dia
+      da coleta. Os gastos são faixas da Meta, nunca um valor exato.</p>
+  </section>
+  <footer id="footer">
+    <span id="data-dates"></span>
+    <span>Fontes: TSE, IBGE, Biblioteca de Anúncios da Meta, Instagram.</span>
+  </footer>
 </body>
 </html>
