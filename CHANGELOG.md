@@ -46,6 +46,13 @@
 
 ## Implementation
 
+- **15/12/2026** — Schema frozen (step 13f; step 13 done).
+  - `justfile`: new recipe `check-site` (no `page_name`, `disclaimer`, `bylines`, `cpf`, `email`, `voter_id`,
+    `birth_date`, `marital_status`, `declared_url`, `ad_snapshot_url`, `access_token` field and no `@mention` or
+    e-mail in `data/site/`), run at the end of `build-site`.
+  - Checked against the real files: all 22 Parquet tables' columns in `docs/columns.md`; all 112 site field
+    names in `docs/site_data.md`.
+
 - **15/12/2026** — "Ver gráficos": the graph view (step 13e).
   - `web/vendor/echarts.esm.min.mjs` (ECharts 6.1.0, Apache-2.0; licenses `echarts.LICENSE.txt`,
     `echarts.NOTICE.txt`, `echarts.LICENSE-d3.txt`), in `SHA256SUMS`, `web/vendor/README.md` and `VENDOR_FILES`.
@@ -344,6 +351,9 @@
 
 ## Alteration
 
+- **15/12/2026** — Docs for step 13f: `docs/columns.md` `instagram_usernames_<year>` as a table;
+  `docs/security_risc_to_evaluate.md` risk 11 from open to handled (the site's rules, `just check-site`, the deploy
+  checklist line); `docs/ROADMAP.md` 13f and step 13 ticked.
 - **15/12/2026** — `web/explanations.js` `openExplanation`: the "?" box moves into the open window (modal
   `dialog`) when its button is in one, so it isn't hidden behind it.
 - **14/12/2026** — Page UI/UX, round 4.

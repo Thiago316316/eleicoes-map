@@ -248,7 +248,7 @@ Consequences for the model:
   - [x] 12f. **Search index:** every candidate (name, ballot name, office, state, party, id), accents folded.
     Done 14/12/2026: `just engine` writes `data/processed/engine/search.json`, 20,989 candidates, 5.4 MB (0.9 MB
     gzipped). The page must fold typed text like `tables::name_text::normalize` (step 13c).
-- [ ] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
+- [x] **13. Engine: write and show** (static site, rule #12 unchanged: no code of ours runs on the host).
   - [x] 13a. **Write:** the engine's results → `data/site/` in the 12a format; texts cut, `@mentions` removed;
     `build-site` allowlist and hashes extended. Measure the largest candidate's file.
     Done 14/12/2026 (decided that day: 280 characters, also without e-mails, links and phone numbers; the 500
@@ -301,7 +301,12 @@ Consequences for the model:
     both candidates when comparing), Q2 (themes per week, campaign shaded), Q3 (formats: posts and median
     engagement, two charts), and the terms found together (a network on a circle). Not done: Q10's network of
     accounts and pages (needs the bubbles' data), Q4–Q9, Q12, Q13.
-  - [ ] 13f. **Freeze the schema:** every column in `columns.md`; the new risks in the security file.
+  - [x] 13f. **Freeze the schema:** every column in `columns.md`; the new risks in the security file.
+    Done 15/12/2026: every column of the 22 Parquet tables in `data/processed/` is in `docs/columns.md` (checked
+    against the real files; `instagram_usernames` given its table), and every field of the site files in
+    `docs/site_data.md` (112 names). Security #11 marked handled, with how the site keeps each rule; new
+    `just check-site` (run by `just build-site`): no banned field, `@mention` or e-mail in `data/site/`.
+    From here on step 14 only adds rows; a new column or field goes in these two files first.
   - Not blocking, filled in any time (data, not code): the corruption labels and the 114 unlabeled terms in
     `config/themes.toml`; `config/events.toml` (event marks on the timeline).
 - [ ] **14. Fetch everything:** all candidates with a username, in batches within the API rate limits,

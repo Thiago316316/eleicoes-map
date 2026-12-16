@@ -112,7 +112,8 @@ Checklist before each deploy:
 - [ ] The server sends `.wasm` files as `application/wasm`, and the CSP has `'wasm-unsafe-eval'`, never
       `'unsafe-eval'`.
 - [ ] `just ci` passes (fmt, clippy, tests, `cargo audit`).
-- [ ] No published table has a column outside the documented ones (no CPF, e-mail, título, race).
+- [ ] No published table has a column outside the documented ones (no CPF, e-mail, título, race):
+      `just check-site` passes (run by `just build-site`).
 - [ ] After upload: every file served by the live site matches `manifest.sha256` from the build (#13).
 
 ## Summary
@@ -129,7 +130,7 @@ Checklist before each deploy:
 | 8 | Writes follow symlinks in `data/` | **Fixed** | No symlinks allowed below the data root; files opened with `create_new` (O_EXCL) |
 | 9 | Paths relative to the current directory | **Fixed** | `<workspace>/data`, or `$ELEICOES_DATA_DIR` |
 | 10 | Supply chain: crates not audited | **Checked, process** | `cargo audit` is clean (155 crates, 2026-11-14); `just audit` |
-| 11 | File contents are untrusted input | **Open (later steps)** | Rules below to apply in steps 4–7 and on the site |
+| 11 | File contents are untrusted input | **Handled (site checked 15/12/2026)** | Rules below, applied in steps 4–13; `just check-site` after every build |
 | 12 | Local tools or raw data reaching the server | **⚠️ Rules, before launch** | Deployment rules above: build folder only; no `tools/`, DuckDB CLI or `data/raw/` on the server; no SQL at request time |
 | 13 | Site files changed between the build and the visitor | **Partly fixed; rest before launch** | Build: vendored libraries hash-checked; `manifest.sha256` written (14/12/2026). Upload: post-deploy check (to do). Browser: HTTPS; Subresource Integrity optional |
 
@@ -223,8 +224,8 @@ writes to the same place.
   - `duckdb` v2.0.0 CLI in `~/.local/bin` (manual install). Local checks only (rule #12).
   - Update them on purpose and note the version here.
 
-### 11. File contents are untrusted input — open, applies to later steps
-Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for the later steps:
+### 11. File contents are untrusted input — handled (site checked 15/12/2026)
+Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules, and where each is applied:
 - **Site:** escape all text; only link to URLs we rebuilt ourselves, e.g. `https://www.instagram.com/<handle>/`
   from a validated handle, never the raw `DS_URL` (no `javascript:` links).
 - **`ingest-ig` and other fetchers:** never request a URL taken from the data;
@@ -249,8 +250,8 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   can be a private person (page name and "paid for by" text). `ingest-ads` writes **only rows linked to a
   candidate** (`crates/tables/src/meta.rs`); everything else stays in `data/raw/ads_report/` (git-ignored).
   `just check report ads` (query 2) checks that every row has a candidate. A page linked to a candidate can still
-  be someone else's (a supporter boosting the campaign): the page name is kept for auditing, and showing it on
-  the site is a decision for step 13. The Report is downloaded by hand, so no new host or token is involved.
+  be someone else's (a supporter boosting the campaign): the page name is kept for auditing, and **never shown**
+  on the site (decided in step 13: the site files carry no `page_name` or disclaimer at all). The Report is downloaded by hand, so no new host or token is involved.
 - **Ad Library name search (step 11c, 2026-12-02):** searching a candidate's ballot name brings ads from **any**
   page that mentions it, so also pages of private people (a supporter or critic boosting a post), with their page
   name and "paid for by" text. Unlike the Report, these are written to `data/processed/meta/ads` (they are what
@@ -258,6 +259,22 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules for
   site shows no page name or disclaimer of a page that isn't linked to a candidate; at most counts and spend
   ranges. Same host and token as step 9b; the name goes in the URL percent-encoded, and comes from the TSE's
   `ballot_name`, not from user input.
+- **The site (step 13, frozen in 13f on 15/12/2026):** what `data/site/` holds is exactly `docs/site_data.md`
+  (every field there; every Parquet column in `docs/columns.md`, both checked against the real files on
+  15/12/2026). How each rule above is kept:
+  - texts (captions, ad texts) cut to 280 characters, without `@mentions`, e-mails, links and phone numbers
+    (step 13a); the page puts every text in with `textContent` (`just lint-web`);
+  - a mention by a page not linked to a candidate carries only `by_candidate_id: null`: no page name, no
+    disclaimer, no link;
+  - links out are rebuilt from checked parts only (an `https://www.instagram.com/` permalink, an ad's numeric
+    id, the fixed source addresses of `web/sources.js`), never a URL from the data (#12.7);
+  - the CSV downloads escape cells that start with `=`, `+`, `-`, `@`, tab or carriage return
+    (`web/downloads.js` `csvCell`);
+  - **`just check-site`** (run by `just build-site`) fails if any site file has a field that must never be
+    published (`page_name`, `disclaimer`, `bylines`, `cpf`, `email`, `voter_id`, `birth_date`,
+    `marital_status`, `declared_url`, `ad_snapshot_url`, `access_token`) or an `@mention` or e-mail in any
+    text. Tried on 15/12/2026 with a planted file of each kind: both stopped it.
+  - Still to decide before launch: the privacy page (what is published and why), in the roadmap.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

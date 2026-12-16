@@ -104,8 +104,13 @@ by marital status, race, gender identity, quilombola and sign-language interpret
 
 ### `instagram_usernames_<year>` (view `instagram_usernames`), built by step 4
 
-`candidate_id`, `state_abbreviation`, `declared_link_order` as above; `username`
-(lowercase) and `source` (`link`, `text` or `bare_at`) are computed.
+| Column | TSE column | Meaning |
+|---|---|---|
+| `candidate_id` | `SQ_CANDIDATO` | as above |
+| `state_abbreviation` | `SG_UF` | as above |
+| `declared_link_order` | `NR_ORDEM_REDE_SOCIAL` | as above: the declared link the username came from |
+| `username` | (computed, step 4) | lowercase, validated Instagram username |
+| `source` | (computed, step 4) | how it was found: `link`, `text` or `bare_at` |
 
 ### `campaign_expenses_<year>` (view `campaign_expenses`), from `despesas_contratadas_candidatos_<year>_BRASIL.csv`
 

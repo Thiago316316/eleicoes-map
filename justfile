@@ -126,6 +126,24 @@ build-wasm:
 # Build data/site/, the only folder ever deployed (needs the ingests and `just engine` first).
 build-site: build-wasm
     cargo run --release -p build-site
+    just check-site
+
+# Step 13f: nothing private reached data/site/ (security #11; the deploy checklist). Fails on a field that must
+# never be published (page names and disclaimers of ads, personal data of the TSE files, Meta's snapshot links
+# and tokens), or on an @mention or e-mail left in any text.
+check-site:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    banned_fields='"(page_name|disclaimer|bylines|cpf|email|e_mail|voter_id|birth_date|marital_status|declared_url|ad_snapshot_url|access_token)"'
+    if grep -rlE "$banned_fields" data/site --include=*.json; then
+        echo "data/site/: a field that must never be published is in the files above (security #11)." >&2
+        exit 1
+    fi
+    if grep -rlE '@[A-Za-z0-9_]' data/site --include=*.json; then
+        echo "data/site/: an @mention or e-mail is left in the files above (security #11)." >&2
+        exit 1
+    fi
+    echo "data/site/: no banned field, no @mention or e-mail."
 
 # View the site locally at http://127.0.0.1:8000 (dev-only server, never deployed).
 serve:
