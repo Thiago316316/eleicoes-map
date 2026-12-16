@@ -103,7 +103,7 @@ fn the_manifest_lists_every_other_file_with_its_hash() {
         "{manifest}"
     );
     assert!(manifest.contains("  vendor/pmtiles.js\n") && !manifest.contains("manifest.sha256"));
-    assert_eq!(manifest.lines().count(), 28, "{manifest}");
+    assert_eq!(manifest.lines().count(), 32, "{manifest}");
 }
 
 #[test]

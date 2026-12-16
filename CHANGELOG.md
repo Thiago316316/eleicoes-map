@@ -46,6 +46,23 @@
 
 ## Implementation
 
+- **15/12/2026** — "Ver gráficos": the graph view (step 13e).
+  - `web/vendor/echarts.esm.min.mjs` (ECharts 6.1.0, Apache-2.0; licenses `echarts.LICENSE.txt`,
+    `echarts.NOTICE.txt`, `echarts.LICENSE-d3.txt`), in `SHA256SUMS`, `web/vendor/README.md` and `VENDOR_FILES`.
+  - `web/chart_data.js` (new): `postsOf`, `termLabel`, `themeLabel`, `termEngagement` (`postEngagement`,
+    `median`), `themeShares`, `themesByWeek` (`weekStart`), `formatSummary`, `termNetwork` (`termCounts`,
+    `pairCounts`).
+  - `web/chart_options.js` (new): `baseOption`, `rankedBarsLayout`, `termBarsOption`, `themeSharesOption`,
+    `themeLinesOption` (`themeLine`), `formatBarsOption`, `termNetworkOption`; `THEME_LINE_COLOURS` (5 colours,
+    worst colour-blind pair ΔE 7.3, each line with its own marker).
+  - `web/charts.js` (new): `openCharts` (`chartsHeading`, `chartBlocks`, `themeSharesBlock`, `chartBlock`,
+    `numbersTable`), `drawCharts` (`listenForClose`, `loadECharts`, `releaseDrawn`).
+  - `web/index.html`: `#charts-open` ("Ver gráficos") in `#candidate-actions`; `<dialog id="charts-dialog">`.
+  - `web/main.js`: `openGraphView`. `web/explanations.js`: 5 texts (`chart_term_engagement`,
+    `chart_theme_shares`, `chart_theme_weeks`, `chart_formats`, `chart_term_network`).
+  - `crates/build-site/src/site_files.rs`: `charts.js`, `chart_data.js`, `chart_options.js` in `PAGE_FILES`;
+    manifest test count 32.
+
 - **14/12/2026** — "Fontes e links": the sources and CSV downloads (UI round 7).
   - `web/sources.js` (new): `#sources-open` at the top left opens `#sources-dialog` (`openSourcesPanel`): the
     download buttons (`downloadsSection`, `candidateDownloads`, `downloadButton`, `municipalityNames`) and the
@@ -327,6 +344,8 @@
 
 ## Alteration
 
+- **15/12/2026** — `web/explanations.js` `openExplanation`: the "?" box moves into the open window (modal
+  `dialog`) when its button is in one, so it isn't hidden behind it.
 - **14/12/2026** — Page UI/UX, round 4.
   - New `web/resizers.js` (`makeResizer`, `applySize`, `savedSize`, `forgetSize`): drag handles
     `#timeline-resizer` (the timeline's height, now `#timeline-area`) and `#side-resizer` (the card column's width);

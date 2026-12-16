@@ -1175,3 +1175,88 @@ option {
   margin-bottom: 6px;
   color: var(--label);
 }
+
+/* "Ver gráficos" (step 13e): a wide window, like "Fontes e links"; the charts are drawn by ECharts (charts.js). */
+#charts-dialog {
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0 20px 20px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 60%);
+}
+
+#charts-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+/* Above the charts' canvases while they scroll under it. */
+#charts-dialog .sources-heading {
+  z-index: 2;
+}
+
+.charts-candidate {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.chart-block {
+  margin: 14px 0;
+  padding: 10px 12px 12px;
+  background: var(--panel-raised);
+  border-radius: 8px;
+}
+
+.chart-block h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.chart-row {
+  display: flex;
+  gap: 16px;
+}
+
+.chart-area {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 420px;
+}
+
+.chart-network .chart-area {
+  height: 720px;
+}
+
+.chart-block details {
+  margin-top: 8px;
+}
+
+.chart-block summary {
+  cursor: pointer;
+  color: var(--control-strong);
+}
+
+.chart-numbers {
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.chart-numbers th,
+.chart-numbers td {
+  padding: 3px 10px 3px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.chart-numbers th {
+  color: var(--label);
+}

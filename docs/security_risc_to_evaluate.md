@@ -97,6 +97,12 @@ don't deploy until it's fixed.
      listed in `manifest.sha256`. The glue is JS that runs on the page, so `just lint-web` checks it too.
    - **The server** sends `.wasm` as `application/wasm` (needed by `WebAssembly.instantiateStreaming`;
      `tools/serve.mjs` does). Checklist below.
+   **The chart library (added 15/12/2026, step 13e):** ECharts 6.1.0 (`web/vendor/echarts.esm.min.mjs`, vendored
+   and hash-checked like MapLibre; published 19/05/2026). It runs under the same CSP: its only `new Function` is a
+   fallback for browsers without `JSON.parse`, never reached (checked in Chromium: no CSP error). The page loads it
+   only when "Ver gráficos" is opened. No HTML is made from the data through it: tooltips are drawn on the canvas
+   (`renderMode: "richText"`), and the numbers under each chart are a table filled with `textContent`. The charts
+   only show terms of our own public list (`themes.json`) and counts; no caption, `@mention` or page name.
 9. **What the server serves must be exactly what was built** (#13). Before going live,
    compare every file the live site serves with the build's hash manifest (see #13).
 

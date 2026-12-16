@@ -41,6 +41,9 @@
     <nav id="card-tabs" aria-label="Informações do candidato" hidden>
       <div id="card-tab-slot"></div>
       <div id="candidate-actions">
+        <button id="charts-open" class="strip-action" type="button" aria-haspopup="dialog" aria-controls="charts-dialog">
+          <span class="card-tab-line">Ver</span><span class="card-tab-line">gráficos</span>
+        </button>
         <button id="compare-start" class="strip-action" type="button" aria-controls="search-input" aria-pressed="false">
           <span class="card-tab-line">Comparar com</span><span class="card-tab-line">outro candidato</span>
         </button>
@@ -85,5 +88,7 @@
   </footer>
   <!-- "Fontes e links": the sources and the CSV downloads (filled by sources.js when opened). -->
   <dialog id="sources-dialog" aria-label="Fontes e links"></dialog>
+  <!-- "Ver gráficos": the candidate's charts (filled by charts.js when opened; ECharts loaded then). -->
+  <dialog id="charts-dialog" aria-label="Gráficos do candidato"></dialog>
 </body>
 </html>

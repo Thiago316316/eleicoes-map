@@ -38,6 +38,9 @@ const PAGE_FILES: &[&str] = &[
     "explanations.js",
     "downloads.js",
     "sources.js",
+    "charts.js",
+    "chart_data.js",
+    "chart_options.js",
 ];
 
 /// Libraries in `web/vendor/`. Each must match its hash in `web/vendor/SHA256SUMS`.
@@ -46,6 +49,7 @@ const VENDOR_FILES: &[&str] = &[
     "maplibre-gl-worker.mjs",
     "maplibre-gl.css",
     "pmtiles.js",
+    "echarts.esm.min.mjs",
 ];
 
 /// The WASM module and its glue, as `wasm-bindgen` names them in `target/site-engine/` (`just build-wasm`).

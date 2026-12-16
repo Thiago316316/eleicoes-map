@@ -18,9 +18,11 @@
 //    startComparison reads the second candidate; showComparison draws the comparison cards and tabs, both
 //    candidates' sums and the map and items of the one in focus; leaveComparison goes back.
 // 5. openSources: the "Fontes e links" window (sources.js) for what is on screen.
+//    openGraphView: the "Ver gráficos" window (charts.js) for the candidate in focus.
 // 6. showError: a message instead of wrong numbers.
 
 import { showCards } from "./cards.js";
+import { openCharts } from "./charts.js";
 import { showComparisonCards } from "./compare.js";
 import { explanationButton } from "./explanations.js";
 import { MAP_OFFICES } from "./labels.js";
@@ -84,6 +86,7 @@ async function start() {
       page.choosingComparison ? startComparison(candidate.candidate_id) : showCandidate(candidate.candidate_id),
   });
   byId("clear-candidate").addEventListener("click", () => showOffice());
+  byId("charts-open").addEventListener("click", openGraphView);
   byId("compare-start").addEventListener("click", () => chooseComparison(!page.choosingComparison));
   byId("compare-exit").addEventListener("click", () => leaveComparison());
   byId("search-input").addEventListener("keydown", (event) => {
@@ -303,6 +306,11 @@ function openSources() {
   const roundNumber = office.rounds.includes(page.roundNumber) ? page.roundNumber : office.rounds.at(-1);
   const state = { ...page, office, roundNumber, candidates, dataDates: page.settings.data_dates };
   openSourcesPanel(byId("sources-dialog"), state);
+}
+
+function openGraphView() {
+  const files = page.compared === null ? [page.candidate] : [page.candidate, page.compared.file];
+  openCharts(byId("charts-dialog"), { files, themes: page.themes, focus: page.compared === null ? 0 : page.focus });
 }
 
 function showError(error) {

@@ -3,7 +3,8 @@
 //
 // What this file does, function by function:
 // 1. explanationButton: the "?" button of one explanation.
-//    - openExplanation: shows the explanation in one shared box next to the button.
+//    - openExplanation: shows the explanation in one shared box next to the button (inside the open window, if
+//      the button is in one).
 //      - explanationBox: the box, made once (title, text, close button).
 //      - placeBox: puts the box under the button, inside the window.
 //    - closeExplanation: hides the box and gives the focus back to its button (Escape, a click elsewhere, a
@@ -112,6 +113,26 @@ export const EXPLANATIONS = {
     title: "Mapa do cargo",
     text: "Cada município é pintado pelo partido do candidato mais votado ali (TSE). Os 3 partidos que venceram em mais municípios têm cor própria; os outros ficam juntos em \"Outros partidos\". Contornos dos municípios: IBGE.",
   },
+  chart_term_engagement: {
+    title: "Termos com mais engajamento",
+    text: "Para cada termo da nossa lista de temas encontrado nas legendas dos posts, somamos as curtidas e os comentários dos posts que o têm (contados no dia da coleta; quando a conta esconde as curtidas, só os comentários). Um post com dois termos conta nos dois. A mediana mostra o post típico, sem os virais puxarem o número.",
+  },
+  chart_theme_shares: {
+    title: "Temas: parte dos posts",
+    text: "Quantos dos posts do candidato têm ao menos um termo de cada tema, divididos pelo total de posts. Um post pode ter vários temas, então as partes não somam 100%. Ao comparar, os dois candidatos ficam lado a lado, cada um na sua cor.",
+  },
+  chart_theme_weeks: {
+    title: "Temas semana a semana",
+    text: "Os 5 temas presentes em mais posts do candidato, contados por semana (de segunda a domingo) pela data de publicação. A faixa dourada é o período oficial de campanha (16/08 a 25/10).",
+  },
+  chart_formats: {
+    title: "Formatos",
+    text: "Posts por formato (Reel, Imagem, Carrossel) e a mediana de curtidas mais comentários dos posts de cada formato, contados no dia da coleta. Dois gráficos, cada um com a sua escala.",
+  },
+  chart_term_network: {
+    title: "Termos que aparecem juntos",
+    text: "Os 20 termos encontrados em mais posts e anúncios próprios do candidato. Dois termos ficam ligados quando aparecem juntos em pelo menos 2 deles; a linha é mais grossa quanto mais vezes. Os termos ficam num círculo, do mais frequente em diante (o ponto maior aparece em mais posts e anúncios); passe o mouse num termo para destacar as ligações dele.",
+  },
 };
 
 let openButton = null;
@@ -141,6 +162,11 @@ function openExplanation(button, explanation) {
   const shown = explanationBox();
   shown.querySelector(".explanation-title").textContent = explanation.title;
   shown.querySelector(".explanation-text").textContent = explanation.text;
+  // Inside an open window (a modal dialog), the box must be in it too, or it stays behind the window.
+  const host = button.closest("dialog[open]") ?? document.body;
+  if (shown.parentElement !== host) {
+    host.append(shown);
+  }
   shown.hidden = false;
   button.setAttribute("aria-expanded", "true");
   button.setAttribute("aria-controls", shown.id);

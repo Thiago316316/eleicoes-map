@@ -292,8 +292,15 @@ Consequences for the model:
     ads) were left out of `spending` and ranked last among mentions (Lula's Meta spend was R$ 7.5–10.8 mi instead
     of R$ 14.4–19.2 mi); `top_municipalities` now carries the names. Left for later: the old
     `results/president_2026_round_2.json` is still written by `build-site` but no longer read.
-  - [ ] 13e. **Charts:** the chart library chosen by measuring its weight (decided 2026-11-26), for the graph view
+  - [x] 13e. **Charts:** the chart library chosen by measuring its weight (decided 2026-11-26), for the graph view
     of the terms' engagement (moved from 13d: it needs the library).
+    Done 15/12/2026: ECharts 6.1.0 vendored (1.1 MB, 368 KB gzipped), loaded only when "Ver gráficos" opens;
+    measured on Lula's file in headless Chromium with the CPU slowed 4×: 885 ms from the click to six charts
+    drawn (library loaded and parsed included), so no build-time SVG is needed. Charts computed in the browser
+    from the candidate file (no engine change): Q11 (terms with most engagement), Q1 (themes' share of posts,
+    both candidates when comparing), Q2 (themes per week, campaign shaded), Q3 (formats: posts and median
+    engagement, two charts), and the terms found together (a network on a circle). Not done: Q10's network of
+    accounts and pages (needs the bubbles' data), Q4–Q9, Q12, Q13.
   - [ ] 13f. **Freeze the schema:** every column in `columns.md`; the new risks in the security file.
   - Not blocking, filled in any time (data, not code): the corruption labels and the 114 unlabeled terms in
     `config/themes.toml`; `config/events.toml` (event marks on the timeline).
