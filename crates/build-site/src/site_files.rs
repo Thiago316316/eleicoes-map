@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 /// The page's own files, in `web/`.
 const PAGE_FILES: &[&str] = &[
     "index.html",
+    "sobre.html",
     "style.css",
     "main.js",
     "page_text.js",

@@ -46,6 +46,14 @@
 
 ## Implementation
 
+- **15/12/2026** — "Sobre os dados", the privacy and methodology page.
+  - `web/sobre.html` (new, no script): sources, who appears, what is left out, how to read the numbers, visitors
+    not tracked, legal basis (LGPD art. 7 §§ 3–4, art. 18), contact (placeholder `CONTATO_A_DEFINIR`).
+  - `web/index.html`: `#about-link` in the top bar and a link in the footer; `web/style.css`: `.about-page`,
+    `.about-text`, `.about-back`, `#about-link`, `#footer a`.
+  - `crates/build-site/src/site_files.rs`: `sobre.html` in `PAGE_FILES`; manifest test count 33.
+  - `justfile` `check-site`: warns while the contact is the placeholder.
+
 - **15/12/2026** — Schema frozen (step 13f; step 13 done).
   - `justfile`: new recipe `check-site` (no `page_name`, `disclaimer`, `bylines`, `cpf`, `email`, `voter_id`,
     `birth_date`, `marital_status`, `declared_url`, `ad_snapshot_url`, `access_token` field and no `@mention` or

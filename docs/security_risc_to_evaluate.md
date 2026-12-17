@@ -274,7 +274,12 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules, an
     published (`page_name`, `disclaimer`, `bylines`, `cpf`, `email`, `voter_id`, `birth_date`,
     `marital_status`, `declared_url`, `ad_snapshot_url`, `access_token`) or an `@mention` or e-mail in any
     text. Tried on 15/12/2026 with a planted file of each kind: both stopped it.
-  - Still to decide before launch: the privacy page (what is published and why), in the roadmap.
+  - **The privacy page** (15/12/2026): `sobre.html` ("Sobre os dados", linked from the top bar and the footer):
+    the sources, who appears, what is left out on purpose, how to read the numbers, that visitors aren't tracked
+    (no cookies, no analytics, two layout numbers in `localStorage`), the legal basis (LGPD art. 7 §§ 3–4:
+    data made public, used for the same public-interest purpose, non-commercial) and the right to correction
+    (art. 18). No script (`script-src 'none'`). Its contact is a placeholder (`CONTATO_A_DEFINIR`) until chosen:
+    `just check-site` warns, and the deploy must refuse it.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

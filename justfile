@@ -144,6 +144,11 @@ check-site:
         exit 1
     fi
     echo "data/site/: no banned field, no @mention or e-mail."
+    # The "Sobre os dados" page needs a real contact before it goes live (web/sobre.html). Only a warning here,
+    # so local builds keep working; a deploy must refuse it.
+    if grep -rlq "CONTATO_A_DEFINIR" data/site; then
+        echo "warning: the contact of \"Sobre os dados\" is still a placeholder (web/sobre.html): don't deploy yet." >&2
+    fi
 
 # View the site locally at http://127.0.0.1:8000 (dev-only server, never deployed).
 serve:

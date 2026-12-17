@@ -1260,3 +1260,45 @@ option {
 .chart-numbers th {
   color: var(--label);
 }
+
+/* "Sobre os dados" (sobre.html): a page of plain text, in the site's colours. */
+#about-link {
+  color: var(--control-strong);
+  font-weight: 700;
+}
+
+#footer a {
+  color: var(--control-strong);
+}
+
+.about-page {
+  overflow: auto;
+}
+
+.about-back {
+  color: var(--control-strong);
+  font-weight: 700;
+}
+
+.about-text {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 20px 48px;
+  line-height: 1.55;
+}
+
+.about-text h2 {
+  font-size: 24px;
+}
+
+.about-text h3 {
+  margin: 26px 0 6px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.about-text li {
+  margin: 6px 0;
+}
