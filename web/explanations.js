@@ -107,11 +107,11 @@ export const EXPLANATIONS = {
   },
   map_share: {
     title: "Mapa do candidato",
-    text: "Cada município é pintado pela parte dos votos válidos dele que foi para o candidato: quanto mais clara a cor, maior a parte. A escala vai até o valor que 95% dos municípios não passam, para poucos municípios fora da curva não apagarem as diferenças. Votos: TSE; contornos dos municípios: IBGE.",
+    text: "Cada município é pintado pela parte dos votos válidos dele que foi para o candidato: quanto mais clara a cor, maior a parte. A cor é a do partido do candidato (numa comparação, se as duas forem parecidas, o segundo troca de cor). A escala vai até o valor que 95% dos municípios não passam, para poucos municípios fora da curva não apagarem as diferenças. Votos: TSE; contornos dos municípios: IBGE.",
   },
   office_map: {
     title: "Mapa do cargo",
-    text: "Cada município é pintado pelo partido do candidato mais votado ali (TSE). Os 3 partidos que venceram em mais municípios têm cor própria; os outros ficam juntos em \"Outros partidos\". Contornos dos municípios: IBGE.",
+    text: "Cada município é pintado pelo partido do candidato mais votado ali (TSE). Os 3 partidos que venceram em mais municípios aparecem na cor do partido (as cores da Wikipédia, ajustadas para o fundo escuro: mais claras e menos saturadas); quando duas são parecidas demais, a segunda troca de cor e a legenda avisa. Os outros ficam juntos em \"Outros partidos\". Contornos dos municípios: IBGE.",
   },
   chart_term_engagement: {
     title: "Termos com mais engajamento",

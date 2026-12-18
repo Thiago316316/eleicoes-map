@@ -28,6 +28,12 @@
     HERTZ DIAS), request 5 (LULA) stopped at page 1,123; 9 names left. Instagram
     `district_deputy_2026_round_1_elected_and_runners_up` (stopped at 21:20): 23 of 30 usernames started (269
     answers, the last one `pastordanieldecastro`).
+  - Checked on 17/12: nothing running since 15/12 at 22:00. Instagram
+    `district_deputy_2026_round_1_elected_and_runners_up` done (30 usernames); Instagram
+    `senator_2026_round_1_elected_and_runners_up` stopped after 11 usernames (the last `angelo.coronel`); ads name
+    search `president_2026_round_1` still stopped in request 5 (LULA, 2,894 answer pages). Not started: ads name
+    search `governor_2026_round_1` and `senator_2026_round_1_elected_and_runners_up`, Instagram
+    `federal_deputy_` and `state_deputy_2026_round_1_elected_and_runners_up`.
   - Instagram still to fetch (declared usernames): `senator_` 145, `federal_deputy_`
     621, `state_deputy_` 1,145; `district_deputy_` 30 (23 started).
   - Ads: `president_2026_round_1`, `governor_2026_round_1`, `senator_2026_round_1_elected_and_runners_up` done (see
@@ -46,6 +52,19 @@
 
 ## Implementation
 
+- **17/12/2026** — Candidates painted in their party's colour.
+  - `web/party_colours.js` (new): the 30 parties' colours from English Wikipedia's `Module:Political_party`
+    (read 17/12/2026); `distinctPartyColours` (lightness lifted into 0.62–0.80 OKLab, chroma capped at 0.15, a colour closer than ΔE 15
+    to one shown with it swapped for the page palette's, own colours kept first), `partyColour`, `shareRamp`,
+    `textColour`, `textOnColour`.
+  - `web/map.js`: the office map's 3 parties in their colours, a `legend-note` when swapped; `showCandidateMap`
+    takes the candidate's colour (`SHARE_RAMPS`, `PARTY_COLOURS` removed).
+  - `web/compare.js`: `paintSides` / `unpaintSides` set `--first`, `--second`, `--*-text`, `--*-on`; the heading
+    says when a colour was swapped (`compare-colour-note`). `web/main.js`: `candidateColours`.
+  - `web/charts.js`, `web/chart_options.js`: the charts in the candidate's colour (`SINGLE_SERIES`,
+    `CANDIDATE_COLOURS` removed). `web/cards.js`: `officeLine`, the party's swatch.
+  - `web/explanations.js`: `office_map` and `map_share` texts; `web/style.css`: `.legend-note`, `.party-swatch`,
+    `.compare-colour-note`, the pressed focus buttons' text; `site_files.rs`: `party_colours.js`; manifest count 34.
 - **15/12/2026** — "Sobre os dados", the privacy and methodology page.
   - `web/sobre.html` (new, no script): sources, who appears, what is left out, how to read the numbers, visitors
     not tracked, legal basis (LGPD art. 7 §§ 3–4, art. 18), contact (placeholder `CONTATO_A_DEFINIR`).
@@ -359,6 +378,9 @@
 
 ## Alteration
 
+- **17/12/2026** — "Sobre os dados" without a contact for now: `web/sobre.html` section "Contato" says the channel
+  will be published there (placeholder `CONTATO_A_DEFINIR` removed); `just check-site` no longer warns about it;
+  `docs/security_risc_to_evaluate.md` updated (the deploy doesn't wait for a contact).
 - **15/12/2026** — Docs for step 13f: `docs/columns.md` `instagram_usernames_<year>` as a table;
   `docs/security_risc_to_evaluate.md` risk 11 from open to handled (the site's rules, `just check-site`, the deploy
   checklist line); `docs/ROADMAP.md` 13f and step 13 ticked.

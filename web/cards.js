@@ -5,6 +5,7 @@
 // What this file does, function by function:
 // 1. showCards: the candidate card and the chosen tab's card in the column; the tabs on its outer edge.
 //    1. candidateCard: name, office, party, result, and the votes of each round.
+//       - officeLine: office, state and party, with the party's colour (party_colours.js) before its name.
 //       - badgeLine / resultBadgeClass: the badge (with its "?"), and its colour for the result.
 //    2. showTabs: the tab buttons, stacked, in the strip; shows the chosen (or preferred) tab's panel.
 //       - cardTabs: the buttons; a click (or the arrow keys) shows that tab's panel, hides the others.
@@ -18,6 +19,7 @@
 // 2. card / tabPanel / definitionRow / heading: the shared pieces (a label's "?" from explanations.js).
 
 import { withExplanation } from "./explanations.js";
+import { partyColour } from "./party_colours.js";
 import {
   OFFICE_LABELS,
   RESULT_LABELS,
@@ -127,10 +129,19 @@ function candidateCard(cardData, entry) {
   return card(
     cardData.ballot_name,
     textElement("p", entry?.name ?? "", "card-full-name"),
-    textElement("p", `${office} · ${cardData.state_abbreviation} · ${cardData.party_abbreviation}`, "card-office"),
+    officeLine(office, cardData),
     withExplanation(badgeLine(textElement("span", result, resultBadgeClass(cardData.result))), "result"),
     ...rounds,
   );
+}
+
+function officeLine(office, cardData) {
+  const line = textElement("p", `${office} · ${cardData.state_abbreviation} · `, "card-office");
+  const swatch = document.createElement("span");
+  swatch.className = "swatch party-swatch";
+  swatch.style.background = partyColour(cardData.party_abbreviation);
+  line.append(swatch, textElement("span", cardData.party_abbreviation));
+  return line;
 }
 
 function badgeLine(badge) {

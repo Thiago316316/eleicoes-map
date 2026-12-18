@@ -278,8 +278,8 @@ Even a genuine file contains text typed by candidates (e.g. `DS_URL`). Rules, an
     the sources, who appears, what is left out on purpose, how to read the numbers, that visitors aren't tracked
     (no cookies, no analytics, two layout numbers in `localStorage`), the legal basis (LGPD art. 7 §§ 3–4:
     data made public, used for the same public-interest purpose, non-commercial) and the right to correction
-    (art. 18). No script (`script-src 'none'`). Its contact is a placeholder (`CONTATO_A_DEFINIR`) until chosen:
-    `just check-site` warns, and the deploy must refuse it.
+    (art. 18). No script (`script-src 'none'`). No contact channel yet (17/12/2026, the owner's
+    choice): the page says it will be published there. The deploy doesn't wait for it.
 
 ### 13. Site files changed between the build and the visitor — partly fixed, rest before launch
 The path a file takes, and what checks each link:

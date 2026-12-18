@@ -223,6 +223,11 @@ a:focus-visible {
   border-top-color: var(--second);
 }
 
+.compare-colour-note {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
 .compare-first .compare-swatch {
   background: var(--first);
 }
@@ -309,13 +314,13 @@ a:focus-visible {
 .compare-focus .compare-focus-first[aria-pressed="true"] {
   background: var(--first);
   border-color: var(--first);
-  color: #ffffff;
+  color: var(--first-on, #ffffff);
 }
 
 .compare-focus .compare-focus-second[aria-pressed="true"] {
   background: var(--second);
   border-color: var(--second);
-  color: #1a0d05;
+  color: var(--second-on, #1a0d05);
 }
 
 .compare-row {
@@ -471,7 +476,7 @@ a:focus-visible {
 #compare-start[aria-pressed="true"] {
   background: var(--second);
   border-color: var(--second);
-  color: #1a0d05;
+  color: var(--second-on, #1a0d05);
 }
 
 .card-tab {
@@ -773,6 +778,17 @@ a:focus-visible {
 
 #map-details p {
   margin: 2px 0;
+}
+
+.party-swatch {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.legend-note {
+  margin: 0 0 4px 18px;
+  font-size: 0.85em;
+  color: var(--muted);
 }
 
 .legend-row {

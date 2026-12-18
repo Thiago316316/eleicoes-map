@@ -44,12 +44,13 @@ let echartsLoading = null;
 let releaseDrawn = () => {};
 const windowsListening = new WeakSet();
 
-// `files`: one or two candidate files; `focus`: the position of the one whose charts are shown.
-export function openCharts(dialog, { files, themes, focus }) {
+// `files`: one or two candidate files; `focus`: the position of the one whose charts are shown; `colours`: each
+// file's colour (party_colours.js).
+export function openCharts(dialog, { files, themes, focus, colours }) {
   releaseDrawn();
   listenForClose(dialog);
   const file = files[focus];
-  const blocks = chartBlocks(files, file, themes);
+  const blocks = chartBlocks({ files, colours }, focus, themes);
   dialog.replaceChildren(chartsHeading(dialog, files, focus), ...blocks.map((block) => block.element));
   dialog.showModal();
   drawCharts(dialog, blocks).catch((error) => {
@@ -72,7 +73,9 @@ function chartsHeading(dialog, files, focus) {
   return heading;
 }
 
-function chartBlocks(files, file, themes) {
+function chartBlocks({ files, colours }, focus, themes) {
+  const file = files[focus];
+  const colour = colours[focus];
   if (postsOf(file).length === 0) {
     const note = textElement("p", "Nenhum post do Instagram coletado para este candidato: os gráficos usam os posts.", "card-note");
     return [{ element: note, options: [] }];
@@ -82,20 +85,20 @@ function chartBlocks(files, file, themes) {
   const formats = formatSummary(file);
   const network = termNetwork(file, themes);
   return [
-    chartBlock("chart_term_engagement", "Termos com mais engajamento", [termBarsOption(terms)], {
+    chartBlock("chart_term_engagement", "Termos com mais engajamento", [termBarsOption(terms, colour)], {
       header: ["Termo", "Curtidas e comentários", "Posts", "Mediana por post"],
       rows: terms.map((row) => [row.term, formatNumber(row.engagement), formatNumber(row.posts), formatNumber(row.median)]),
     }),
-    themeSharesBlock(files, themes),
+    themeSharesBlock(files.map((candidate, index) => ({ candidate, colour: colours[index] })), themes),
     chartBlock("chart_theme_weeks", `Os ${TOP_LINE_THEMES} temas mais frequentes, semana a semana`, [themeLinesOption(weeks)], {
       header: ["Semana de", ...weeks.lines.map((line) => line.label)],
       rows: weeks.weeks.map((week, index) => [formatDay(week), ...weeks.lines.map((line) => String(line.counts[index]))]),
     }),
-    chartBlock("chart_formats", "Formatos: quantos posts e quanto engajamento", ["posts", "median"].map((key) => formatBarsOption(formats, key)), {
+    chartBlock("chart_formats", "Formatos: quantos posts e quanto engajamento", ["posts", "median"].map((key) => formatBarsOption(formats, key, colour)), {
       header: ["Formato", "Posts", "Mediana de curtidas e comentários"],
       rows: formats.map((row) => [labelOf(FORMAT_LABELS, row.format), formatNumber(row.posts), formatNumber(row.median)]),
     }),
-    chartBlock("chart_term_network", "Termos que aparecem juntos", [termNetworkOption(network)], {
+    chartBlock("chart_term_network", "Termos que aparecem juntos", [termNetworkOption(network, colour)], {
       header: ["Termo", "Termo", "Juntos em (posts e anúncios)"],
       rows: network.links.map((link) => [link.source, link.target, formatNumber(link.items)]),
     }),
@@ -103,16 +106,18 @@ function chartBlocks(files, file, themes) {
 }
 
 // The themes found in most posts of either candidate; each candidate's share of posts with each.
-function themeSharesBlock(files, themes) {
-  const shown = files.filter((candidate) => postsOf(candidate).length > 0);
-  const sharesList = shown.map((candidate) => themeShares(candidate).shares);
+// `coloured`: [{ candidate, colour }], one per candidate file.
+function themeSharesBlock(coloured, themes) {
+  const shown = coloured.filter(({ candidate }) => postsOf(candidate).length > 0);
+  const sharesList = shown.map(({ candidate }) => themeShares(candidate).shares);
   const largest = (key) => Math.max(...sharesList.map((shares) => shares.get(key) ?? 0));
   const keys = [...new Set(sharesList.flatMap((shares) => [...shares.keys()]))]
     .sort((first, second) => largest(second) - largest(first))
     .slice(0, TOP_SHARE_THEMES);
   const labels = keys.map((key) => themeLabel(themes, key));
-  const columns = shown.map((candidate, index) => ({
+  const columns = shown.map(({ candidate, colour }, index) => ({
     name: candidate.card.ballot_name,
+    colour,
     shares: keys.map((key) => sharesList[index].get(key) ?? 0),
   }));
   return chartBlock("chart_theme_shares", "Temas: parte dos posts", [themeSharesOption(labels, columns)], {

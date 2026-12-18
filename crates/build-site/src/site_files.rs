@@ -36,6 +36,7 @@ const PAGE_FILES: &[&str] = &[
     "timeline.js",
     "resizers.js",
     "compare.js",
+    "party_colours.js",
     "explanations.js",
     "downloads.js",
     "sources.js",

@@ -1,10 +1,12 @@
-// Two candidates side by side (UI round 5): the comparison card, with the first candidate's numbers in blue
-// and the second's in orange, each row with two bars so the larger number shows at a glance.
+// Two candidates side by side (UI round 5): the comparison card, each candidate's numbers in their party's
+// colour, each row with two bars so the larger number shows at a glance.
 //
 // What this file does, function by function:
 // 1. showComparisonCards: the heading card (both names, whose map and items to show) and three tabs in the
 //    strip: the summary rows, where the votes came from, and Instagram and ads, the last two side by side.
-//    - candidateHeading: one candidate's name, office and party, in their colour.
+//    - paintSides: the two candidates' colours into the page's CSS variables (--first, --second, their
+//      text steps and the text on them); unpaintSides puts the defaults back (no comparison).
+//    - candidateHeading: one candidate's name, office and party, in their colour (and why, when swapped).
 //    - focusButtons: "Mapa e itens de" A or B.
 //    - sideBySide: one column per candidate, each with that candidate's parts (cards.js).
 //    - comparisonRows: every summary row, from the two candidate files.
@@ -13,12 +15,13 @@
 //      - mentionsOf: every mention counted per day, added up.
 //    - compareRow: one row: label, the two values, the two bars.
 //
-// Colours: slots 1 and 2 of the dataviz palette for dark backgrounds (blue, orange), checked against the
-// panel: they stay apart for colour-blind readers too. Each value also sits under its candidate's name and
-// next to a swatch, so the colour is never the only clue.
+// Colours: each candidate's party colour (party_colours.js); when the two are too close (the same party, or
+// two blue parties) the second gets another, and its heading says so. Each value also sits under its
+// candidate's name and next to a swatch, so the colour is never the only clue.
 
 import { SOCIAL_TAB, VOTES_TAB, demographyParts, showTabs, socialParts, tabPanel } from "./cards.js";
 import { withExplanation } from "./explanations.js";
+import { textColour, textOnColour } from "./party_colours.js";
 import { OFFICE_LABELS, RESULT_LABELS, labelOf } from "./labels.js";
 import { formatCompact, formatNumber, formatReaisRange, formatShare, textElement } from "./page_text.js";
 
@@ -30,13 +33,15 @@ const COMPARE_TABS = [SUMMARY_TAB, VOTES_TAB, SOCIAL_TAB];
 
 // `containers`: as in showCards; `files`: the two candidate files; `entries`: their search.json entries;
 // `themes`: themes.json; `focus`: 0 or 1, whose map and items are shown; `onFocus(side)`: the focus buttons;
-// `startOnSummary`: show the summary tab (a new comparison) instead of the last chosen tab.
-export function showComparisonCards(containers, { files, entries, themes, focus, onFocus, startOnSummary }) {
+// `startOnSummary`: show the summary tab (a new comparison) instead of the last chosen tab; `colours`: the two
+// candidates' colours (distinctPartyColours).
+export function showComparisonCards(containers, { files, entries, themes, focus, onFocus, startOnSummary, colours }) {
+  paintSides(colours);
   const heading = document.createElement("section");
   heading.className = "card compare-card";
   const headings = document.createElement("div");
   headings.className = "compare-headings";
-  headings.append(...files.map((file, side) => candidateHeading(file, entries[side], side)));
+  headings.append(...files.map((file, side) => candidateHeading(file, entries[side], side, colours[side])));
   heading.append(headings, focusButtons(files, focus, onFocus));
   const panels = {
     summary: tabPanel(...comparisonRows(files)),
@@ -45,6 +50,25 @@ export function showComparisonCards(containers, { files, entries, themes, focus,
   };
   containers.cards.replaceChildren(heading, ...Object.values(panels));
   showTabs(containers.tabs, panels, COMPARE_TABS, startOnSummary ? SUMMARY_TAB.key : null);
+}
+
+// The page's CSS keeps blue and orange as the defaults (before a comparison is drawn).
+function paintSides(colours) {
+  const style = document.documentElement.style;
+  colours.forEach((colouring, side) => {
+    style.setProperty(`--${SIDES[side]}`, colouring.colour);
+    style.setProperty(`--${SIDES[side]}-text`, textColour(colouring.colour));
+    style.setProperty(`--${SIDES[side]}-on`, textOnColour(colouring.colour));
+  });
+}
+
+export function unpaintSides() {
+  const style = document.documentElement.style;
+  for (const side of SIDES) {
+    style.removeProperty(`--${side}`);
+    style.removeProperty(`--${side}-text`);
+    style.removeProperty(`--${side}-on`);
+  }
 }
 
 // `partsOf(file)`: the elements of one candidate's column.
@@ -60,7 +84,7 @@ function sideBySide(files, partsOf) {
   return tabPanel(columns);
 }
 
-function candidateHeading(file, entry, side) {
+function candidateHeading(file, entry, side, colouring) {
   const heading = document.createElement("div");
   heading.className = `compare-heading compare-${SIDES[side]}`;
   const swatch = document.createElement("span");
@@ -72,6 +96,10 @@ function candidateHeading(file, entry, side) {
     textElement("p", entry?.name ?? "", "compare-full-name"),
     textElement("p", `${labelOf(OFFICE_LABELS, card.office)} · ${card.state_abbreviation} · ${card.party_abbreviation}`),
   );
+  if (!colouring.own) {
+    const reason = colouring.closeTo === card.party_abbreviation ? "mesmo partido" : `cor parecida com a do ${colouring.closeTo}`;
+    heading.append(textElement("p", `Em outra cor (${reason})`, "compare-colour-note"));
+  }
   return heading;
 }
 

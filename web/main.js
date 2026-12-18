@@ -13,6 +13,7 @@
 //    - readCandidate: one candidate file, as text and parsed.
 //    - showChosenCandidate: fills the cards, the map and the timeline for the candidate.
 //    - showFocusedMap: the map of the candidate in focus, in their colour.
+//    - candidateColours: the colours of the candidate (and the one compared): their parties' (party_colours.js).
 //    - linkedCandidates: the ids in the address (#candidato=<id>, and &comparar=<id>), if they are ids.
 // 4. Comparison (compare.js): chooseComparison turns the search box into "compare with" (or back);
 //    startComparison reads the second candidate; showComparison draws the comparison cards and tabs, both
@@ -23,10 +24,11 @@
 
 import { showCards } from "./cards.js";
 import { openCharts } from "./charts.js";
-import { showComparisonCards } from "./compare.js";
+import { showComparisonCards, unpaintSides } from "./compare.js";
 import { explanationButton } from "./explanations.js";
 import { MAP_OFFICES } from "./labels.js";
 import { createMap, resizeMap, showCandidateMap, showOfficeMap } from "./map.js";
+import { distinctPartyColours } from "./party_colours.js";
 import { makeResizer } from "./resizers.js";
 import { checkVersion, fetchSiteFile, fetchSiteText, formatDay, textElement } from "./page_text.js";
 import { createSearchBox } from "./search.js";
@@ -221,6 +223,7 @@ async function showChosenCandidate() {
   showCards(containers, { file, entry: page.candidatesById.get(page.candidateId), themes: page.themes });
   byId("card-tabs").hidden = false;
   byId("compare-exit").hidden = true;
+  unpaintSides();
   const rounds = Object.keys(file.votes_by_municipality).map(Number);
   page.roundNumber = rounds.length > 0 ? Math.max(...rounds) : 1;
   markChosen(file.card.office, page.roundNumber, rounds);
@@ -233,7 +236,13 @@ function showFocusedMap() {
   const rounds = Object.keys(file.votes_by_municipality).map(Number);
   const roundNumber = rounds.includes(page.roundNumber) || rounds.length === 0 ? page.roundNumber : Math.max(...rounds);
   markChosen(file.card.office, roundNumber, rounds);
-  showCandidateMap(file, String(roundNumber), page.compared === null ? 0 : page.focus);
+  const focus = page.compared === null ? 0 : page.focus;
+  showCandidateMap(file, String(roundNumber), candidateColours()[focus].colour);
+}
+
+function candidateColours() {
+  const files = page.compared === null ? [page.candidate] : [page.candidate, page.compared.file];
+  return distinctPartyColours(files.map((file) => file.card.party_abbreviation));
 }
 
 // `choosing`: true turns the search box into "compare with" (orange), false back to the normal search.
@@ -273,7 +282,8 @@ async function showComparison(startOnSummary) {
     showComparison(false);
   };
   const containers = { cards: byId("cards"), tabs: byId("card-tab-slot") };
-  showComparisonCards(containers, { files, entries, themes: page.themes, focus: page.focus, onFocus, startOnSummary });
+  const colours = candidateColours();
+  showComparisonCards(containers, { files, entries, themes: page.themes, focus: page.focus, onFocus, startOnSummary, colours });
   byId("card-tabs").hidden = false;
   byId("compare-exit").hidden = false;
   showFocusedMap();
@@ -310,7 +320,8 @@ function openSources() {
 
 function openGraphView() {
   const files = page.compared === null ? [page.candidate] : [page.candidate, page.compared.file];
-  openCharts(byId("charts-dialog"), { files, themes: page.themes, focus: page.compared === null ? 0 : page.focus });
+  const focus = page.compared === null ? 0 : page.focus;
+  openCharts(byId("charts-dialog"), { files, themes: page.themes, focus, colours: candidateColours().map((entry) => entry.colour) });
 }
 
 function showError(error) {

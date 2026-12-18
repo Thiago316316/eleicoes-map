@@ -10,10 +10,13 @@
 //    - mapStyle: the sources and layers.
 //    - watchHover: the hover outline and the details box.
 // 2. showOfficeMap: colours each municipality by the party of its most voted candidate.
-//    - partySlots: the 3 parties with most municipalities get a colour; the others are grey.
-//    - showOfficeLegend / officeDetails: the legend, and the details of one municipality.
-// 3. showCandidateMap: colours each municipality by the candidate's share there (blue, or orange for the
-//    candidate compared).
+//    - partySlots: the 3 parties with most municipalities get their own colour (party_colours.js, swapped
+//      when too close to another); the others are grey.
+//    - showOfficeLegend / officeDetails: the legend (with a note on a swapped colour), and the details of
+//      one municipality.
+//      - legendRow: one party's row.
+// 3. showCandidateMap: colours each municipality by the candidate's share there, in the candidate's colour
+//    (their party's, or the one swapped in for a comparison).
 //    - shareScale: the share at the dark end (the 95th percentile, so one town doesn't wash out the rest).
 //    - showCandidateLegend / candidateDetails: the legend, and the details of one municipality.
 // 4. clearVotes: removes the previous view's colours.
@@ -21,27 +24,21 @@
 //    - stateBounds: the box around a state's municipalities, from the loaded tiles.
 //      - extendBounds: grows a box by every point of a geometry.
 //
-// Colours (the dataviz rules): a choropleth keeps at most 3 categorical hues apart for colour-blind
-// readers, so the office view colours the 3 parties with most municipalities and folds the rest into
-// "Outros"; the candidate view is one hue, dark (little) to light (much). Rule #12: texts only with textContent.
+// Colours (the dataviz rules): a choropleth keeps at most 3 categorical hues, so the office view colours the 3
+// parties with most municipalities, each in its own colour, and folds the rest into "Outros"; the legend
+// names each party (never colour alone). The candidate view is one hue, dark (little) to light (much). Rule #12: texts only with textContent.
 
 import { withExplanation } from "./explanations.js";
+import { distinctPartyColours, shareRamp } from "./party_colours.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { formatNumber, formatShare, ownValue, textElement } from "./page_text.js";
 
 const TILES_URL = new URL("tiles/municipalities_2025.pmtiles", document.baseURI).href;
 const LAYER = "municipalities"; // the tippecanoe layer name (ingest-ibge/src/tiles.rs)
 const SOURCE = { source: "municipalities", sourceLayer: LAYER };
-// Dark theme (14/12/2026): the dark steps of the dataviz palette, checked against the map's dark background
-// (all pairs pass, colour-blind included). The share scale goes from dark (little) to light (much).
-const PARTY_COLOURS = ["#338ced", "#e76624", "#00a888"];
+const PARTIES_COLOURED = 3;
 const OTHER_PARTIES_COLOUR = "#6e7076";
 const NO_DATA_COLOUR = "#2c2e33";
-// One scale per side of a comparison (compare.js): blue for the first candidate, orange for the second.
-const SHARE_RAMPS = [
-  ["#0e3d7e", "#1757ac", "#257de0", "#6aabf1", "#b6d5f8"],
-  ["#4a1d07", "#8c3510", "#e76624", "#f4a066", "#fcd5b5"],
-];
 const MAP_BACKGROUND = "#17181b";
 const DEPUTY_NAMES_SHOWN = 5;
 const BRAZIL_BOUNDS = [
@@ -170,7 +167,7 @@ export function showOfficeMap(mapFile, officeLabel, candidatesById) {
     const slot = slots.colourSlot.get(partyOf(municipality.most_voted)) ?? -1;
     map.setFeatureState({ ...SOURCE, id: Number(code) }, { has_result: true, slot });
   }
-  const colours = PARTY_COLOURS.flatMap((colour, slot) => [slot, colour]);
+  const colours = slots.colours.flatMap((entry, slot) => [slot, entry.colour]);
   map.setPaintProperty("office-fill", "fill-color", [
     "case",
     ["boolean", ["feature-state", "has_result"], false],
@@ -190,15 +187,19 @@ function partySlots(mapFile, partyOf) {
     municipalitiesByParty.set(party, (municipalitiesByParty.get(party) ?? 0) + 1);
   }
   const ranked = [...municipalitiesByParty].sort((first, second) => second[1] - first[1]);
-  const coloured = ranked.slice(0, PARTY_COLOURS.length);
-  const others = ranked.slice(PARTY_COLOURS.length).reduce((sum, [, count]) => sum + count, 0);
-  return { coloured, others, colourSlot: new Map(coloured.map(([party], slot) => [party, slot])) };
+  const coloured = ranked.slice(0, PARTIES_COLOURED);
+  const others = ranked.slice(PARTIES_COLOURED).reduce((sum, [, count]) => sum + count, 0);
+  const colours = distinctPartyColours(
+    coloured.map(([party]) => party),
+    [OTHER_PARTIES_COLOUR],
+  );
+  return { coloured, others, colours, colourSlot: new Map(coloured.map(([party], slot) => [party, slot])) };
 }
 
 function showOfficeLegend(officeLabel, roundNumber, slots) {
-  const rows = slots.coloured.map(([party, count], slot) => legendRow(PARTY_COLOURS[slot], party, count));
+  const rows = slots.coloured.flatMap(([party, count], slot) => legendRow(slots.colours[slot], party, count));
   if (slots.others > 0) {
-    rows.push(legendRow(OTHER_PARTIES_COLOUR, "Outros partidos", slots.others));
+    rows.push(...legendRow({ colour: OTHER_PARTIES_COLOUR, own: true }, "Outros partidos", slots.others));
   }
   legendElement.replaceChildren(
     textElement("p", `${officeLabel}, ${roundNumber}º turno`, "legend-title"),
@@ -207,14 +208,19 @@ function showOfficeLegend(officeLabel, roundNumber, slots) {
   );
 }
 
-function legendRow(colour, label, municipalities) {
+// `colouring`: { colour, own, closeTo } (party_colours.js). Returns the row, and a note when the colour was swapped.
+function legendRow(colouring, label, municipalities) {
   const row = document.createElement("div");
   row.className = "legend-row";
   const swatch = document.createElement("span");
   swatch.className = "swatch";
-  swatch.style.background = colour;
+  swatch.style.background = colouring.colour;
   row.append(swatch, textElement("span", label), textElement("span", `${formatNumber(municipalities)} mun.`));
-  return row;
+  if (colouring.own) {
+    return [row];
+  }
+  const closeTo = colouring.closeTo === null ? "com o cinza de \"Outros\"" : `com a do ${colouring.closeTo}`;
+  return [row, textElement("p", `${label} em outra cor: a do partido é parecida ${closeTo}`, "legend-note")];
 }
 
 function officeDetails(properties, mapFile, candidatesById, partyOf) {
@@ -239,9 +245,9 @@ function officeDetails(properties, mapFile, candidatesById, partyOf) {
   return lines;
 }
 
-// `file`: candidates/<id>.json; `roundKey`: "1" or "2"; `side`: 0 (blue) or 1 (orange, the candidate compared).
-export function showCandidateMap(file, roundKey, side = 0) {
-  const ramp = SHARE_RAMPS[side];
+// `file`: candidates/<id>.json; `roundKey`: "1" or "2"; `colour`: the candidate's (party_colours.js).
+export function showCandidateMap(file, roundKey, colour) {
+  const ramp = shareRamp(colour);
   clearVotes();
   const votes = ownValue(file.votes_by_municipality, roundKey) ?? {};
   const shares = Object.entries(votes).map(([code, [candidateVotes, validVotes]]) => {
