@@ -52,6 +52,10 @@
 
 ## Implementation
 
+- **17/12/2026** — Notice that the fetches aren't finished: `web/index.html` `#collection-notice` under the top bar
+  (Instagram of senators and federal and state deputies, and mentions, still missing; a 0 may be data not in yet;
+  link to `sobre.html`); `web/style.css` `#collection-notice`; `web/sobre.html` "Quem aparece": mentions are
+  searched only for president, governor and senator.
 - **17/12/2026** — Candidates painted in their party's colour.
   - `web/party_colours.js` (new): the 30 parties' colours from English Wikipedia's `Module:Political_party`
     (read 17/12/2026); `distinctPartyColours` (lightness lifted into 0.62–0.80 OKLab, chroma capped at 0.15, a colour closer than ΔE 15

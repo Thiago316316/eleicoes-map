@@ -1283,6 +1283,19 @@ option {
   font-weight: 700;
 }
 
+#collection-notice {
+  margin: 0;
+  padding: 5px 14px;
+  font-size: 13px;
+  color: var(--label);
+  background: var(--control-dark);
+  border-bottom: 1px solid var(--border);
+}
+
+#collection-notice a {
+  color: var(--control-strong);
+}
+
 #footer a {
   color: var(--control-strong);
 }
